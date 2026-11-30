@@ -362,6 +362,15 @@ puts Topic.path(['org', '42', 'user', '123']).path(['notification'])
     end
 end
 
+[['page', 1.5, 10], ['per page', 1, 2.5]].each do |name, page, per_page|
+    begin
+        Query.page(page, per_page)
+        puts "Query #{name} fraction:failed"
+    rescue ArgumentError
+        puts "Query #{name} fraction:passed"
+    end
+end
+
 # Operator helper tests
 puts Operator.increment(1)
 puts Operator.increment(5, 100)

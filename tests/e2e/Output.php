@@ -598,6 +598,11 @@ final class Output
         'Topic nul:passed',
     ];
 
+    public const array QUERY_PAGE_FRACTION_RESPONSES = [
+        'Query page fraction:passed',
+        'Query per page fraction:passed',
+    ];
+
     public const array QUERY_PAGE_OVERFLOW_RESPONSES = [
         'Query page overflow:passed',
     ];

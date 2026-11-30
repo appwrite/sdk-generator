@@ -56,6 +56,7 @@ final class Ruby
                     ...Output::PERMISSION_HELPER_RESPONSES,
                     ...Output::ID_HELPER_RESPONSES,
                     ...Output::TOPIC_HELPER_RESPONSES,
+                    ...Output::QUERY_PAGE_FRACTION_RESPONSES,
                     ...Output::OPERATOR_HELPER_RESPONSES
                 ],
             );

@@ -513,6 +513,15 @@ async function start() {
         }
     }
 
+    for (const [name, page, perPage] of [['page', 1.5, 10], ['per page', 1, 2.5]]) {
+        try {
+            Query.page(page, perPage);
+            console.log(`Query ${name} fraction:failed`);
+        } catch (e) {
+            console.log(`Query ${name} fraction:passed`);
+        }
+    }
+
     // Operator helper tests
     console.log(Operator.increment(1));
     console.log(Operator.increment(5, 100));
