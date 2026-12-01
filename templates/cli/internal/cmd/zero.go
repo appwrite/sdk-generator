@@ -819,7 +819,10 @@ func zeroError(err error, endpoint string) error {
 		return fmt.Errorf("Appwrite Zero is busy, try again shortly or sign up: %s", signup)
 	case apiError.Status == 429:
 		return fmt.Errorf("Appwrite Zero's daily limit for this network is reached. Sign up to keep building: %s", signup)
-	case apiError.Status == 404 && apiError.Type != zeroDisabled:
+	case apiError.Type == zeroDisabled:
+		return fmt.Errorf("Appwrite Zero is not available on %s. Create the project in another region with `%s zero --region <region>`, one of: %s",
+			endpoint, app.ExecutableName, strings.Join(config.CloudRegions(), ", "))
+	case apiError.Status == 404:
 		return fmt.Errorf("Appwrite Zero is not available on %s", endpoint)
 	}
 

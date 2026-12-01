@@ -560,6 +560,11 @@ func (c *Client) send(request *http.Request, out any) error {
 	if err != nil {
 		logRequest(request.Method, request.URL.Path, 0, time.Since(started))
 
+		// The error quotes the URL, and a query can carry a secret such as a Zero claim code
+		if urlError, ok := err.(*url.Error); ok {
+			urlError.URL, _, _ = strings.Cut(urlError.URL, "?")
+		}
+
 		return err
 	}
 	defer response.Body.Close()
