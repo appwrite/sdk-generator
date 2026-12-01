@@ -422,10 +422,10 @@ class Query:
 
     @staticmethod
     def page(page, per_page=25):
-        if page < 1:
-            raise ValueError(f'Page must be >= 1, got {page}')
-        if per_page < 1:
-            raise ValueError(f'Per page must be >= 1, got {per_page}')
+        if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+            raise ValueError(f'Page must be an integer >= 1, got {page}')
+        if isinstance(per_page, bool) or not isinstance(per_page, int) or per_page < 1:
+            raise ValueError(f'Per page must be an integer >= 1, got {per_page}')
 
         return [
             Query.limit(per_page),

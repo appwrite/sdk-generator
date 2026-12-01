@@ -348,6 +348,13 @@ for name, levels in [
     except ValueError:
         print(f'Topic {name}:passed')
 
+for name, page, per_page in [('page', 1.5, 10), ('per page', 1, 2.5)]:
+    try:
+        Query.page(page, per_page)
+        print(f'Query {name} fraction:failed')
+    except ValueError:
+        print(f'Query {name} fraction:passed')
+
 # Operator helper tests
 print(Operator.increment())
 print(Operator.increment(5, 100))

@@ -921,11 +921,11 @@ export class Query {
      * Return limit and offset queries for 1-based page pagination.
      */
     static page = (page: number, perPage: number = 25): string[] => {
-        if (page < 1) {
-            throw new Error('Page must be >= 1, got ' + page);
+        if (!Number.isInteger(page) || page < 1) {
+            throw new Error('Page must be an integer >= 1, got ' + page);
         }
-        if (perPage < 1) {
-            throw new Error('Per page must be >= 1, got ' + perPage);
+        if (!Number.isInteger(perPage) || perPage < 1) {
+            throw new Error('Per page must be an integer >= 1, got ' + perPage);
         }
         return [Query.limit(perPage), Query.offset((page - 1) * perPage)];
     };

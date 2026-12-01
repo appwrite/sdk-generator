@@ -64,6 +64,7 @@ final class Web
                 ...Output::PERMISSION_HELPER_RESPONSES,
                 ...Output::ID_HELPER_RESPONSES,
                 ...Output::TOPIC_HELPER_RESPONSES,
+                ...Output::QUERY_PAGE_FRACTION_RESPONSES,
                 ...Output::CHANNEL_HELPER_RESPONSES,
                 ...Output::OPERATOR_HELPER_RESPONSES,
                 ...Output::PUSH_RESPONSES,
@@ -120,6 +121,7 @@ final class Web
                 ...Output::PERMISSION_HELPER_RESPONSES,
                 ...Output::ID_HELPER_RESPONSES,
                 ...Output::TOPIC_HELPER_RESPONSES,
+                ...Output::QUERY_PAGE_FRACTION_RESPONSES,
                 ...Output::CHANNEL_HELPER_RESPONSES,
                 ...Output::OPERATOR_HELPER_RESPONSES
             ],
