@@ -1283,3 +1283,92 @@ func TestZeroListRendersATable(t *testing.T) {
 		t.Errorf("printed Go values:\n%s", rendered)
 	}
 }
+
+// A create the API refuses says what to do next, and spends nothing: no session
+// is stored and no directory is linked to a project that does not exist.
+func TestZeroExplainsARefusedCreate(t *testing.T) {
+	cases := map[string]struct {
+		status int
+		body   string
+		want   []string
+	}{
+		"capacity full": {http.StatusServiceUnavailable,
+			`{"message":"Appwrite Zero is at capacity.","code":503,"type":"zero_unavailable"}`,
+			[]string{"busy", "/console/register"}},
+		"network limit": {http.StatusTooManyRequests,
+			`{"message":"Rate limit for the current endpoint has been exceeded.","code":429,"type":"general_rate_limit_exceeded"}`,
+			[]string{"daily limit", "/console/register"}},
+		"region disabled": {http.StatusNotFound,
+			`{"message":"Appwrite Zero is not available in this region.","code":404,"type":"zero_disabled"}`,
+			[]string{"--region", "fra", "syd"}},
+		"no zero route": {http.StatusNotFound,
+			`{"message":"Route not found.","code":404,"type":"general_route_not_found"}`,
+			[]string{"not available on"}},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			preferencesWith(t, `{}`)
+			directory := t.TempDir()
+			inDirectory(t, directory)
+			withZeroFlags(t, false, false)
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(test.status)
+				w.Write([]byte(test.body))
+			}))
+			t.Cleanup(server.Close)
+
+			command, _ := captureCommand()
+			err := runZero(command, server.URL, "", "")
+			if err == nil {
+				t.Fatal("create succeeded although the API refused it")
+			}
+			for _, want := range test.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("message %q does not mention %q", err, want)
+				}
+			}
+
+			global, err := preferences()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ids := global.SessionIDs(); len(ids) != 0 {
+				t.Errorf("stored sessions %v for a refused create", ids)
+			}
+			if _, err := os.Stat(config.LocalPath(directory)); !os.IsNotExist(err) {
+				t.Errorf("linked %s to a project that was never created", config.LocalPath(directory))
+			}
+		})
+	}
+}
+
+// `zero status` sends the claim code in the query. When the request cannot
+// reach the server, Go's error quotes the URL, and the claim code, which claims
+// the project into any organization, must not be printed with it.
+func TestZeroStatusKeepsTheClaimCodeOutOfAFailedRequest(t *testing.T) {
+	preferencesWith(t, `{}`)
+	inDirectory(t, t.TempDir())
+	withZeroFlags(t, false, false)
+
+	var requests []*http.Request
+	server := zeroServer(t, &requests, zeroActive)
+
+	command, _ := captureCommand()
+	if err := runZero(command, server.URL, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+
+	err := runZeroStatus(command)
+	if err == nil {
+		t.Fatal("status succeeded against a server that is down")
+	}
+	if strings.Contains(err.Error(), "claim-secret") {
+		t.Errorf("error %q prints the claim code", err)
+	}
+	if !strings.Contains(err.Error(), "/zero/zero-project") {
+		t.Errorf("error %q no longer says which request failed", err)
+	}
+}
