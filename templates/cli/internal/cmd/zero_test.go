@@ -163,8 +163,13 @@ func withZeroFlags(t *testing.T, json, showSecrets bool) {
 // private prefs file rather than in appwrite.config.json, which is committed.
 func TestZeroLinksTheDirectoryAndStoresTheKeyAsASession(t *testing.T) {
 	preferencesWith(t, `{}`)
-	inDirectory(t, t.TempDir())
+	directory := t.TempDir()
+	inDirectory(t, directory)
 	withZeroFlags(t, false, false)
+	// A name left from an earlier link, which push would send to the new project
+	if err := os.WriteFile(config.LocalPath(directory), []byte(`{"projectName":"Old App"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	var requests []*http.Request
 	server := zeroServer(t, &requests, zeroActive)
@@ -213,6 +218,10 @@ func TestZeroLinksTheDirectoryAndStoresTheKeyAsASession(t *testing.T) {
 	}
 	if got := local.Data.GetString("projectId"); got != "zero-project" {
 		t.Errorf("linked project = %q", got)
+	}
+	// The claimer may rename the project, so push must not carry a name to it
+	if got := local.Data.GetString("projectName"); got != "" {
+		t.Errorf("projectName = %q, want none", got)
 	}
 	contents, err := os.ReadFile(local.Path())
 	if err != nil {
@@ -1128,10 +1137,6 @@ func TestZeroCreatesTheDirectoryItIsGiven(t *testing.T) {
 	}
 	if got := local.Data.GetString("projectId"); got != "zero-project" {
 		t.Errorf("my app is linked to %q, want zero-project", got)
-	}
-	// The claimer may rename it, so push must not carry the name back
-	if got := local.Data.GetString("projectName"); got != "" {
-		t.Errorf("projectName = %q, want none", got)
 	}
 	if _, err := os.Stat(config.LocalPath(parent)); err == nil {
 		t.Error("the current directory was linked too")
