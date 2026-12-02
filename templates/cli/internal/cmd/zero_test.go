@@ -177,6 +177,10 @@ func TestZeroLinksTheDirectoryAndStoresTheKeyAsASession(t *testing.T) {
 	if len(requests) != 1 || requests[0].Header.Get("X-Appwrite-Key") != "" {
 		t.Fatalf("expected one unauthenticated POST /zero, got %d requests", len(requests))
 	}
+	// No --name: the server picks the default, so none is sent
+	if sent := requests[0].Header.Get("X-Test-Body"); sent != `{"source":"cli"}` {
+		t.Errorf("POST /zero sent %s, want only the source", sent)
+	}
 
 	global, err := preferences()
 	if err != nil {
