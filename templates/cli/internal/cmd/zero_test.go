@@ -35,6 +35,9 @@ func zeroServer(t *testing.T, requests *[]*http.Request, status string) *httptes
 
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/zero":
+			// The body is gone once the handler returns, so what the CLI sent is kept on the recorded request
+			sent, _ := io.ReadAll(r.Body)
+			r.Header.Set("X-Test-Body", string(sent))
 			json.NewEncoder(w).Encode(map[string]any{
 				"$id":            "zero-project",
 				"secret":         "claim-secret",
@@ -167,12 +170,20 @@ func TestZeroLinksTheDirectoryAndStoresTheKeyAsASession(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	if len(requests) != 1 || requests[0].Header.Get("X-Appwrite-Key") != "" {
 		t.Fatalf("expected one unauthenticated POST /zero, got %d requests", len(requests))
+	}
+	// No --name: the server picks the default, so none is sent
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(requests[0].Header.Get("X-Test-Body")), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, named := sent["name"]; named || sent["source"] != "cli" {
+		t.Errorf("POST /zero sent %v, want the source and no name", sent)
 	}
 
 	global, err := preferences()
@@ -274,7 +285,7 @@ func TestZeroStatusPointsAtZeroConsole(t *testing.T) {
 			server := zeroServer(t, &requests, zeroActive)
 
 			command, out := captureCommand()
-			if err := runZero(command, server.URL, "", ""); err != nil {
+			if err := runZero(command, server.URL, "", "", ""); err != nil {
 				t.Fatal(err)
 			}
 
@@ -309,7 +320,7 @@ func TestZeroConsoleOpensASignInLink(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -359,7 +370,7 @@ func TestZeroOnboardsAPersonAtATerminal(t *testing.T) {
 		server := zeroServer(t, &requests, zeroActive)
 
 		command, out := captureCommand()
-		if err := runZero(command, server.URL, "", ""); err != nil {
+		if err := runZero(command, server.URL, "", "", ""); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(out.String(), "Save your claim link") {
@@ -406,7 +417,7 @@ func TestZeroConsoleJSONPrintsTheLinkUnopened(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -443,7 +454,7 @@ func TestZeroConsoleReportsAProjectNoLongerUnclaimed(t *testing.T) {
 	server := zeroServer(t, &requests, zeroNotFound)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -482,7 +493,7 @@ func TestZeroJSONManifestCarriesTheOwnerToken(t *testing.T) {
 			server := zeroServer(t, &requests, zeroActive)
 
 			command, out := captureCommand()
-			if err := runZero(command, server.URL, "", ""); err != nil {
+			if err := runZero(command, server.URL, "", "", ""); err != nil {
 				t.Fatal(err)
 			}
 
@@ -521,7 +532,7 @@ func TestZeroStatusUsesTheStoredSession(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -571,7 +582,7 @@ func TestZeroStatusReportsAnExpiredProject(t *testing.T) {
 	server := zeroServer(t, &requests, zeroExpired)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -601,7 +612,7 @@ func TestZeroUsesARegionalEndpointAsGiven(t *testing.T) {
 	regionalZeroServer(t, regional, &host, &path)
 
 	command, _ := captureCommand()
-	if err := runZero(command, regional, "", ""); err != nil {
+	if err := runZero(command, regional, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -632,7 +643,7 @@ func TestZeroStatusReportsAProjectNoLongerUnclaimed(t *testing.T) {
 	server := zeroServer(t, &requests, zeroNotFound)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -673,7 +684,7 @@ func TestZeroRegionCreatesOnTheRegionalHost(t *testing.T) {
 	regionalZeroServer(t, regional, &host, &path)
 
 	command, _ := captureCommand()
-	if err := runZero(command, "", "syd", ""); err != nil {
+	if err := runZero(command, "", "syd", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -713,7 +724,7 @@ func TestZeroRefusesARegionOrEndpointItCannotUse(t *testing.T) {
 			regionalZeroServer(t, "", &host, &path)
 
 			command, _ := captureCommand()
-			err := runZero(command, test.endpoint, test.region, "")
+			err := runZero(command, test.endpoint, test.region, "", "")
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want one mentioning %s", err, test.want)
 			}
@@ -751,7 +762,7 @@ func TestZeroCreatesInTheNearestRegion(t *testing.T) {
 	regionalZeroServer(t, regional, &host, &path)
 
 	command, _ := captureCommand()
-	if err := runZero(command, "", "", ""); err != nil {
+	if err := runZero(command, "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -786,7 +797,7 @@ func TestZeroPrefersCloudsTimeZoneOverTheMachines(t *testing.T) {
 	})
 
 	command, _ := captureCommand()
-	if err := runZero(command, "", "", ""); err != nil {
+	if err := runZero(command, "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -857,7 +868,7 @@ func TestZeroDeleteRemovesTheProjectAndForgetsIt(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -906,7 +917,7 @@ func TestZeroDeleteAsksBeforeDeleting(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -932,7 +943,7 @@ func TestZeroDeleteReportsAProjectNoLongerUnclaimed(t *testing.T) {
 	server := zeroServer(t, &requests, zeroNotFound)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -959,7 +970,7 @@ func TestZeroExtendStoresTheNewDeadline(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
@@ -1026,7 +1037,7 @@ func TestZeroExtendPointsAtTheClaimLinkWhenNoExtensionIsLeft(t *testing.T) {
 	server := zeroServer(t, &requests, zeroExtensionLimit)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1052,7 +1063,7 @@ func TestZeroListShowsTheStoredProjects(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	sent := len(requests)
@@ -1099,8 +1110,16 @@ func TestZeroCreatesTheDirectoryItIsGiven(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", "my app"); err != nil {
+	if err := runZero(command, server.URL, "", " Recipe Box ", "my app"); err != nil {
 		t.Fatal(err)
+	}
+
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(requests[0].Header.Get("X-Test-Body")), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent["name"] != "Recipe Box" || sent["source"] != "cli" {
+		t.Errorf("POST /zero sent %v, want the trimmed name and source cli", sent)
 	}
 
 	local, err := config.LoadLocal(config.LocalPath(filepath.Join(parent, "my app")))
@@ -1109,6 +1128,10 @@ func TestZeroCreatesTheDirectoryItIsGiven(t *testing.T) {
 	}
 	if got := local.Data.GetString("projectId"); got != "zero-project" {
 		t.Errorf("my app is linked to %q, want zero-project", got)
+	}
+	// The claimer may rename it, so push must not carry the name back
+	if got := local.Data.GetString("projectName"); got != "" {
+		t.Errorf("projectName = %q, want none", got)
 	}
 	if _, err := os.Stat(config.LocalPath(parent)); err == nil {
 		t.Error("the current directory was linked too")
@@ -1130,7 +1153,7 @@ func TestZeroListDoesNotCallAClosedProjectDeleted(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	global, err := preferences()
@@ -1172,7 +1195,7 @@ func TestZeroDeleteLeavesAProjectThisDirectoryIsNotLinkedTo(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1223,7 +1246,7 @@ func TestZeroShowsTheClaimLinkWhenItCannotSaveTheSession(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	command, out := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err == nil {
+	if err := runZero(command, server.URL, "", "", ""); err == nil {
 		t.Fatal("saving over a directory succeeded")
 	}
 	for _, want := range []string{"https://console.example/claim/code", "standard_zero-api-key"} {
@@ -1265,7 +1288,7 @@ func TestZeroListRendersATable(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1320,7 +1343,7 @@ func TestZeroExplainsARefusedCreate(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			command, _ := captureCommand()
-			err := runZero(command, server.URL, "", "")
+			err := runZero(command, server.URL, "", "", "")
 			if err == nil {
 				t.Fatal("create succeeded although the API refused it")
 			}
@@ -1356,7 +1379,7 @@ func TestZeroStatusKeepsTheClaimCodeOutOfAFailedRequest(t *testing.T) {
 	server := zeroServer(t, &requests, zeroActive)
 
 	command, _ := captureCommand()
-	if err := runZero(command, server.URL, "", ""); err != nil {
+	if err := runZero(command, server.URL, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	server.Close()

@@ -62,7 +62,7 @@ const (
 )
 
 func newZeroCommand() *cobra.Command {
-	var endpoint, region string
+	var endpoint, region, name string
 
 	command := &cobra.Command{
 		Use:   "zero [directory]",
@@ -76,7 +76,9 @@ func newZeroCommand() *cobra.Command {
 			"X-Appwrite-Zero-Token header. --json prints the manifest, including the claim " +
 			"link and the access token, for agents to hand back.\n\n" +
 			"The project is created in the Cloud region closest to you. --region picks one, " +
-			"such as `zero --region fra`; it cannot be combined with --endpoint.",
+			"such as `zero --region fra`; it cannot be combined with --endpoint. " +
+			"--name names the project, such as `zero --name \"Recipe Box\"`; the name is " +
+			"suggested again when the project is claimed.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			directory := ""
@@ -84,7 +86,7 @@ func newZeroCommand() *cobra.Command {
 				directory = args[0]
 			}
 
-			return runZero(command, endpoint, region, directory)
+			return runZero(command, endpoint, region, name, directory)
 		},
 	}
 
@@ -92,6 +94,7 @@ func newZeroCommand() *cobra.Command {
 		"Appwrite endpoint to create the project on (default "+config.DefaultEndpoint+")")
 	command.Flags().StringVar(&region, "region", "",
 		"Cloud region to create the project in: "+strings.Join(config.CloudRegions(), ", "))
+	command.Flags().StringVar(&name, "name", "", "Project name (default \"Zero project\")")
 	command.AddCommand(newZeroStatusCommand())
 	command.AddCommand(newZeroConsoleCommand())
 	command.AddCommand(newZeroListCommand())
@@ -167,7 +170,7 @@ func newZeroExtendCommand() *cobra.Command {
 	}
 }
 
-func runZero(command *cobra.Command, endpoint, region, directory string) error {
+func runZero(command *cobra.Command, endpoint, region, name, directory string) error {
 	endpoint, err := zeroEndpoint(endpoint, region)
 	if err != nil {
 		return err
@@ -196,12 +199,16 @@ func runZero(command *cobra.Command, endpoint, region, directory string) error {
 	}
 
 	// No session or cookie: the API refuses a console session here.
+	body := map[string]any{"source": "cli"}
+	if name = strings.TrimSpace(name); name != "" {
+		body["name"] = name
+	}
 	var zero jsonx.Object
 	err = client.New(endpoint, app.Version).
 		WithoutResponseFormat().
 		SetProject(config.ProjectConsole).
 		SetLocale("en-US").
-		Call("POST", pathZero, map[string]any{"source": "cli"}, &zero)
+		Call("POST", pathZero, body, &zero)
 	if err != nil {
 		return zeroError(err, endpoint)
 	}
@@ -241,6 +248,7 @@ func runZero(command *cobra.Command, endpoint, region, directory string) error {
 		output.Warn(messages, "This directory was linked to project %s and now uses the Zero project.", linked)
 	}
 	local.SetProject(projectID, "")
+	// Left out even when --name set it: the claimer may rename the project, and push would rename it back
 	local.Data.Delete("projectName")
 	local.SetOrganizationID(zero.GetString("organizationId"))
 	local.SetEndpoint(projectEndpoint)
