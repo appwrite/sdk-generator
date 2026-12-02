@@ -65,11 +65,9 @@ func ExtractTarGz(path, destination string) error {
 	}
 }
 
-// SafeJoin resolves an archive entry inside the destination, refusing to escape.
+// SafeJoin joins a relative name onto destination, refusing a result outside it.
 //
-// An archive entry named `../../.ssh/authorized_keys` would otherwise be
-// written outside the staging directory. The bundle comes from the user's own
-// build, but it is still untrusted input to this process.
+// The check is lexical: symlinks already on disk are not resolved.
 func SafeJoin(destination, name string) (string, error) {
 	target := filepath.Join(destination, filepath.FromSlash(name))
 
@@ -78,7 +76,7 @@ func SafeJoin(destination, name string) (string, error) {
 		return "", err
 	}
 	if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("archive entry %q escapes the extraction directory", name)
+		return "", fmt.Errorf("path %q is outside %q", name, destination)
 	}
 
 	return target, nil

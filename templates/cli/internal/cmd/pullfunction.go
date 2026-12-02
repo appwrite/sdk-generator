@@ -141,17 +141,30 @@ func runPullCode(command *cobra.Command, resource codeResource, code, withVariab
 	}
 
 	directory := context.local.ResourceDirname(resource.ConfigKey)
+	singular := strings.TrimSuffix(resource.Label, "s")
+	pulled := 0
+	var skipped []string
 
 	for _, row := range rows {
 		name := row.GetString("name")
-		output.Log(out, "Pulling %s %s ...", strings.TrimSuffix(resource.Label, "s"), name)
-
-		relative := resource.Directory + "/" + SafeDirectoryName(name, row.GetString("$id"))
+		id := row.GetString("$id")
+		output.Log(out, "Pulling %s %s ...", singular, name)
 
 		// A path already in the config wins: the user may have moved the
 		// sources, and rewriting it would orphan them.
-		if existing := existingPath(context.local, resource.ConfigKey, row.GetString("$id")); existing != "" {
-			relative = existing
+		relative := existingPath(context.local, resource.ConfigKey, id)
+		absolute := context.local.ResolveResourcePath(resource.ConfigKey, relative)
+		if relative == "" {
+			relative = resource.Directory + "/" + SafeDirectoryName(name, id)
+
+			contained, err := archive.SafeJoin(directory, relative)
+			if err != nil {
+				output.Failure(out, "Skipping %s %s: %s", singular, id, err)
+				skipped = append(skipped, id)
+
+				continue
+			}
+			absolute = contained
 		}
 
 		// Set BEFORE filtering so `path` lands in its schema position. The
@@ -167,8 +180,8 @@ func runPullCode(command *cobra.Command, resource codeResource, code, withVariab
 			preservePendingFunctionTemplate(context.local, entry)
 		}
 		context.local.UpsertByID(resource.ConfigKey, entry)
+		pulled++
 
-		absolute := filepath.Join(directory, filepath.FromSlash(relative))
 		if !code {
 			if withVariables {
 				if err := os.MkdirAll(absolute, 0o755); err != nil {
@@ -198,7 +211,11 @@ func runPullCode(command *cobra.Command, resource codeResource, code, withVariab
 		return err
 	}
 
-	output.Success(out, "Successfully pulled %d %s.", len(rows), resource.Label)
+	output.Success(out, "Successfully pulled %d %s.", pulled, resource.Label)
+
+	if len(skipped) > 0 {
+		return fmt.Errorf("skipped %d %s: %s", len(skipped), resource.Label, strings.Join(skipped, ", "))
+	}
 
 	return nil
 }
@@ -355,7 +372,7 @@ func (p *projectPull) downloadDeployment(
 
 	// Written beside the destination rather than inside it: the archive must
 	// not end up in the sources it unpacks to.
-	temporary, err := os.CreateTemp(filepath.Dir(destination), "."+id+"-*.tar.gz")
+	temporary, err := os.CreateTemp(filepath.Dir(destination), ".deployment-*.tar.gz")
 	if err != nil {
 		return err
 	}
@@ -421,19 +438,30 @@ func existingPath(local *config.Local, resource, id string) string {
 	return ""
 }
 
-// SafeDirectoryName turns a resource name into a directory name.
+// SafeDirectoryName turns a resource name into a single directory name.
 //
-// Accents are stripped, everything outside
-// [a-z0-9] collapses to a single hyphen, and a name that reduces to nothing
-// falls back to the id -- otherwise two unnamed resources would share a
-// directory.
+// Accents are stripped and everything outside [a-z0-9] collapses to a single
+// hyphen. A name that reduces to nothing falls back to the id under the same
+// rules -- otherwise two unnamed resources would share a directory -- and to
+// "unnamed" when the id reduces to nothing as well.
 func SafeDirectoryName(value, fallback string) string {
+	if normalized := slugify(value); normalized != "" {
+		return normalized
+	}
+	if normalized := slugify(fallback); normalized != "" {
+		return normalized
+	}
+
+	return "unnamed"
+}
+
+func slugify(value string) string {
 	var builder strings.Builder
 	previousHyphen := false
 
 	for _, character := range strings.ToLower(value) {
 		// Combining marks are dropped rather than transliterated, which is
-		// what NFKD followed by the ̀-ͯ strip amounts to for the
+		// what NFKD followed by the U+0300-U+036F strip amounts to for the
 		// accented Latin this actually sees.
 		if unicode.Is(unicode.Mn, character) {
 			continue
@@ -452,10 +480,5 @@ func SafeDirectoryName(value, fallback string) string {
 		}
 	}
 
-	normalized := strings.Trim(builder.String(), "-")
-	if normalized == "" {
-		return fallback
-	}
-
-	return normalized
+	return strings.Trim(builder.String(), "-")
 }

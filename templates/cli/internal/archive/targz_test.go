@@ -74,6 +74,9 @@ func TestExtractRefusesPathTraversal(t *testing.T) {
 	if _, err := SafeJoin(destination, "a/../../escaped.txt"); err == nil {
 		t.Error("a/../../escaped.txt should be refused")
 	}
+	if _, err := SafeJoin(destination, ".."); err == nil {
+		t.Error(".. should be refused")
+	}
 	if _, err := SafeJoin(destination, "a/b.txt"); err != nil {
 		t.Errorf("a/b.txt should be allowed: %v", err)
 	}
