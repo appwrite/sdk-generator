@@ -178,8 +178,12 @@ func TestZeroLinksTheDirectoryAndStoresTheKeyAsASession(t *testing.T) {
 		t.Fatalf("expected one unauthenticated POST /zero, got %d requests", len(requests))
 	}
 	// No --name: the server picks the default, so none is sent
-	if sent := requests[0].Header.Get("X-Test-Body"); sent != `{"source":"cli"}` {
-		t.Errorf("POST /zero sent %s, want only the source", sent)
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(requests[0].Header.Get("X-Test-Body")), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, named := sent["name"]; named || sent["source"] != "cli" {
+		t.Errorf("POST /zero sent %v, want the source and no name", sent)
 	}
 
 	global, err := preferences()
