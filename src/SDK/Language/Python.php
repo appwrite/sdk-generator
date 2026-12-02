@@ -380,7 +380,8 @@ class Python extends Language
         } else {
             $typeName = match ($this->getSchemaType($parameter)) {
                 self::TYPE_FILE => 'InputFile',
-                self::TYPE_NUMBER, self::TYPE_INTEGER => 'float',
+                self::TYPE_NUMBER => 'float',
+                self::TYPE_INTEGER => 'int',
                 self::TYPE_BOOLEAN => 'bool',
                 self::TYPE_STRING => 'str',
                 self::TYPE_ARRAY => $this->isUntypedNestedArray($parameter, $schema)
@@ -606,9 +607,7 @@ class Python extends Language
                 // bool; it does not mirror the spec's example value.
                 self::TYPE_BOOLEAN => true,
                 self::TYPE_NUMBER => $hasExample ? $example : 0,
-                // Python annotates both integer and number as float, and the
-                // fixtures follow the annotation rather than the spec type.
-                self::TYPE_INTEGER => (float) ($hasExample ? $example : 0),
+                self::TYPE_INTEGER => (int) ($hasExample ? $example : 0),
                 default => $example,
             };
         }
