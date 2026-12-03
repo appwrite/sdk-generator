@@ -381,6 +381,37 @@ func TestValidatePreviewDomainLabel(t *testing.T) {
 	}
 }
 
+func TestDefaultDomainLabelIsAValidLabelForAKeptID(t *testing.T) {
+	directory := SafeDirectoryName("!!!", "MyFunc_1")
+	if directory != "MyFunc_1" {
+		t.Fatalf("directory = %q, want the id kept as MyFunc_1", directory)
+	}
+
+	label := defaultDomainLabel(directory, "ab12")
+	if err := validatePreviewDomainLabel(label); err != nil {
+		t.Errorf("defaultDomainLabel(%q) = %q, which is rejected: %v", directory, label, err)
+	}
+	if !strings.HasPrefix(label, "myfunc-1-") {
+		t.Errorf("defaultDomainLabel(%q) = %q, want it to start with myfunc-1-", directory, label)
+	}
+}
+
+func TestDefaultDomainLabelFitsALongName(t *testing.T) {
+	for _, directory := range []string{
+		strings.Repeat("a", 80),
+		strings.Repeat("a", 58) + "-bbbb",
+		"",
+	} {
+		label := defaultDomainLabel(directory, "ab12")
+		if err := validatePreviewDomainLabel(label); err != nil {
+			t.Errorf("defaultDomainLabel(%q) = %q, which is rejected: %v", directory, label, err)
+		}
+		if !strings.HasSuffix(label, "-ab12") {
+			t.Errorf("defaultDomainLabel(%q) = %q, want the suffix kept", directory, label)
+		}
+	}
+}
+
 func TestFunctionEndpointOptionsShowFullAssignedSuffixes(t *testing.T) {
 	options := functionEndpointOptionsFromDomains(
 		"https://fra.cloud.appwrite.io/v1",

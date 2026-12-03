@@ -1616,6 +1616,11 @@ class CLI extends Go
             ],
             [
                 'scope'         => 'default',
+                'destination'   => 'internal/cmd/pullfunction_test.go',
+                'template'      => 'cli/internal/cmd/pullfunction_test.go',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => 'internal/cmd/pullall.go',
                 'template'      => 'cli/internal/cmd/pullall.go',
             ],
