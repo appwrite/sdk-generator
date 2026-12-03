@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -438,15 +439,20 @@ func existingPath(local *config.Local, resource, id string) string {
 	return ""
 }
 
+var resourceIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
 // SafeDirectoryName turns a resource name into a single directory name.
 //
 // Accents are stripped and everything outside [a-z0-9] collapses to a single
-// hyphen. A name that reduces to nothing falls back to the id under the same
-// rules -- otherwise two unnamed resources would share a directory -- and to
-// "unnamed" when the id reduces to nothing as well.
+// hyphen. A name that reduces to nothing falls back to the id: kept as is when
+// it is a valid resource id, since ids are unique and slugging them would let
+// two share a directory, otherwise slugged, and "unnamed" when nothing is left.
 func SafeDirectoryName(value, fallback string) string {
 	if normalized := slugify(value); normalized != "" {
 		return normalized
+	}
+	if resourceIDPattern.MatchString(fallback) {
+		return fallback
 	}
 	if normalized := slugify(fallback); normalized != "" {
 		return normalized

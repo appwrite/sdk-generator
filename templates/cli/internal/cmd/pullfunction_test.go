@@ -35,7 +35,12 @@ func TestSafeDirectoryNameIsASingleDirectory(t *testing.T) {
 		{"Cafe\u0301 Menu", "abc", "cafe-menu"},
 		{"../../site", "abc", "site"},
 		{"Hello___World!!", "abc", "hello-world"},
-		{"", "MyFunc_1", "myfunc-1"},
+		{"", "MyFunc_1", "MyFunc_1"},
+		{"", "myfunc-1", "myfunc-1"},
+		{"", "a.b-c_D", "a.b-c_D"},
+		{"", ".hidden", "hidden"},
+		{"", "../../other", "other"},
+		{"", "a/b", "a-b"},
 	}
 
 	for _, test := range tests {
@@ -46,6 +51,35 @@ func TestSafeDirectoryNameIsASingleDirectory(t *testing.T) {
 		if got == "" || got == "." || got == ".." || strings.ContainsAny(got, `/\`) {
 			t.Errorf("SafeDirectoryName(%q, %q) = %q, which is not a single directory name", test.name, test.fallback, got)
 		}
+	}
+
+	if SafeDirectoryName("", "MyFunc_1") == SafeDirectoryName("", "myfunc-1") {
+		t.Error("two distinct valid ids share a directory")
+	}
+}
+
+func TestPullCodeKeepsDistinctIDsInDistinctDirectories(t *testing.T) {
+	for _, resource := range codeResources {
+		t.Run(resource.Name, func(t *testing.T) {
+			rows := `[
+				{"$id":"MyFunc_1","name":"","vars":[{"key":"TOKEN","value":"first"}]},
+				{"$id":"myfunc-1","name":"","vars":[{"key":"TOKEN","value":"second"}]}
+			]`
+			server := deploymentServer(t, resource.ConfigKey, rows)
+			_, project := pullCodeProject(t, server.URL, `{}`)
+
+			runPullCodeQuietly(t, resource, true)
+
+			for directory, token := range map[string]string{"MyFunc_1": "first", "myfunc-1": "second"} {
+				destination := filepath.Join(project, resource.Directory, directory)
+				assertFileContains(t, filepath.Join(destination, ".env"), "TOKEN="+token)
+				assertFileContains(t, filepath.Join(destination, "index.js"), "deployed")
+			}
+			assertSavedPaths(t, project, resource.ConfigKey, map[string]string{
+				"MyFunc_1": resource.Directory + "/MyFunc_1",
+				"myfunc-1": resource.Directory + "/myfunc-1",
+			})
+		})
 	}
 }
 
