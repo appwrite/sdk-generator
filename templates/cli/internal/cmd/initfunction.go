@@ -376,7 +376,7 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		}
 		domainLabel, err = context.prompter.Text(prompt.Text{
 			Message:  "Choose the function domain",
-			Default:  directoryName + "-" + suffix,
+			Default:  defaultDomainLabel(directoryName, suffix),
 			Suffix:   domainSuffix,
 			Flag:     "--domain",
 			Validate: validatePreviewDomainLabel,
@@ -892,13 +892,30 @@ func preflightFunctionDomain(
 	return domain, false, nil
 }
 
+const maximumDomainLabelLength = 63
+
+// defaultDomainLabel suggests a domain label from a function's directory
+// name. The directory may be a resource id kept as is, so it is slugged to the
+// label grammar rather than used verbatim.
+func defaultDomainLabel(directoryName, suffix string) string {
+	label := slugify(directoryName)
+	if label == "" {
+		label = "function"
+	}
+	if limit := maximumDomainLabelLength - len(suffix) - 1; len(label) > limit {
+		label = strings.TrimRight(label[:limit], "-")
+	}
+
+	return label + "-" + suffix
+}
+
 func validatePreviewDomainLabel(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return fmt.Errorf("domain is required")
 	}
-	if len(value) > 63 {
-		return fmt.Errorf("domain must be at most 63 characters")
+	if len(value) > maximumDomainLabelLength {
+		return fmt.Errorf("domain must be at most %d characters", maximumDomainLabelLength)
 	}
 	for index, character := range value {
 		valid := character >= 'a' && character <= 'z' ||
