@@ -2,6 +2,7 @@
 
 namespace Appwrite\SDK\Language;
 
+use LogicException;
 use Utopia\OpenAPI\Model\ArraySchema;
 use Utopia\OpenAPI\Model\Operation;
 use Utopia\OpenAPI\Model\Parameter;
@@ -199,6 +200,11 @@ class Go extends Language
                 'template'      => 'go/docs/example.md.twig',
             ],
             [
+                'scope'         => 'enum',
+                'destination'   => 'enums/{{ (enum | goEnumDeclaration(allEnums)).prefix | caseSnake }}_enum.go',
+                'template'      => 'go/enums/enum.go.twig',
+            ],
+            [
                 'scope'         => 'definition',
                 'destination'   => 'models/{{ definitionName | caseCamel }}.go',
                 'template'      => 'go/models/model.go.twig',
@@ -214,6 +220,67 @@ class Go extends Language
                 'template'      => 'go/models/request_model.go.twig',
             ],
         ];
+    }
+
+    /**
+     * Allocate names against the complete package, without retaining generation state.
+     *
+     * @param list<StringSchema> $enums
+     * @return array{prefix: string, keys: list<string>}
+     */
+    protected function getEnumDeclaration(StringSchema $enum, array $enums): array
+    {
+        $prefixes = [];
+        foreach ($enums as $candidate) {
+            $prefix = $this->toPascalCase($candidate->title ?? '');
+            $prefixes[] = $prefix === '' || \ctype_digit($prefix[0]) ? 'Enum' . $prefix : $prefix;
+        }
+        // Case-insensitive uniqueness also prevents enum files overwriting each other.
+        $prefixes = $this->distinctEnumNames($prefixes, true);
+        $names = [];
+        foreach ($enums as $index => $candidate) {
+            foreach ($this->resolveEnumKeys($candidate) as $key) {
+                $names[] = $prefixes[$index] . $this->toPascalCase($key);
+            }
+        }
+        $names = $this->distinctEnumNames($names);
+        $offset = 0;
+        foreach ($enums as $index => $candidate) {
+            $length = \count($candidate->enum);
+            if ($candidate->title === $enum->title) {
+                return ['prefix' => $prefixes[$index], 'keys' => \array_slice($names, $offset, $length)];
+            }
+            $offset += $length;
+        }
+
+        throw new LogicException('Enum is not part of the generated package');
+    }
+
+    /** @param list<string> $names @return list<string> */
+    protected function distinctEnumNames(array $names, bool $ignoreCase = false): array
+    {
+        $used = [];
+        $pending = [];
+        foreach ($names as $index => $name) {
+            $identifier = $ignoreCase ? \strtolower($name) : $name;
+            if (isset($used[$identifier])) {
+                $pending[] = $index;
+                continue;
+            }
+            $used[$identifier] = true;
+        }
+        foreach ($pending as $index) {
+            $base = $names[$index];
+            $suffix = 2;
+            do {
+                $candidate = $base . $suffix++;
+                $identifier = $ignoreCase ? \strtolower($candidate) : $candidate;
+            } while (isset($used[$identifier]));
+            $names[$index] = $candidate;
+            $used[$identifier] = true;
+        }
+
+        return $names;
     }
 
     public function getTypeName(Schema|Parameter $parameter, ?Specification $spec = null): string
@@ -377,6 +444,8 @@ class Go extends Language
             new TwigFilter('responsePropertyType', fn(Schema $property, Specification $spec): string => $this->getResponsePropertyType($property, $spec)),
             new TwigFilter('returnType', fn(Operation $method, Specification $spec, string $namespace, string $generic = 'map[string]interface{}'): string => $this->getReturnType($method, $spec, $namespace, $generic)),
             new TwigFilter('caseEnumKey', fn(string $value): string => $this->toUpperSnakeCase($value)),
+            new TwigFilter('goEnumDeclaration', fn(StringSchema $enum, array $enums): array => $this->getEnumDeclaration($enum, $enums)),
+            new TwigFilter('goStringLiteral', fn(string $value): string => \json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ['is_safe' => ['html']]),
             new TwigFilter('goPackagePath', fn(array $sdk): string => $this->getPackagePath($sdk)),
             new TwigFilter('goJsonString', fn(mixed $value): string => \json_encode(\json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ['is_safe' => ['html']]),
         ];

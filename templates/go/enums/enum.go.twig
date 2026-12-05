@@ -1,0 +1,7 @@
+{%- set declaration = enum | goEnumDeclaration(allEnums) -%}
+package enums
+
+// {{ declaration.prefix }} constants can be used with string parameters and fields.
+{% for value in enum.enum %}
+const {{ declaration.keys[loop.index0] }} = {{ value | goStringLiteral }}
+{% endfor %}

@@ -97,6 +97,7 @@ final class GenerationTest extends TestCase
      * @var array<string, array{string, string, string, string, string, string}>
      */
     private const array ENUM_DECLARATIONS = [
+        'go' => ['enums/webhook_event_enum.go', 'WebhookEventUserCreated', 'enums/localized_status_enum.go', 'LocalizedStatusValue1', 'enums/province_type_enum.go', 'ProvinceTypeCapital'],
         'web' => ['src/enums/webhook-event.ts', 'UserCreated', 'src/enums/localized-status.ts', 'Value1', 'src/enums/province-type.ts', 'Capital'],
         'node' => ['src/enums/webhook-event.ts', 'UserCreated', 'src/enums/localized-status.ts', 'Value1', 'src/enums/province-type.ts', 'Capital'],
         'react-native' => ['src/enums/webhook-event.ts', 'UserCreated', 'src/enums/localized-status.ts', 'Value1', 'src/enums/province-type.ts', 'Capital'],
@@ -1548,6 +1549,87 @@ final class GenerationTest extends TestCase
         foreach ([[$knownPath, $knownDeclaration], [$knownPath, 'user.updated'], [$localizedPath, $localizedDeclaration], [$annotatedPath, $annotatedDeclaration]] as [$path, $declaration]) {
             $this->assertArrayHasKey($path, $files, "{$name} did not generate {$path}");
             $this->assertStringContainsString(\strtolower($declaration), $files[$path], "{$name}: {$path} lacks `{$declaration}`");
+        }
+    }
+
+    public function testGoEnumConstantsKeepDistinctKeys(): void
+    {
+        $document = [
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'test', 'version' => '1.0.0'],
+            'tags' => [['name' => 'general']],
+            'paths' => ['/test' => ['get' => [
+                'operationId' => 'testEnums',
+                'tags' => ['general'],
+                'parameters' => [['name' => 'value', 'in' => 'query', 'schema' => [
+                    'title' => 'Example',
+                    'type' => 'string',
+                    'enum' => ['foo-bar', 'foo_bar', 'FooBar2', '123', 'រាជធានី', '🌍'],
+                ]]],
+                'responses' => ['204' => ['description' => 'ok']],
+            ]]],
+        ];
+        $files = $this->generateDocument($document, 'go', 'enum-constants');
+        $this->assertArrayHasKey('enums/example_enum.go', $files);
+        $source = $files['enums/example_enum.go'];
+        $declarations = [
+            'const ExampleFooBar = "foo-bar"',
+            'const ExampleFooBar3 = "foo_bar"',
+            'const ExampleFooBar2 = "FooBar2"',
+            'const ExampleValue123 = "123"',
+            'const ExampleValue5 = "រាជធានី"',
+            'const ExampleValue6 = "🌍"',
+        ];
+        foreach ($declarations as $declaration) {
+            $this->assertStringContainsString($declaration, $source);
+        }
+    }
+
+    public function testGoEnumConstantsUsePackageWideIdentifiers(): void
+    {
+        $parameters = [];
+        foreach (
+            [
+                ['Foo', ['bar-baz']],
+                ['FooBar', ['baz', 'baz2']],
+                ['123', ['one']],
+                ['🌍', ['one']],
+                ['Foo_Bar', ['last']],
+                ['FooTest', ['one']],
+                ['FooWindows', ['one']],
+            ] as $index => [$title, $values]
+        ) {
+            $parameters[] = ['name' => 'arg' . $index, 'in' => 'query', 'schema' => [
+                'title' => $title, 'type' => 'string', 'enum' => $values,
+            ]];
+        }
+        $document = [
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'test', 'version' => '1.0.0'],
+            'tags' => [['name' => 'general']],
+            'paths' => ['/test' => ['get' => [
+                'operationId' => 'testEnums',
+                'tags' => ['general'],
+                'parameters' => $parameters,
+                'responses' => ['204' => ['description' => 'ok']],
+            ]]],
+        ];
+        $files = $this->generateDocument($document, 'go', 'enum-package-names');
+        foreach (
+            [
+                'enums/foo_enum.go' => ['const FooBarBaz = "bar-baz"'],
+                'enums/foo_bar_enum.go' => ['const FooBarBaz3 = "baz"', 'const FooBarBaz2 = "baz2"'],
+                'enums/enum123_enum.go' => ['const Enum123One = "one"'],
+                'enums/enum_enum.go' => ['const EnumOne = "one"'],
+                'enums/foo_bar2_enum.go' => ['const FooBar2Last = "last"'],
+                'enums/foo_test_enum.go' => ['const FooTestOne = "one"'],
+                'enums/foo_windows_enum.go' => ['const FooWindowsOne = "one"'],
+            ] as $path => $declarations
+        ) {
+            $this->assertArrayHasKey($path, $files);
+            foreach ($declarations as $declaration) {
+                $this->assertStringContainsString($declaration, $files[$path]);
+            }
         }
     }
 
