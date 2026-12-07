@@ -29,7 +29,9 @@ import (
 // the same string: Directory is the first dash-separated segment of the runtime
 // id, Language is the id with its last segment dropped. For `node-22` both are
 // "node", so the divergence only shows up on `python-ml-3.11`, which needs the
-// "python" template directory and the "python-ml" entrypoint.
+// "python" template directory and the "python-ml" entrypoint. A TypeScript
+// Node function sets both to "node-typescript", the starter that compiles to
+// dist/ before deploying.
 type runtimeChoice struct {
 	ID         string
 	Directory  string
@@ -39,24 +41,28 @@ type runtimeChoice struct {
 	Ignore     []string
 }
 
-func newRuntimeChoice(id string) runtimeChoice {
+func newRuntimeChoice(id string, language string) runtimeChoice {
 	directory := id
 	if index := strings.Index(id, "-"); index >= 0 {
 		directory = id[:index]
 	}
 
-	language := id
+	runtime := id
 	if index := strings.LastIndex(id, "-"); index >= 0 {
-		language = id[:index]
+		runtime = id[:index]
+	}
+	if language == "typescript" && runtime == "node" {
+		directory = "node-typescript"
+		runtime = "node-typescript"
 	}
 
 	return runtimeChoice{
 		ID:         id,
 		Directory:  directory,
-		Language:   language,
-		Entrypoint: entrypointFor(language),
-		Commands:   installCommandFor(language),
-		Ignore:     ignoresFor(language),
+		Language:   runtime,
+		Entrypoint: entrypointFor(runtime),
+		Commands:   installCommandFor(runtime),
+		Ignore:     ignoresFor(runtime),
 	}
 }
 
@@ -70,6 +76,8 @@ func entrypointFor(language string) string {
 		return "src/main.ts"
 	case "node":
 		return "src/main.js"
+	case "node-typescript":
+		return "dist/main.js"
 	case "bun":
 		return "src/main.ts"
 	case "php":
@@ -108,6 +116,8 @@ func installCommandFor(language string) string {
 		return "deno cache src/main.ts"
 	case "node":
 		return "npm install"
+	case "node-typescript":
+		return "npm install && npm run build"
 	case "bun":
 		return "bun install"
 	case "php":
@@ -139,7 +149,7 @@ func ignoresFor(language string) []string {
 		return []string{"bin", "obj", ".nuget"}
 	case "java", "kotlin":
 		return []string{"build"}
-	case "node", "bun":
+	case "node", "node-typescript", "bun":
 		return []string{"node_modules", ".npm"}
 	case "php", "ruby":
 		return []string{"vendor"}
@@ -202,6 +212,7 @@ type initFunctionOptions struct {
 	Name                  string
 	ID                    string
 	Runtime               string
+	Language              string
 	BuildSpecification    string
 	RuntimeSpecification  string
 	Public                bool
@@ -238,6 +249,7 @@ func newInitFunctionCommand() *cobra.Command {
 	flags.StringVar(&options.Name, "name", "", "Function name")
 	flags.StringVar(&options.ID, "function-id", "", "Function ID or unique()")
 	flags.StringVar(&options.Runtime, "runtime", "", "Execution runtime")
+	flags.StringVar(&options.Language, "language", "", "Starter language for Node runtimes: javascript or typescript")
 	flags.StringVar(&options.BuildSpecification, "build-specification", "", "Build CPU and memory specification")
 	flags.StringVar(&options.RuntimeSpecification, "runtime-specification", "", "Runtime CPU and memory specification")
 	negatableBool(flags, &options.Public, "public", "Allow anyone to execute the function")
@@ -304,7 +316,28 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	} else if err := validateRuntimeChoice(api, runtimeID); err != nil {
 		return err
 	}
-	selected := newRuntimeChoice(runtimeID)
+	language := ""
+	if strings.HasPrefix(runtimeID, "node-") {
+		language = strings.ToLower(strings.TrimSpace(options.Language))
+		if language == "" {
+			language, err = context.prompter.Choice(prompt.Choice{
+				Message: "Which language would you like to use?",
+				Options: []prompt.Option{
+					{Label: "JavaScript", Value: "javascript"},
+					{Label: "TypeScript", Value: "typescript"},
+				},
+				Default: "javascript",
+				Flag:    "--language",
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if language != "javascript" && language != "typescript" {
+			return fmt.Errorf("language must be javascript or typescript")
+		}
+	}
+	selected := newRuntimeChoice(runtimeID, language)
 
 	buildSpecification := strings.TrimSpace(options.BuildSpecification)
 	if buildSpecification == "" {
@@ -427,6 +460,10 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	}
 	if discovered, lookupErr := getStarterFunctionTemplate(api, selected.ID); lookupErr == nil {
 		template = discovered
+		// The starter API only knows the JavaScript starter for Node runtimes.
+		if selected.Directory == "node-typescript" {
+			template.RootDirectory = "node-typescript/starter"
+		}
 	} else {
 		output.Warn(out, "Could not read starter template metadata; using the default template: %s", lookupErr)
 	}
