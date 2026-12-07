@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -37,6 +38,11 @@ part 'tracking_observer.dart';
 /// at that exact moment rather than adding a second request for a single
 /// number.
 ///
+/// Every event carries `appVersion`, `appBuild`, `osVersion`, `deviceModel` and
+/// `environment` (`production` in release builds, `simulator` on the iOS
+/// simulator, `debug` otherwise); props passed to an event win over them. The
+/// web sends no `osVersion` or `deviceModel`.
+///
 /// Typical wiring:
 ///
 /// ```dart
@@ -69,6 +75,8 @@ class Tracking with WidgetsBindingObserver {
   /// so a session made of many short foreground stretches does not lose a
   /// fraction of a second to truncation on every one of them.
   Duration _engagementCarry = Duration.zero;
+
+  late final Future<Map<String, String>> _context = _loadContext();
 
   Tracking(Analytics analytics, this.propertyId, {String? url})
     : _analytics = analytics,
@@ -250,6 +258,10 @@ class Tracking with WidgetsBindingObserver {
     bool? interactive,
   }) async {
     try {
+      final own = {...?props}..removeWhere((_, value) => value == null);
+      final withContext = {...await _context, ...own};
+      // The endpoint rejects more than 16 props: drop the context, not the event.
+      final merged = withContext.length > 16 ? own : withContext;
       await _analytics.createEvent(
         propertyId: propertyId,
         name: name,
@@ -260,8 +272,7 @@ class Tracking with WidgetsBindingObserver {
         engagementTime: engagementTime,
         interactive: interactive,
         // The endpoint takes props as a flat alternating key/value list.
-        props: props?.entries
-            .where((entry) => entry.value != null)
+        props: merged.entries
             .expand((entry) => [entry.key, '${entry.value}'])
             .toList(),
       );
@@ -270,6 +281,42 @@ class Tracking with WidgetsBindingObserver {
       // Request failures, and a malformed [url] that throws before it starts.
       return false;
     }
+  }
+
+  static Future<Map<String, String>> _loadContext() async {
+    final context = {'environment': kReleaseMode ? 'production' : 'debug'};
+    try {
+      final package = await PackageInfo.fromPlatform();
+      context['appVersion'] = package.version;
+      context['appBuild'] = package.buildNumber;
+    } catch (_) {}
+    try {
+      final device = DeviceInfoPlugin();
+      switch (kIsWeb ? null : defaultTargetPlatform) {
+        case TargetPlatform.android:
+          final info = await device.androidInfo;
+          context['osVersion'] = info.version.release;
+          context['deviceModel'] = info.model;
+        case TargetPlatform.iOS:
+          final info = await device.iosInfo;
+          context['osVersion'] = info.systemVersion;
+          // The model identifier, e.g. iPhone16,1; the plugin resolves it on the simulator too.
+          context['deviceModel'] = info.utsname.machine;
+          if (!info.isPhysicalDevice) {
+            context['environment'] = 'simulator';
+          }
+        case TargetPlatform.macOS:
+          final info = await device.macOsInfo;
+          context['osVersion'] =
+              '${info.majorVersion}.${info.minorVersion}.${info.patchVersion}';
+          context['deviceModel'] = info.model;
+        default:
+          break;
+      }
+    } catch (_) {
+      // Unsupported platform or a missing plugin: send what is known.
+    }
+    return context..removeWhere((_, value) => value.isEmpty);
   }
 
   // The endpoint buckets this as viewport width in logical pixels, matching

@@ -21,6 +21,13 @@ void main() {
   late List<Map<String, dynamic>> events;
   late int status;
   final trackers = <Tracking>[];
+  const contextKeys = {
+    'appVersion',
+    'appBuild',
+    'osVersion',
+    'deviceModel',
+    'environment',
+  };
 
   void appVersion(String version) => PackageInfo.setMockInitialValues(
     appName: 'app',
@@ -60,10 +67,25 @@ void main() {
     status = 200;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
-      events.add(
-        jsonDecode(await utf8.decoder.bind(request).join())
-            as Map<String, dynamic>,
-      );
+      final event =
+          jsonDecode(await utf8.decoder.bind(request).join())
+              as Map<String, dynamic>;
+      // Context props ride on every event, so they are checked on their own.
+      final props = [...?(event['props'] as List?)?.cast<String>()];
+      final context = <String, String>{};
+      final own = <String>[];
+      for (var i = 0; i + 1 < props.length; i += 2) {
+        if (contextKeys.contains(props[i])) {
+          context[props[i]] = props[i + 1];
+        } else {
+          own.addAll([props[i], props[i + 1]]);
+        }
+      }
+      events.add({
+        ...event,
+        'props': own.isEmpty ? null : own,
+        'context': context,
+      });
       request.response
         ..statusCode = status
         ..headers.contentType = ContentType.json
@@ -251,6 +273,36 @@ void main() {
     tracker().event('custom', props: {'plan': 'pro', 'coupon': null});
 
     expect((await sent(1)).single['props'], ['plan', 'pro']);
+  });
+
+  test('every event carries the app context', () async {
+    appVersion('1.4.0');
+    final tracking = tracker();
+    tracking.event('custom');
+    tracking.pushOpened(messageId: 'message');
+
+    // No device plugin runs in tests, so osVersion and deviceModel are absent.
+    expect((await sent(2)).map((event) => event['context']), [
+      {'environment': 'debug', 'appVersion': '1.4.0', 'appBuild': '1'},
+      {'environment': 'debug', 'appVersion': '1.4.0', 'appBuild': '1'},
+    ]);
+  });
+
+  test('props the app passes win over the context', () async {
+    appVersion('1.4.0');
+    tracker().event('custom', props: {'appVersion': '2.0.0-beta'});
+
+    expect((await sent(1)).single['context']['appVersion'], '2.0.0-beta');
+  });
+
+  test('the context is dropped when it would pass the props limit', () async {
+    appVersion('1.4.0');
+    final props = {for (var i = 0; i < 15; i++) 'p$i': '$i'};
+    tracker().event('custom', props: props);
+
+    final event = (await sent(1)).single;
+    expect(event['context'], isEmpty);
+    expect(event['props'], hasLength(30));
   });
 
   group('lifecycle', () {
