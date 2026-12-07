@@ -3,6 +3,9 @@ import { AppState, Dimensions, NativeModules, Platform } from 'react-native';
 import { fileSystem } from '../lib/file-system';
 import type { Analytics } from './analytics';
 
+// Set by the React Native bundler; react-native, which declares it, is a peer dependency.
+declare const __DEV__: boolean | undefined;
+
 /**
  * Auto-tracking helpers for the generated `Analytics` service: install, update
  * and app-lifecycle events, push helpers, and manual `screenView` / `track`
@@ -19,6 +22,12 @@ import type { Analytics } from './analytics';
  * Auto-emitted event names follow `snake_case` + lowercase (`screen_view`,
  * `app_backgrounded`, `app_foregrounded`, `first_open`, etc.). Prop keys use
  * camelCase to match the endpoint's parameter naming.
+ *
+ * Every event carries `appVersion`, `appBuild`, `osVersion`, `deviceModel` and
+ * `environment` (`simulator`, `debug` in development builds, `testflight` on
+ * iOS for a sandbox receipt, `production` otherwise); props passed to an
+ * event win over them. Without the SDK's native module (Expo Go, the web)
+ * only `environment` is sent.
  *
  * Engagement time is reported as a **delta** attached to each
  * `app_backgrounded` event, covering only the foreground time accrued since
@@ -65,9 +74,14 @@ export type NavigationTrackingOptions = {
     onStateChange?(state: unknown): void;
 };
 
-/** The SDK's native cookie module, which also exports the app's version and install state. */
+/** The SDK's native cookie module, which also exports app, device and install details. */
 type NativeCookies = {
     appVersion?: string;
+    appBuild?: string;
+    osVersion?: string;
+    deviceModel?: string;
+    /** `simulator` or `testflight` where the platform can tell, otherwise empty. */
+    environment?: string;
     /** Whether this install was updated from an earlier version of the app. */
     updated?: boolean;
     session(url: string, project: string): Promise<string | null>;
@@ -111,6 +125,7 @@ export class Tracking {
     /** Base URL events are reported under. */
     readonly url: string;
 
+    private readonly context: [string, string][];
     private lifecycle?: { remove(): void };
     private foregroundSince?: number;
     // Sub-second engagement left over from the previous flush, so many short
@@ -133,6 +148,21 @@ export class Tracking {
             (Platform.OS === 'web' && typeof window !== 'undefined'
                 ? window.location.origin
                 : `app://${Platform.OS}`);
+        const cookies = NativeModules?.{{ spec.info.title | caseUcfirst }}Cookies as
+            NativeCookies | undefined;
+        const environment =
+            cookies?.environment === 'simulator'
+                ? 'simulator'
+                : typeof __DEV__ !== 'undefined' && __DEV__
+                  ? 'debug'
+                  : cookies?.environment || 'production';
+        this.context = Object.entries({
+            appVersion: cookies?.appVersion,
+            appBuild: cookies?.appBuild,
+            osVersion: cookies?.osVersion,
+            deviceModel: cookies?.deviceModel,
+            environment,
+        }).filter((entry): entry is [string, string] => !!entry[1]);
     }
 
     /**
@@ -319,6 +349,20 @@ export class Tracking {
         options: TrackingEventOptions,
     ): Promise<boolean> {
         try {
+            // The endpoint takes props as a flat alternating key/value list.
+            const own = Object.entries(options.props ?? {}).flatMap(
+                ([key, value]) =>
+                    value === undefined || value === null
+                        ? []
+                        : [key, String(value)],
+            );
+            // Props the app passes win over the context.
+            const props = [
+                ...this.context.flatMap(([key, value]) =>
+                    (options.props?.[key] ?? null) === null ? [key, value] : [],
+                ),
+                ...own,
+            ];
             await this.analytics.createEvent({
                 propertyId: this.propertyId,
                 name,
@@ -331,14 +375,8 @@ export class Tracking {
                     Math.round(Dimensions.get('window').width) || undefined,
                 engagementTime: options.engagementTime,
                 interactive: options.interactive,
-                // The endpoint takes props as a flat alternating key/value list.
-                props: options.props
-                    ? Object.entries(options.props).flatMap(([key, value]) =>
-                          value === undefined || value === null
-                              ? []
-                              : [key, String(value)],
-                      )
-                    : undefined,
+                // The endpoint rejects more than 16 props: drop the context, not the event.
+                props: props.length > 32 ? own : props,
             });
             return true;
         } catch (error) {
