@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -37,6 +38,14 @@ part 'tracking_observer.dart';
 /// at that exact moment rather than adding a second request for a single
 /// number.
 ///
+/// Every event carries `appVersion`, `appBuild`, `osVersion`, `deviceModel` and
+/// `environment` (`production` in release builds, `simulator` on the iOS
+/// simulator, `debug` otherwise); props passed to an event win over them. The
+/// web sends no `osVersion` or `deviceModel`. A null or empty prop is left out
+/// and never overrides the context. An event holds at most 16 props: past
+/// that, `appVersion` is kept first, then the event's own props, then
+/// `environment`, `appBuild`, `osVersion` and `deviceModel`.
+///
 /// Typical wiring:
 ///
 /// ```dart
@@ -69,6 +78,9 @@ class Tracking with WidgetsBindingObserver {
   /// so a session made of many short foreground stretches does not lose a
   /// fraction of a second to truncation on every one of them.
   Duration _engagementCarry = Duration.zero;
+
+  // Kept once read in full; a failed plugin read is retried on the next send.
+  Map<String, String>? _context;
 
   Tracking(Analytics analytics, this.propertyId, {String? url})
     : _analytics = analytics,
@@ -250,6 +262,24 @@ class Tracking with WidgetsBindingObserver {
     bool? interactive,
   }) async {
     try {
+      final context = await _loadContext();
+      // A null, empty or placeholder value is dropped, so it never overrides the context.
+      final own = {
+        for (final MapEntry(:key, :value) in (props ?? const {}).entries)
+          if (value != null && !_isPlaceholder('$value')) key: '$value',
+      };
+      // The endpoint rejects an event with more than 16 props, so the lowest priority go first.
+      final merged = {
+        'appVersion': ?(own['appVersion'] ?? context['appVersion']),
+        ...own,
+        for (final key in const [
+          'environment',
+          'appBuild',
+          'osVersion',
+          'deviceModel',
+        ])
+          if (!own.containsKey(key)) key: ?context[key],
+      };
       await _analytics.createEvent(
         propertyId: propertyId,
         name: name,
@@ -260,9 +290,9 @@ class Tracking with WidgetsBindingObserver {
         engagementTime: engagementTime,
         interactive: interactive,
         // The endpoint takes props as a flat alternating key/value list.
-        props: props?.entries
-            .where((entry) => entry.value != null)
-            .expand((entry) => [entry.key, '${entry.value}'])
+        props: merged.entries
+            .take(16)
+            .expand((entry) => [entry.key, entry.value])
             .toList(),
       );
       return true;
@@ -271,6 +301,59 @@ class Tracking with WidgetsBindingObserver {
       return false;
     }
   }
+
+  Future<Map<String, String>> _loadContext() async {
+    if (_context case final context?) {
+      return context;
+    }
+    var complete = true;
+    final context = {'environment': kReleaseMode ? 'production' : 'debug'};
+    try {
+      final package = await PackageInfo.fromPlatform();
+      context['appVersion'] = package.version;
+      context['appBuild'] = package.buildNumber;
+    } catch (_) {
+      complete = false;
+    }
+    try {
+      final device = DeviceInfoPlugin();
+      switch (kIsWeb ? null : defaultTargetPlatform) {
+        case TargetPlatform.android:
+          final info = await device.androidInfo;
+          context['osVersion'] = info.version.release;
+          context['deviceModel'] = info.model;
+        case TargetPlatform.iOS:
+          final info = await device.iosInfo;
+          context['osVersion'] = info.systemVersion;
+          // The model identifier, e.g. iPhone16,1; the plugin resolves it on the simulator too.
+          context['deviceModel'] = info.utsname.machine;
+          if (!info.isPhysicalDevice) {
+            context['environment'] = 'simulator';
+          }
+        case TargetPlatform.macOS:
+          final info = await device.macOsInfo;
+          context['osVersion'] =
+              '${info.majorVersion}.${info.minorVersion}.${info.patchVersion}';
+          context['deviceModel'] = info.model;
+        default:
+          break;
+      }
+    } catch (_) {
+      // A missing plugin: send what is known.
+      complete = false;
+    }
+    context.removeWhere((_, value) => _isPlaceholder(value));
+    if (complete) {
+      _context = context;
+    }
+    return context;
+  }
+
+  static bool _isPlaceholder(String value) =>
+      value.isEmpty ||
+      value == 'null' ||
+      value == 'nil' ||
+      value.startsWith('Optional(');
 
   // The endpoint buckets this as viewport width in logical pixels, matching
   // the Web helper's `innerWidth`, so physical width is divided by the ratio.
