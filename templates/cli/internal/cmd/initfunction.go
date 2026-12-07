@@ -60,6 +60,15 @@ func newRuntimeChoice(id string) runtimeChoice {
 	}
 }
 
+// withTypeScript switches a Node runtime to the node-typescript starter, which
+// compiles src/ to dist/ with `npm run build`.
+func (choice runtimeChoice) withTypeScript() runtimeChoice {
+	choice.Directory = "node-typescript"
+	choice.Entrypoint = "dist/main.js"
+	choice.Commands = "npm install && npm run build"
+	return choice
+}
+
 // entrypointFor is getEntrypoint(). An unknown runtime returns "", and the
 // caller asks the user at first push.
 func entrypointFor(language string) string {
@@ -202,6 +211,7 @@ type initFunctionOptions struct {
 	Name                  string
 	ID                    string
 	Runtime               string
+	Language              string
 	BuildSpecification    string
 	RuntimeSpecification  string
 	Public                bool
@@ -238,6 +248,7 @@ func newInitFunctionCommand() *cobra.Command {
 	flags.StringVar(&options.Name, "name", "", "Function name")
 	flags.StringVar(&options.ID, "function-id", "", "Function ID or unique()")
 	flags.StringVar(&options.Runtime, "runtime", "", "Execution runtime")
+	flags.StringVar(&options.Language, "language", "", "Starter language for Node runtimes: javascript or typescript")
 	flags.StringVar(&options.BuildSpecification, "build-specification", "", "Build CPU and memory specification")
 	flags.StringVar(&options.RuntimeSpecification, "runtime-specification", "", "Runtime CPU and memory specification")
 	negatableBool(flags, &options.Public, "public", "Allow anyone to execute the function")
@@ -305,6 +316,31 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		return err
 	}
 	selected := newRuntimeChoice(runtimeID)
+
+	if selected.Language == "node" {
+		language := strings.ToLower(strings.TrimSpace(options.Language))
+		if language == "" {
+			language, err = context.prompter.Choice(prompt.Choice{
+				Message: "Which language would you like to use?",
+				Options: []prompt.Option{
+					{Label: "JavaScript", Value: "javascript"},
+					{Label: "TypeScript", Value: "typescript"},
+				},
+				Default: "javascript",
+				Flag:    "--language",
+			})
+			if err != nil {
+				return err
+			}
+		}
+		switch language {
+		case "javascript":
+		case "typescript":
+			selected = selected.withTypeScript()
+		default:
+			return fmt.Errorf("language must be javascript or typescript")
+		}
+	}
 
 	buildSpecification := strings.TrimSpace(options.BuildSpecification)
 	if buildSpecification == "" {
@@ -427,6 +463,10 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	}
 	if discovered, lookupErr := getStarterFunctionTemplate(api, selected.ID); lookupErr == nil {
 		template = discovered
+		// The starter API only knows the JavaScript starter for Node runtimes.
+		if selected.Directory == "node-typescript" {
+			template.RootDirectory = "node-typescript/starter"
+		}
 	} else {
 		output.Warn(out, "Could not read starter template metadata; using the default template: %s", lookupErr)
 	}
