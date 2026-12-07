@@ -20,7 +20,11 @@ import Foundation
 ///
 /// Every event carries `appVersion`, `appBuild`, `osVersion`, `deviceModel` and `environment`
 /// (`simulator`, `debug` when the SDK is built in the Debug configuration, `testflight` for a
-/// sandbox receipt, `production` otherwise); props passed to an event win over them.
+/// sandbox receipt, `production` otherwise); props passed to an event win over them. `testflight`
+/// is best effort: Apple does not document the receipt name it is read from. A nil or empty prop
+/// is left out and never overrides the context. An event holds at most 16 props: past that,
+/// `appVersion` is kept first, then the event's own props, then `environment`, `appBuild`,
+/// `osVersion` and `deviceModel`.
 ///
 /// `first_open` is sent once per install and `app_updated` on the first start after the app's
 /// version changes. The marker lives in `UserDefaults`, so deleting the app counts as a new
@@ -62,7 +66,7 @@ open class Tracking: @unchecked Sendable {
             #if DEBUG
                 let environment = "debug"
             #elseif os(iOS) || os(tvOS) || os(visionOS) || os(macOS)
-                // TestFlight installs carry a sandbox receipt.
+                // TestFlight installs carry a sandbox receipt; best effort, as the name is undocumented.
                 let environment = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" ? "testflight" : "production"
             #else
                 let environment = "production"
@@ -74,7 +78,7 @@ open class Tracking: @unchecked Sendable {
             "osVersion": "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
             "deviceModel": model ?? "",
             "environment": environment,
-        ].filter { !$0.value.isEmpty }
+        ].compactMapValues { Tracking.propValue($0) }
     }()
 
     private let analytics: Analytics
@@ -274,23 +278,38 @@ open class Tracking: @unchecked Sendable {
         }
     }
 
-    // The endpoint takes props as a flat alternating key/value list. An Optional held in `Any` is
-    // unwrapped, and a nil one dropped, so no "nil" or "Optional(...)" is sent.
-    static func flatten(_ props: [String: Any]) -> [String] {
-        props.flatMap { key, value -> [String] in
-            let mirror = Mirror(reflecting: value)
-            guard mirror.displayStyle == .optional else {
-                return [key, "\(value)"]
+    // An Optional held in `Any`, nested or not, is unwrapped; nil, NSNull, empty and placeholder
+    // values give nil, so no "nil" or "Optional(...)" is sent.
+    static func propValue(_ value: Any) -> String? {
+        var value = value
+        while Mirror(reflecting: value).displayStyle == .optional {
+            guard let wrapped = Mirror(reflecting: value).children.first?.value else {
+                return nil
             }
-            return mirror.children.first.map { [key, "\($0.value)"] } ?? []
+            value = wrapped
         }
+        if value is NSNull {
+            return nil
+        }
+        let text = "\(value)"
+        return text.isEmpty || text == "null" || text == "nil" || text.hasPrefix("Optional(") ? nil : text
     }
 
-    // Props the app passes win over the context.
+    // The endpoint takes props as a flat alternating key/value list and rejects an event with more
+    // than 16, so the lowest priority go first. Own props are sorted, as a dictionary has no order.
     static func eventProps(_ props: [String: Any]?, context: [String: String]) -> [String] {
-        let merged = flatten(context.merging(props ?? [:]) { $1 })
-        // The endpoint rejects more than 16 props: drop the context, not the event.
-        return merged.count > 32 ? flatten(props ?? [:]) : merged
+        let own: [String: String] = (props ?? [:]).compactMapValues { propValue($0) }
+        var merged: [(key: String, value: String)] = []
+        if let version = own["appVersion"] ?? context["appVersion"] {
+            merged.append(("appVersion", version))
+        }
+        merged += own.filter { $0.key != "appVersion" }.sorted { $0.key < $1.key }
+        for key in ["environment", "appBuild", "osVersion", "deviceModel"] where own[key] == nil {
+            if let value = context[key] {
+                merged.append((key, value))
+            }
+        }
+        return merged.prefix(16).flatMap { [$0.key, $0.value] }
     }
 
     /// Mobile-idiomatic screen-view shortcut. Renders as a `screen_view` analytics event with
