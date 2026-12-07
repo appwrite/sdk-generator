@@ -120,6 +120,33 @@ final class TrackingTests {
         #expect(Tracking.flatten(props) == ["campaign", "sale"])
     }
 
+    @Test func everyEventCarriesTheAppContext() {
+        #expect(Tracking.context["environment"] != nil)
+        #expect(Tracking.context["osVersion"]?.isEmpty == false)
+        #expect(Tracking.context.values.allSatisfy { !$0.isEmpty })
+        #if DEBUG
+            #expect(Tracking.context["environment"] == "debug")
+        #endif
+        let props = Tracking.eventProps(["campaign": "sale"], context: ["appVersion": "1.4.0", "environment": "debug"])
+        #expect(pairs(props) == ["appVersion": "1.4.0", "campaign": "sale", "environment": "debug"])
+    }
+
+    @Test func propsTheAppPassesWinOverTheContext() {
+        let props = Tracking.eventProps(["appVersion": "2.0.0-beta"], context: ["appVersion": "1.4.0"])
+        #expect(pairs(props) == ["appVersion": "2.0.0-beta"])
+    }
+
+    @Test func theContextIsDroppedWhenItWouldPassThePropsLimit() {
+        let own = Dictionary(uniqueKeysWithValues: (0..<15).map { ("p\($0)", "\($0)" as Any) })
+        let props = Tracking.eventProps(own, context: ["appVersion": "1.4.0", "environment": "debug"])
+        #expect(props.count == 30)
+        #expect(pairs(props)["appVersion"] == nil)
+    }
+
+    private func pairs(_ props: [String]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: stride(from: 0, to: props.count, by: 2).map { (props[$0], props[$0 + 1]) })
+    }
+
     @Test func screenNamesAreEncodedIntoTheUrl() {
         let tracking = RecordingTracking(analytics, propertyId: "property")
         tracking.screenView("My Screen")
