@@ -301,16 +301,16 @@ class TrackingTest {
         val tracking = Tracking(analytics, "property")
         trackers.add(tracking)
         tracking.start()
-        Robolectric.buildActivity(Activity::class.java).setup().stop()
+        // Stopped and started again, so both lifecycle events are sent whether or not the test
+        // process already counts as on screen.
+        Robolectric.buildActivity(Activity::class.java).setup().stop().start()
         tracking.screenView("Home")
         tracking.event("custom")
         tracking.pushOpened(messageId = "message")
-        waitFor { events.size >= 6 }
+        val names = setOf("first_open", "app_foregrounded", "app_backgrounded", "screen_view", "custom", "push_opened")
+        waitFor { synchronized(events) { events.map { it.getString("name") }.toSet() } == names }
 
-        assertEquals(
-            setOf("first_open", "app_foregrounded", "app_backgrounded", "screen_view", "custom", "push_opened"),
-            events.map { it.getString("name") }.toSet(),
-        )
+        assertEquals(names, synchronized(events) { events.map { it.getString("name") }.toSet() })
         val expected = mapOf(
             "appVersion" to "1.4.0",
             "appBuild" to "42",
@@ -318,7 +318,7 @@ class TrackingTest {
             "deviceModel" to Build.MODEL,
             "environment" to "debug",
         )
-        events.forEach { assertEquals(expected, contextOf(it)) }
+        synchronized(events) { events.toList() }.forEach { assertEquals(expected, contextOf(it)) }
     }
 
     @Test
