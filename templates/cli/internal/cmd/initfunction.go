@@ -41,28 +41,28 @@ type runtimeChoice struct {
 	Ignore     []string
 }
 
-func newRuntimeChoice(id string, typescript bool) runtimeChoice {
+func newRuntimeChoice(id string, language string) runtimeChoice {
 	directory := id
 	if index := strings.Index(id, "-"); index >= 0 {
 		directory = id[:index]
 	}
 
-	language := id
+	runtime := id
 	if index := strings.LastIndex(id, "-"); index >= 0 {
-		language = id[:index]
+		runtime = id[:index]
 	}
-	if typescript && language == "node" {
+	if language == "typescript" && runtime == "node" {
 		directory = "node-typescript"
-		language = "node-typescript"
+		runtime = "node-typescript"
 	}
 
 	return runtimeChoice{
 		ID:         id,
 		Directory:  directory,
-		Language:   language,
-		Entrypoint: entrypointFor(language),
-		Commands:   installCommandFor(language),
-		Ignore:     ignoresFor(language),
+		Language:   runtime,
+		Entrypoint: entrypointFor(runtime),
+		Commands:   installCommandFor(runtime),
+		Ignore:     ignoresFor(runtime),
 	}
 }
 
@@ -316,9 +316,9 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	} else if err := validateRuntimeChoice(api, runtimeID); err != nil {
 		return err
 	}
-	typescript := false
+	language := ""
 	if strings.HasPrefix(runtimeID, "node-") {
-		language := strings.ToLower(strings.TrimSpace(options.Language))
+		language = strings.ToLower(strings.TrimSpace(options.Language))
 		if language == "" {
 			language, err = context.prompter.Choice(prompt.Choice{
 				Message: "Which language would you like to use?",
@@ -333,15 +333,11 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 				return err
 			}
 		}
-		switch language {
-		case "javascript":
-		case "typescript":
-			typescript = true
-		default:
+		if language != "javascript" && language != "typescript" {
 			return fmt.Errorf("language must be javascript or typescript")
 		}
 	}
-	selected := newRuntimeChoice(runtimeID, typescript)
+	selected := newRuntimeChoice(runtimeID, language)
 
 	buildSpecification := strings.TrimSpace(options.BuildSpecification)
 	if buildSpecification == "" {
