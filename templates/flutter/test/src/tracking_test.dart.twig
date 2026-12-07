@@ -9,6 +9,46 @@ import 'package:{{ language.params.packageName }}/{{ language.params.packageName
 import 'package:{{ language.params.packageName }}/src/client_io.dart';
 import 'package:{{ language.params.packageName }}/src/mqtt_native.dart';
 
+// What device_info_plus reads from android.os.Build.
+const androidDevice = {
+  'version': {
+    'release': '15',
+    'sdkInt': 35,
+    'previewSdkInt': 0,
+    'codename': 'REL',
+    'incremental': '1',
+    'securityPatch': '2026-01-01',
+    'baseOS': '',
+  },
+  'board': 'board',
+  'bootloader': 'bootloader',
+  'brand': 'google',
+  'device': 'device',
+  'display': 'display',
+  'fingerprint': 'fingerprint',
+  'hardware': 'hardware',
+  'host': 'host',
+  'id': 'id',
+  'manufacturer': 'Google',
+  'model': 'Pixel 9',
+  'product': 'product',
+  'name': 'Pixel 9',
+  'supported32BitAbis': <String>[],
+  'supported64BitAbis': <String>[],
+  'supportedAbis': <String>[],
+  'tags': 'release-keys',
+  'time': 0,
+  'type': 'user',
+  'isPhysicalDevice': true,
+  'freeDiskSize': 0,
+  'totalDiskSize': 0,
+  'systemFeatures': <String>[],
+  'isLowRamDevice': false,
+  'physicalRamSize': 0,
+  'availableRamSize': 0,
+  'serialNumber': 'unknown',
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
@@ -269,40 +309,111 @@ void main() {
     return events;
   }
 
-  test('null props are dropped', () async {
-    tracker().event('custom', props: {'plan': 'pro', 'coupon': null});
-
-    expect((await sent(1)).single['props'], ['plan', 'pro']);
-  });
-
   test('every event carries the app context', () async {
     appVersion('1.4.0');
-    final tracking = tracker();
+    final tracking = tracker()..enableAutoLifecycleEvents();
     tracking.event('custom');
+    tracking.screenView('Home');
     tracking.pushOpened(messageId: 'message');
+    tracking.didChangeAppLifecycleState(AppLifecycleState.paused);
 
+    final events = await sent(4);
+    expect(
+      events.map((event) => event['name']),
+      unorderedEquals([
+        'custom',
+        'screen_view',
+        'push_opened',
+        'app_backgrounded',
+      ]),
+    );
     // No device plugin runs in tests, so osVersion and deviceModel are absent.
-    expect((await sent(2)).map((event) => event['context']), [
-      {'environment': 'debug', 'appVersion': '1.4.0', 'appBuild': '1'},
-      {'environment': 'debug', 'appVersion': '1.4.0', 'appBuild': '1'},
-    ]);
+    expect(
+      events.map((event) => event['context']),
+      everyElement({
+        'environment': 'debug',
+        'appVersion': '1.4.0',
+        'appBuild': '1',
+      }),
+    );
   });
 
   test('props the app passes win over the context', () async {
     appVersion('1.4.0');
-    tracker().event('custom', props: {'appVersion': '2.0.0-beta'});
+    tracker().event(
+      'custom',
+      props: {'appVersion': '2.0.0-beta', 'environment': 'staging'},
+    );
 
-    expect((await sent(1)).single['context']['appVersion'], '2.0.0-beta');
+    expect((await sent(1)).single['context'], {
+      'appVersion': '2.0.0-beta',
+      'environment': 'staging',
+      'appBuild': '1',
+    });
   });
 
-  test('the context is dropped when it would pass the props limit', () async {
+  test('null, empty and placeholder props are dropped', () async {
     appVersion('1.4.0');
-    final props = {for (var i = 0; i < 15; i++) 'p$i': '$i'};
-    tracker().event('custom', props: props);
+    tracker().event(
+      'custom',
+      props: {
+        'plan': 'pro',
+        'coupon': null,
+        'empty': '',
+        'dart': 'null',
+        'swift': 'nil',
+        'optional': 'Optional("sale")',
+        'appVersion': null,
+        'environment': '',
+      },
+    );
 
     final event = (await sent(1)).single;
-    expect(event['context'], isEmpty);
-    expect(event['props'], hasLength(30));
+    expect(event['props'], ['plan', 'pro']);
+    expect(event['context'], {
+      'environment': 'debug',
+      'appVersion': '1.4.0',
+      'appBuild': '1',
+    });
+  });
+
+  test('past 16 props, appVersion and the app props are kept first', () async {
+    appVersion('1.4.0');
+    final tracking = tracker();
+    tracking.event(
+      'full',
+      props: {for (var i = 0; i < 15; i++) 'p$i': '$i'},
+    );
+    tracking.event(
+      'roomy',
+      props: {for (var i = 0; i < 14; i++) 'p$i': '$i'},
+    );
+
+    final byName = {for (final event in await sent(2)) event['name']: event};
+    expect(byName['full']!['context'], {'appVersion': '1.4.0'});
+    expect(byName['full']!['props'], hasLength(30));
+    expect(byName['roomy']!['context'], {
+      'appVersion': '1.4.0',
+      'environment': 'debug',
+    });
+    expect(byName['roomy']!['props'], hasLength(28));
+  });
+
+  test('a failed device read is retried on the next send', () async {
+    const device = MethodChannel('dev.fluttercommunity.plus/device_info');
+    appVersion('1.4.0');
+    final tracking = tracker();
+    tracking.event('first');
+    await sent(1);
+
+    messenger.setMockMethodCallHandler(device, (_) async => androidDevice);
+    addTearDown(() => messenger.setMockMethodCallHandler(device, null));
+    tracking.event('second');
+
+    final events = await sent(2);
+    expect(events.first['context'], isNot(contains('osVersion')));
+    expect(events.last['context'], containsPair('osVersion', '15'));
+    expect(events.last['context'], containsPair('deviceModel', 'Pixel 9'));
   });
 
   group('lifecycle', () {
