@@ -6,7 +6,10 @@ import type { Analytics } from './analytics';
  * through `Analytics.createEvent`.
  *
  * ```ts
- * const tracking = new Tracking(new Analytics(client), '<PROPERTY_ID>');
+ * const tracking = new Tracking(new Analytics(client), '<PROPERTY_ID>', {
+ *     appVersion: '1.4.0',
+ *     environment: 'production',
+ * });
  * tracking.start();
  * ```
  *
@@ -17,6 +20,12 @@ import type { Analytics } from './analytics';
  * Engagement time follows Plausible's model: rather than one total at unload,
  * a delta is emitted at every natural checkpoint of the visit (tab hidden, SPA
  * route change, unload). See `enableAutoEngagementTime` for details.
+ *
+ * Every event carries `appVersion` and `environment` when they are set in the
+ * constructor options; props passed to an event win over them. A null or
+ * empty prop is left out and never overrides them. An event holds at most 16
+ * props: past that, `appVersion` is kept first, then the event's own props,
+ * then `environment`. Browser, OS and device come from the user agent.
  *
  * Auto-emitted event names follow `snake_case` + lowercase (`pageview`,
  * `outbound_link`, `file_download`, `screen_view`, etc.). Any prop keys use
@@ -49,6 +58,10 @@ export type TrackingOptions = {
      * `pageview()` are sent as given. Defaults to sending URLs unchanged.
      */
     transformUrl?: (url: string) => string;
+    /** Sent as the `appVersion` prop on every event. */
+    appVersion?: string;
+    /** Sent as the `environment` prop on every event, e.g. `production` or `staging`. */
+    environment?: string;
 };
 
 export type OutboundTrackingOptions = {
@@ -159,6 +172,12 @@ const MULTI_PART_SUFFIXES = new Set([
 
 const SCROLL_DEPTH_THROTTLE_MS = 200;
 
+const isBlank = (value: unknown): boolean =>
+    value === undefined ||
+    value === null ||
+    String(value) === '' ||
+    String(value) === 'null';
+
 type Cleanup = () => void;
 
 export class Tracking {
@@ -166,6 +185,8 @@ export class Tracking {
     private readonly propertyId: string;
     private readonly respectDoNotTrack: boolean;
     private readonly transformUrl: (url: string) => string;
+    private readonly appVersion?: string;
+    private readonly environment?: string;
 
     private pageviewCleanups: Cleanup[] = [];
     private outboundCleanup?: Cleanup;
@@ -195,6 +216,12 @@ export class Tracking {
         this.propertyId = propertyId;
         this.respectDoNotTrack = options.respectDoNotTrack !== false;
         this.transformUrl = options.transformUrl ?? ((url) => url);
+        this.appVersion = isBlank(options.appVersion)
+            ? undefined
+            : options.appVersion;
+        this.environment = isBlank(options.environment)
+            ? undefined
+            : options.environment;
     }
 
     /**
@@ -219,6 +246,21 @@ export class Tracking {
             return;
         }
         try {
+            const own = new Map(
+                Object.entries(options.props ?? {}).flatMap(([key, value]) =>
+                    isBlank(value) ? [] : [[key, String(value)] as const],
+                ),
+            );
+            // The endpoint rejects an event with more than 16 props, so the lowest priority go last.
+            const props = new Map<string, string>();
+            const appVersion = own.get('appVersion') ?? this.appVersion;
+            if (appVersion !== undefined) {
+                props.set('appVersion', appVersion);
+            }
+            own.forEach((value, key) => props.set(key, value));
+            if (this.environment !== undefined && !props.has('environment')) {
+                props.set('environment', this.environment);
+            }
             // Missing required params throw synchronously rather than rejecting.
             this.analytics
                 .createEvent({
@@ -231,11 +273,10 @@ export class Tracking {
                     engagementTime: options.engagementTime,
                     interactive: options.interactive,
                     // The endpoint takes props as a flat alternating key/value list.
-                    props: options.props
-                        ? Object.entries(options.props).flatMap(
-                              ([key, value]) => [key, String(value)],
-                          )
-                        : undefined,
+                    props:
+                        props.size > 0
+                            ? [...props].slice(0, 16).flat()
+                            : undefined,
                 })
                 .catch((error) => {
                     console.warn('Tracking: failed to send event', error);

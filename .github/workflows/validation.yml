@@ -247,6 +247,10 @@ jobs:
               npm run analyse
               npm run build
               npm run build:cdn
+              # The e2e spec has no analytics service, so Tracking is checked against this SDK.
+              mkdir -p "$GITHUB_WORKSPACE/tests/e2e/sdks"
+              cp -r . "$GITHUB_WORKSPACE/tests/e2e/sdks/web"
+              node "$GITHUB_WORKSPACE/tests/e2e/languages/web/tracking.node.js"
               ;;
             cli)
               go mod tidy
