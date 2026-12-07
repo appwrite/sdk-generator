@@ -144,6 +144,8 @@ val push = Push(client, context).setTracking(tracking)
 ```
 
 `tracking.start()` also sends `first_open` once per install and `app_updated` on the first start after the app's version name changes. A reinstall or "clear data" counts as a new install. Call it from `Application.onCreate`. With another push provider, call `tracking.pushReceived(messageId = ..., campaign = ...)` and `tracking.pushOpened(...)` from its handlers. `push_received` is best effort: while the app is killed, its code often does not run when a notification arrives.
+
+Every event carries `appVersion`, `appBuild` (the version code), `osVersion`, `deviceModel` (`Build.MODEL`) and `environment` (`debug` for a debuggable build, `production` otherwise). Props you pass to an event win over them.
 {% endif %}
 
 ## Learn more

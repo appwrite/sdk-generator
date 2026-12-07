@@ -1,6 +1,8 @@
 package {{ sdk.namespace | caseDot }}
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import {{ sdk.namespace | caseDot }}.services.Analytics
@@ -14,6 +16,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,7 +58,7 @@ class TrackingTest {
                 }
                 val body = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
                 if (!failed) {
-                    events.add(JSONObject(body))
+                    events.add(splitContext(JSONObject(body)))
                 }
                 Response.Builder()
                     .request(chain.request())
@@ -72,6 +75,25 @@ class TrackingTest {
     @After
     fun tearDown() {
         trackers.forEach { it.disableAutoLifecycleEvents() }
+    }
+
+    // Context props ride on every event, so they move to "context" and are checked on their own.
+    private fun splitContext(event: JSONObject): JSONObject {
+        val props = event.optJSONArray("props") ?: JSONArray()
+        val own = JSONArray()
+        val context = JSONObject()
+        for (i in 0 until props.length() - 1 step 2) {
+            if (props.getString(i) in CONTEXT_KEYS) {
+                context.put(props.getString(i), props.getString(i + 1))
+            } else {
+                own.put(props.getString(i)).put(props.getString(i + 1))
+            }
+        }
+        event.remove("props")
+        if (own.length() > 0) {
+            event.put("props", own)
+        }
+        return event.put("context", context)
     }
 
     private fun marker(): String? = context.getSharedPreferences(Client.GLOBAL_PREFS, Context.MODE_PRIVATE).getString("trackingInstallVersion", null)
@@ -265,5 +287,51 @@ class TrackingTest {
 
         assertEquals("app://android/Home%20Screen", events.single().getString("url"))
         assertEquals("[\"screen\",\"Home Screen\"]", events.single().getJSONArray("props").toString())
+    }
+
+    @Test
+    fun everyEventCarriesTheAppContext() {
+        val info = shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName)
+        info.versionName = "1.4.0"
+        @Suppress("DEPRECATION")
+        info.versionCode = 42
+        context.applicationInfo.flags = context.applicationInfo.flags or ApplicationInfo.FLAG_DEBUGGABLE
+        val tracking = Tracking(analytics, "property")
+        tracking.event("custom")
+        tracking.pushOpened(messageId = "message")
+        waitFor { events.size >= 2 }
+
+        val expected = mapOf(
+            "appVersion" to "1.4.0",
+            "appBuild" to "42",
+            "osVersion" to Build.VERSION.RELEASE,
+            "deviceModel" to Build.MODEL,
+            "environment" to "debug",
+        )
+        events.forEach { event ->
+            val sent = event.getJSONObject("context")
+            assertEquals(expected, sent.keys().asSequence().associateWith { sent.getString(it) })
+        }
+    }
+
+    @Test
+    fun propsTheAppPassesWinOverTheContext() {
+        Tracking(analytics, "property").event("custom", props = mapOf("appVersion" to "2.0.0-beta"))
+        waitFor { events.isNotEmpty() }
+
+        assertEquals("2.0.0-beta", events.single().getJSONObject("context").getString("appVersion"))
+    }
+
+    @Test
+    fun theContextIsDroppedWhenItWouldPassThePropsLimit() {
+        Tracking(analytics, "property").event("custom", props = (0 until 15).associate { "p$it" to "$it" })
+        waitFor { events.isNotEmpty() }
+
+        assertEquals(0, events.single().getJSONObject("context").length())
+        assertEquals(30, events.single().getJSONArray("props").length())
+    }
+
+    private companion object {
+        val CONTEXT_KEYS = setOf("appVersion", "appBuild", "osVersion", "deviceModel", "environment")
     }
 }

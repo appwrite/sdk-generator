@@ -4,9 +4,12 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.MainThread
+import androidx.core.content.pm.PackageInfoCompat
 import {{ sdk.namespace | caseDot }}.services.Analytics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Engagement time is reported as a **delta** attached to each `app_backgrounded` event, covering
  * only the foreground time accrued since the app last came to the foreground, the same way the
  * Web and Flutter helpers report it.
+ *
+ * Every event carries `appVersion`, `appBuild`, `osVersion`, `deviceModel` and `environment`
+ * (`debug` for a debuggable build, `production` otherwise); props passed to an event win over them.
  *
  * Call [start] from `Application.onCreate` or before the first activity starts, so the lifecycle
  * callbacks see every activity:
@@ -55,6 +61,21 @@ class Tracking @JvmOverloads constructor(
     // Sub-second engagement left over from the previous flush, so many short foreground
     // stretches do not each lose a fraction of a second to truncation.
     private var engagementCarry = 0L
+
+    private val eventContext: Map<String, String?> by lazy {
+        val info = try {
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        } catch (e: Exception) {
+            null
+        }
+        mapOf(
+            "appVersion" to info?.versionName,
+            "appBuild" to info?.let { PackageInfoCompat.getLongVersionCode(it).toString() },
+            "osVersion" to Build.VERSION.RELEASE,
+            "deviceModel" to Build.MODEL,
+            "environment" to if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) "debug" else "production",
+        ).filterValues { !it.isNullOrEmpty() }
+    }
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
@@ -214,6 +235,10 @@ class Tracking @JvmOverloads constructor(
         val base = URI(this.url)
         // java.net.URI drops the "/" RFC 3986 puts between a path-less base and a relative path.
         val target = url?.let { (if (base.rawPath.isNullOrEmpty()) base.resolve("/") else base).resolve(URI(null, null, it, null)).toString() }
+        val own = props.orEmpty().filterValues { it != null }
+        val withContext = eventContext + own
+        // The endpoint rejects more than 16 props: drop the context, not the event.
+        val merged = if (withContext.size > 16) own else withContext
         analytics.createEvent(
             propertyId = propertyId,
             name = name,
@@ -222,7 +247,7 @@ class Tracking @JvmOverloads constructor(
             screenWidth = context.resources.configuration.screenWidthDp.takeIf { it > 0 }?.toLong(),
             engagementTime = engagementTime,
             // The endpoint takes props as a flat alternating key/value list.
-            props = props?.filterValues { it != null }?.flatMap { listOf(it.key, "${it.value}") },
+            props = merged.flatMap { listOf(it.key, "${it.value}") },
             interactive = interactive,
         )
         true
