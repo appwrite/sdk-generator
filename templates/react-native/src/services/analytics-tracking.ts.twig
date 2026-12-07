@@ -27,7 +27,10 @@ declare const __DEV__: boolean | undefined;
  * `environment` (`simulator`, `debug` in development builds, `testflight` on
  * iOS for a sandbox receipt, `production` otherwise); props passed to an
  * event win over them. Without the SDK's native module (Expo Go, the web)
- * only `environment` is sent.
+ * only `environment` is sent. A null or empty prop is left out and never
+ * overrides the context. An event holds at most 16 props: past that,
+ * `appVersion` is kept first, then the event's own props, then
+ * `environment`, `appBuild`, `osVersion` and `deviceModel`.
  *
  * Engagement time is reported as a **delta** attached to each
  * `app_backgrounded` event, covering only the foreground time accrued since
@@ -115,6 +118,12 @@ function resolveUrl(base: string, reference: string): string {
     return origin + directory + path;
 }
 
+const isPlaceholder = (value: string): boolean =>
+    value === '' ||
+    value === 'null' ||
+    value === 'nil' ||
+    value.startsWith('Optional(');
+
 // One install check per app run, shared by every Tracking, so overlapping starts send once.
 let installCheck: Promise<void> | undefined;
 
@@ -125,7 +134,7 @@ export class Tracking {
     /** Base URL events are reported under. */
     readonly url: string;
 
-    private readonly context: [string, string][];
+    private readonly context: Map<string, string>;
     private lifecycle?: { remove(): void };
     private foregroundSince?: number;
     // Sub-second engagement left over from the previous flush, so many short
@@ -156,13 +165,18 @@ export class Tracking {
                 : typeof __DEV__ !== 'undefined' && __DEV__
                   ? 'debug'
                   : cookies?.environment || 'production';
-        this.context = Object.entries({
-            appVersion: cookies?.appVersion,
-            appBuild: cookies?.appBuild,
-            osVersion: cookies?.osVersion,
-            deviceModel: cookies?.deviceModel,
-            environment,
-        }).filter((entry): entry is [string, string] => !!entry[1]);
+        this.context = new Map(
+            Object.entries({
+                appVersion: cookies?.appVersion,
+                appBuild: cookies?.appBuild,
+                osVersion: cookies?.osVersion,
+                deviceModel: cookies?.deviceModel,
+                environment,
+            }).filter(
+                (entry): entry is [string, string] =>
+                    typeof entry[1] === 'string' && !isPlaceholder(entry[1]),
+            ),
+        );
     }
 
     /**
@@ -349,20 +363,35 @@ export class Tracking {
         options: TrackingEventOptions,
     ): Promise<boolean> {
         try {
-            // The endpoint takes props as a flat alternating key/value list.
-            const own = Object.entries(options.props ?? {}).flatMap(
-                ([key, value]) =>
-                    value === undefined || value === null
+            // A null, empty or placeholder value is dropped, so it never overrides the context.
+            const own = new Map(
+                Object.entries(options.props ?? {}).flatMap(([key, value]) =>
+                    value === undefined ||
+                    value === null ||
+                    isPlaceholder(String(value))
                         ? []
-                        : [key, String(value)],
-            );
-            // Props the app passes win over the context.
-            const props = [
-                ...this.context.flatMap(([key, value]) =>
-                    (options.props?.[key] ?? null) === null ? [key, value] : [],
+                        : [[key, String(value)] as const],
                 ),
-                ...own,
-            ];
+            );
+            // The endpoint rejects an event with more than 16 props, so the lowest priority go first.
+            const merged = new Map<string, string>();
+            const version =
+                own.get('appVersion') ?? this.context.get('appVersion');
+            if (version !== undefined) {
+                merged.set('appVersion', version);
+            }
+            own.forEach((value, key) => merged.set(key, value));
+            for (const key of [
+                'environment',
+                'appBuild',
+                'osVersion',
+                'deviceModel',
+            ]) {
+                const value = this.context.get(key);
+                if (!own.has(key) && value !== undefined) {
+                    merged.set(key, value);
+                }
+            }
             await this.analytics.createEvent({
                 propertyId: this.propertyId,
                 name,
@@ -375,8 +404,8 @@ export class Tracking {
                     Math.round(Dimensions.get('window').width) || undefined,
                 engagementTime: options.engagementTime,
                 interactive: options.interactive,
-                // The endpoint rejects more than 16 props: drop the context, not the event.
-                props: props.length > 32 ? own : props,
+                // The endpoint takes props as a flat alternating key/value list.
+                props: [...merged].slice(0, 16).flat(),
             });
             return true;
         } catch (error) {

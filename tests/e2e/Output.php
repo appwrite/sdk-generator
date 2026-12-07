@@ -395,6 +395,15 @@ final class Output
         'Push TLS insecure:passed',
     ];
 
+    // React Native: every tracking event carries the app and device context.
+    public const array REACT_NATIVE_TRACKING_CONTEXT_RESPONSES = [
+        'Tracking context on events:passed',
+        'Tracking context override:passed',
+        'Tracking context null and empty:passed',
+        'Tracking context capacity:passed',
+        'Tracking context no native module:passed',
+    ];
+
     // React Native on Android: the tap that launched the app is reported once, later taps as events.
     public const array PUSH_NOTIFICATION_OPENED_RESPONSES = [
         'Push notification opened:passed',
