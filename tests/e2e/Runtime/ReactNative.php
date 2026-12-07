@@ -95,7 +95,6 @@ final class ReactNative
                 ...Output::PUSH_CLOSE_WHILE_CONNECTING_RESPONSES,
                 ...Output::PUSH_CLOSE_RIGHT_AFTER_SUBSCRIBE_RESPONSES,
                 ...Output::REACT_NATIVE_PUSH_TLS_RESPONSES,
-                ...Output::REACT_NATIVE_TRACKING_CONTEXT_RESPONSES,
                 ...Output::PUSH_BACKGROUND_RESPONSES,
                 ...Output::PUSH_NATIVE_SESSION_COOKIE_RESPONSES,
                 ...Output::PUSH_NOTIFICATION_OPENED_RESPONSES,

@@ -1,5 +1,6 @@
-// Tracking context checks, run by push.node.js under Node. A stand-in Analytics records each event's
-// props exactly as they would go on the wire.
+// Tracking context checks under Node, as Platform.OS "android". The e2e spec has no analytics service,
+// so CI's validation job runs this against the generated SDK instead (`ENTRY=tracking.node.js`).
+// A stand-in Analytics records each event's props exactly as they would go on the wire.
 import { AppState, NativeModules } from 'react-native';
 import { Tracking } from '../../../sdks/react-native/src/services/analytics-tracking';
 
@@ -11,6 +12,12 @@ const EXPECTED = { appVersion: '1.4.0', appBuild: '42', osVersion: '15', deviceM
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 const pairs = (props) => Object.fromEntries((props ?? []).flatMap((_, i) => (i % 2 === 0 ? [[props[i], props[i + 1]]] : [])));
 const contextOf = (event) => Object.fromEntries(Object.entries(pairs(event.props)).filter(([key]) => CONTEXT_KEYS.includes(key)));
+const report = (passed, name, detail) => {
+    console.log(passed ? `${name}:passed` : `${name}:failed (${JSON.stringify(detail)})`);
+    if (!passed) {
+        process.exitCode = 1;
+    }
+};
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 function recorder() {
@@ -25,8 +32,7 @@ function recorder() {
     return { sent, tracking: new Tracking(analytics, 'property') };
 }
 
-export async function checkTracking() {
-    const previous = NativeModules.AppwriteCookies;
+async function main() {
     NativeModules.AppwriteCookies = NATIVE;
 
     const { sent, tracking } = recorder();
@@ -39,19 +45,19 @@ export async function checkTracking() {
     await settle();
     tracking.disableAutoLifecycleEvents();
     const names = sent.map((event) => event.name).sort().join();
-    console.log(
-        names === 'app_backgrounded,app_foregrounded,custom,push_opened,screen_view' && sent.every((event) => same(contextOf(event), EXPECTED))
-            ? 'Tracking context on events:passed'
-            : `Tracking context on events:failed (${JSON.stringify(sent)})`,
+    report(
+        names === 'app_backgrounded,app_foregrounded,custom,push_opened,screen_view' && sent.every((event) => same(contextOf(event), EXPECTED)),
+        'Tracking context on events',
+        sent,
     );
 
     const override = recorder();
     override.tracking.track('custom', { props: { appVersion: '2.0.0-beta', environment: 'staging' } });
     await settle();
-    console.log(
-        same(contextOf(override.sent[0]), { ...EXPECTED, appVersion: '2.0.0-beta', environment: 'staging' })
-            ? 'Tracking context override:passed'
-            : `Tracking context override:failed (${JSON.stringify(override.sent)})`,
+    report(
+        same(contextOf(override.sent[0]), { ...EXPECTED, appVersion: '2.0.0-beta', environment: 'staging' }),
+        'Tracking context override',
+        override.sent,
     );
 
     const blank = recorder();
@@ -59,10 +65,10 @@ export async function checkTracking() {
         props: { plan: 'pro', coupon: null, missing: undefined, empty: '', dart: 'null', swift: 'nil', optional: 'Optional("sale")', appVersion: null, environment: '' },
     });
     await settle();
-    console.log(
-        same(pairs(blank.sent[0]?.props), { ...EXPECTED, plan: 'pro' })
-            ? 'Tracking context null and empty:passed'
-            : `Tracking context null and empty:failed (${JSON.stringify(blank.sent)})`,
+    report(
+        same(pairs(blank.sent[0]?.props), { ...EXPECTED, plan: 'pro' }),
+        'Tracking context null and empty',
+        blank.sent,
     );
 
     const capacity = recorder();
@@ -71,25 +77,28 @@ export async function checkTracking() {
     capacity.tracking.track('roomy', { props: props(14) });
     await settle();
     const [full, roomy] = capacity.sent;
-    console.log(
+    report(
         full?.props.length === 32 &&
             full.props.slice(0, 2).join() === 'appVersion,1.4.0' &&
             same(contextOf(full), { appVersion: '1.4.0' }) &&
             same(contextOf(roomy), { appVersion: '1.4.0', environment: 'production' }) &&
-            Object.keys(pairs(roomy.props)).length === 16
-            ? 'Tracking context capacity:passed'
-            : `Tracking context capacity:failed (${JSON.stringify(capacity.sent)})`,
+            Object.keys(pairs(roomy.props)).length === 16,
+        'Tracking context capacity',
+        capacity.sent,
     );
 
     delete NativeModules.AppwriteCookies;
     const absent = recorder();
     absent.tracking.track('custom');
     await settle();
-    console.log(
-        same(contextOf(absent.sent[0] ?? {}), { environment: 'production' })
-            ? 'Tracking context no native module:passed'
-            : `Tracking context no native module:failed (${JSON.stringify(absent.sent)})`,
+    report(
+        same(contextOf(absent.sent[0] ?? {}), { environment: 'production' }),
+        'Tracking context no native module',
+        absent.sent,
     );
-
-    NativeModules.AppwriteCookies = previous;
 }
+
+main().catch((error) => {
+    console.log('TRACKING ERROR: ' + (error && error.message ? error.message : String(error)));
+    process.exit(1);
+});

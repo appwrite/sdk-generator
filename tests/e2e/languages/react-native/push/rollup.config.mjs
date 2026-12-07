@@ -18,11 +18,13 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const sdk = path.resolve(__dirname, '../../../sdks/react-native');
+// tracking.node.js is bundled the same way, with ENTRY=tracking.node.js.
+const entry = process.env.ENTRY ?? 'push.node.js';
 
 export default {
-    input: 'push.node.js',
+    input: entry,
     output: {
-        file: 'dist/push.node.bundle.cjs',
+        file: `dist/${path.basename(entry, '.js')}.bundle.cjs`,
         format: 'cjs',
         sourcemap: false,
         inlineDynamicImports: true,
@@ -52,7 +54,7 @@ export default {
                 outDir: path.join(__dirname, 'dist'),
                 rootDir: path.resolve(__dirname, '../../..'),
             },
-            include: [path.join(sdk, 'src/**/*.ts'), path.join(__dirname, 'push.node.js')],
+            include: [path.join(sdk, 'src/**/*.ts'), path.join(__dirname, entry)],
             exclude: ['**/node_modules/**', '**/dist/**'],
         }),
         commonjs(),

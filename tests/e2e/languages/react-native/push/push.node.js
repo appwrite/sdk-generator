@@ -15,7 +15,6 @@ import { Client } from '../../../sdks/react-native/src/client';
 import { Push } from '../../../sdks/react-native/src/services/push';
 import { Topic } from '../../../sdks/react-native/src/topic';
 import { checkTls } from './tls.node.js';
-import { checkTracking } from './tracking.node.js';
 
 const ENDPOINT = 'mqtt://mqtt:1883';
 const timeout = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
@@ -365,7 +364,6 @@ async function main() {
     quickPush.close();
 
     await checkTls();
-    await checkTracking();
 
     // mqtt.js keepalive timers would otherwise hold the event loop open.
     process.exit(0);
