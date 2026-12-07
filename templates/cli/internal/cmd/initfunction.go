@@ -29,7 +29,9 @@ import (
 // the same string: Directory is the first dash-separated segment of the runtime
 // id, Language is the id with its last segment dropped. For `node-22` both are
 // "node", so the divergence only shows up on `python-ml-3.11`, which needs the
-// "python" template directory and the "python-ml" entrypoint.
+// "python" template directory and the "python-ml" entrypoint. A TypeScript
+// Node function sets both to "node-typescript", the starter that compiles to
+// dist/ before deploying.
 type runtimeChoice struct {
 	ID         string
 	Directory  string
@@ -39,7 +41,7 @@ type runtimeChoice struct {
 	Ignore     []string
 }
 
-func newRuntimeChoice(id string) runtimeChoice {
+func newRuntimeChoice(id string, typescript bool) runtimeChoice {
 	directory := id
 	if index := strings.Index(id, "-"); index >= 0 {
 		directory = id[:index]
@@ -48,6 +50,10 @@ func newRuntimeChoice(id string) runtimeChoice {
 	language := id
 	if index := strings.LastIndex(id, "-"); index >= 0 {
 		language = id[:index]
+	}
+	if typescript && language == "node" {
+		directory = "node-typescript"
+		language = "node-typescript"
 	}
 
 	return runtimeChoice{
@@ -60,15 +66,6 @@ func newRuntimeChoice(id string) runtimeChoice {
 	}
 }
 
-// withTypeScript switches a Node runtime to the node-typescript starter, which
-// compiles src/ to dist/ with `npm run build`.
-func (choice runtimeChoice) withTypeScript() runtimeChoice {
-	choice.Directory = "node-typescript"
-	choice.Entrypoint = "dist/main.js"
-	choice.Commands = "npm install && npm run build"
-	return choice
-}
-
 // entrypointFor is getEntrypoint(). An unknown runtime returns "", and the
 // caller asks the user at first push.
 func entrypointFor(language string) string {
@@ -79,6 +76,8 @@ func entrypointFor(language string) string {
 		return "src/main.ts"
 	case "node":
 		return "src/main.js"
+	case "node-typescript":
+		return "dist/main.js"
 	case "bun":
 		return "src/main.ts"
 	case "php":
@@ -117,6 +116,8 @@ func installCommandFor(language string) string {
 		return "deno cache src/main.ts"
 	case "node":
 		return "npm install"
+	case "node-typescript":
+		return "npm install && npm run build"
 	case "bun":
 		return "bun install"
 	case "php":
@@ -148,7 +149,7 @@ func ignoresFor(language string) []string {
 		return []string{"bin", "obj", ".nuget"}
 	case "java", "kotlin":
 		return []string{"build"}
-	case "node", "bun":
+	case "node", "node-typescript", "bun":
 		return []string{"node_modules", ".npm"}
 	case "php", "ruby":
 		return []string{"vendor"}
@@ -315,9 +316,8 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	} else if err := validateRuntimeChoice(api, runtimeID); err != nil {
 		return err
 	}
-	selected := newRuntimeChoice(runtimeID)
-
-	if selected.Language == "node" {
+	typescript := false
+	if strings.HasPrefix(runtimeID, "node-") {
 		language := strings.ToLower(strings.TrimSpace(options.Language))
 		if language == "" {
 			language, err = context.prompter.Choice(prompt.Choice{
@@ -336,11 +336,12 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		switch language {
 		case "javascript":
 		case "typescript":
-			selected = selected.withTypeScript()
+			typescript = true
 		default:
 			return fmt.Errorf("language must be javascript or typescript")
 		}
 	}
+	selected := newRuntimeChoice(runtimeID, typescript)
 
 	buildSpecification := strings.TrimSpace(options.BuildSpecification)
 	if buildSpecification == "" {

@@ -806,9 +806,9 @@ func TestCreateGitFunctionDeploymentUsesBranchAfterSeed(t *testing.T) {
 }
 
 func TestTypeScriptNodeRuntimeUsesTypeScriptStarter(t *testing.T) {
-	choice := newRuntimeChoice("node-22").withTypeScript()
+	choice := newRuntimeChoice("node-22", true)
 
-	if choice.ID != "node-22" || choice.Directory != "node-typescript" ||
+	if choice.ID != "node-22" || choice.Directory != "node-typescript" || choice.Language != "node-typescript" ||
 		choice.Entrypoint != "dist/main.js" || choice.Commands != "npm install && npm run build" {
 		t.Fatalf("unexpected TypeScript runtime choice: %+v", choice)
 	}

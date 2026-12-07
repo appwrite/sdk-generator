@@ -27,7 +27,7 @@ func TestRuntimeChoiceSplitsDirectoryAndLanguageDifferently(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		choice := newRuntimeChoice(test.id)
+		choice := newRuntimeChoice(test.id, false)
 		if choice.Directory != test.directory {
 			t.Errorf("%s: directory = %q, want %q",
 				test.id, choice.Directory, test.directory)
@@ -43,7 +43,7 @@ func TestRuntimeChoiceSplitsDirectoryAndLanguageDifferently(t *testing.T) {
 // its language, not by its template directory, or it silently gets no
 // entrypoint at all.
 func TestRuntimeChoiceResolvesPythonMLThroughItsLanguage(t *testing.T) {
-	choice := newRuntimeChoice("python-ml-3.11")
+	choice := newRuntimeChoice("python-ml-3.11", false)
 
 	if choice.Entrypoint != "src/main.py" {
 		t.Errorf("entrypoint = %q, want %q", choice.Entrypoint, "src/main.py")
