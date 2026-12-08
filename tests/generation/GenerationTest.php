@@ -1025,6 +1025,31 @@ final class GenerationTest extends TestCase
     }
 
     /**
+     * A browser redirect (OAuth2) or a file link cannot carry the environment
+     * header either, so every client SDK that builds such a link adds the
+     * `environment` query parameter, and a document without the Environment
+     * scheme leaves no trace of it.
+     */
+    public function testLinksCarryTheEnvironment(): void
+    {
+        $sources = [
+            'web' => ['src/services/general.ts', "apiPayload['environment'] = this.client.config.environment"],
+            'react-native' => ['src/services/general.ts', "apiPayload['environment'] = this.client.config.environment"],
+            'flutter' => ['lib/services/general.dart', "params['environment'] = client.config['environment']"],
+            'apple' => ['Sources/Appwrite/Services/General.swift', 'client.parametersToQueryString(params: ["environment": environment])'],
+            'android' => ['library/src/main/java/io/appwrite/services/General.kt', 'apiParams["environment"] = it'],
+        ];
+
+        foreach ($sources as $name => [$path, $token]) {
+            $with = $this->generate($name, 'client');
+            $without = $this->generate($name, 'client', variant: '-without-environment');
+
+            $this->assertStringContainsString(\strtolower($token), $with[$path], $name);
+            $this->assertStringNotContainsString(\strtolower($token), $without[$path], "{$name} without the scheme");
+        }
+    }
+
+    /**
      * The Flutter plugin and the React Native module embed the Android Push code.
      * An app can depend on more than one of the three SDKs, so no Android class
      * may share a fully qualified name with another SDK's, or the build fails on
