@@ -180,6 +180,11 @@ export class {{ service.name | caseUcfirst }} extends Service {
 {% endfor %}
 {% endfor %}
 {% endif %}
+{% if globalHeaders.Environment is defined and 'Environment' not in (method | locationSchemes)|keys %}
+        if (this.client.config.environment) {
+            apiPayload['environment'] = this.client.config.environment;
+        }
+{% endif %}
         for (const [key, value] of Object.entries(
             Service.flatten(apiPayload),
         )) {
@@ -569,6 +574,11 @@ export class {{ service.name | caseUcfirst }} extends Service {
 
 {% endfor %}
 {% endfor %}
+{% if globalHeaders.Environment is defined and 'Environment' not in (method | locationSchemes)|keys %}
+        if (this.client.config.environment) {
+            apiPayload['environment'] = this.client.config.environment;
+        }
+{% endif %}
         for (const [key, value] of Object.entries(
             Service.flatten(apiPayload),
         )) {

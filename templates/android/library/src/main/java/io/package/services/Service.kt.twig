@@ -109,6 +109,9 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         )
         {%~ endif %}
         {%~ if (method | methodType) == 'webAuth' %}
+        {%~ if globalHeaders.Environment is defined %}
+        client.config["environment"]?.takeIf { it.isNotEmpty() }?.let { apiParams["environment"] = it }
+        {%~ endif %}
         val apiQuery = mutableListOf<String>()
         apiParams.forEach {
             when (it.value) {
