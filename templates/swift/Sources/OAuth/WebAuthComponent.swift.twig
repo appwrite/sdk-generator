@@ -40,30 +40,39 @@ public class WebAuthComponent {
         callbackScheme: String,
         onComplete: @escaping (Result<String, {{ spec.info.title | caseUcfirst}}Error>) -> Void
     ) {
+        // Only one login can be in progress: end the previous one so its caller resumes
+        #if canImport(AuthenticationServices)
+            currentAuthSession?.cancel()
+        #endif
+        cleanUp()
+
         callbacks[callbackScheme] = onComplete
         hosts[callbackScheme] = url.host
 
         #if canImport(AuthenticationServices)
-            currentAuthSession = ASWebAuthenticationSession(
+            weak var current: ASWebAuthenticationSession?
+            let session = ASWebAuthenticationSession(
                 url: url,
                 callbackURLScheme: callbackScheme
             ) { callbackURL, error in
-                if error != nil {
-                    cleanUp()
-                } else if let callbackURL = callbackURL {
+                // A session cancelled for a newer login must not end that login
+                guard current === currentAuthSession else {
+                    return
+                }
+                if error == nil, let callbackURL = callbackURL {
                     // handle cookies here itself!
                     WebAuthComponent.handleIncomingCookie(from: callbackURL)
-                    cleanUp()
                 }
+                cleanUp()
             }
+            current = session
+            currentAuthSession = session
 
-            if let session = currentAuthSession {
-                /// Indicates that the session should be a private session.
-                session.prefersEphemeralWebBrowserSession = true
-                session.presentationContextProvider = PresentationContextProvider.shared
-                session.start()
-            } else {
-                print("Failed to create ASWebAuthenticationSession")
+            /// Indicates that the session should be a private session.
+            session.prefersEphemeralWebBrowserSession = true
+            session.presentationContextProvider = PresentationContextProvider.shared
+            if !session.start() {
+                cleanUp()
             }
         #endif
     }
@@ -154,7 +163,9 @@ public class WebAuthComponent {
     }
 
     private static func cleanUp() {
-        callbacks.forEach { (_, callback) in
+        let pending = callbacks
+        callbacks.removeAll()
+        pending.forEach { (_, callback) in
             callback(.failure({{ spec.info.title | caseUcfirst}}Error(message: "User cancelled login.")))
         }
 
