@@ -1,4 +1,5 @@
 import Foundation
+import NIOCore
 import Testing
 
 @testable import {{ spec.info.title | caseUcfirst }}
@@ -113,11 +114,73 @@ final class TrackingTests {
         #expect(tracking.events[2].props == nil)
     }
 
-    @Test func optionalPropsAreUnwrappedAndNilOnesDropped() {
+    @Test func everyEventCarriesTheAppContextOnTheWire() async {
+        #expect(Tracking.context["osVersion"]?.isEmpty == false)
+        #expect(Tracking.context.allSatisfy { Tracking.propValue($0.value) == $0.value })
+        // The simulator takes priority over the build configuration.
+        #if DEBUG && !targetEnvironment(simulator)
+            #expect(Tracking.context["environment"] == "debug")
+        #endif
+        let client = RecordingClient()
+        _ = client.setEndpoint("http://\(Self.host)/v1")
+        let tracking = Tracking(Analytics(client), propertyId: "property")
+        tracking.start()
+        await Tracking.install?.value
+        tracking.screenView("Home")
+        tracking.event("custom", props: ["plan": "pro"])
+        tracking.pushOpened(messageId: "message")
+        let sent = await client.events(4)
+        tracking.disableAutoLifecycleEvents()
+
+        #expect(Set(sent.map(\.name)) == ["first_open", "screen_view", "custom", "push_opened"])
+        for event in sent {
+            let props = pairs(event.props)
+            #expect(Tracking.context.allSatisfy { props[$0.key] == $0.value })
+        }
+        #expect(sent.first { $0.name == "custom" }.flatMap { pairs($0.props)["plan"] } == "pro")
+    }
+
+    @Test func propsTheAppPassesWinOverTheContext() {
+        let props = Tracking.eventProps(["appVersion": "2.0.0-beta", "environment": "staging"], context: ["appVersion": "1.4.0", "environment": "debug", "appBuild": "7"])
+        #expect(pairs(props) == ["appVersion": "2.0.0-beta", "environment": "staging", "appBuild": "7"])
+    }
+
+    @Test func nilEmptyAndPlaceholderPropsAreDropped() {
         let campaign: String? = "sale"
         let missing: String? = nil
-        let props: [String: Any] = ["campaign": campaign as Any, "missing": missing as Any]
-        #expect(Tracking.flatten(props) == ["campaign", "sale"])
+        let nested: String?? = .some(nil)
+        let wrapped: String?? = "deep"
+        let props: [String: Any] = [
+            "campaign": campaign as Any,
+            "missing": missing as Any,
+            "nested": nested as Any,
+            "wrapped": wrapped as Any,
+            "null": NSNull(),
+            "empty": "",
+            "dart": "null",
+            "swift": "nil",
+            "optional": "Optional(\"sale\")",
+            "appVersion": missing as Any,
+            "environment": "",
+        ]
+        let sent = Tracking.eventProps(props, context: ["appVersion": "1.4.0", "environment": "debug"])
+        #expect(pairs(sent) == ["campaign": "sale", "wrapped": "deep", "appVersion": "1.4.0", "environment": "debug"])
+    }
+
+    @Test func pastSixteenPropsAppVersionAndTheAppPropsAreKeptFirst() {
+        let context = ["appVersion": "1.4.0", "appBuild": "7", "osVersion": "18.0", "deviceModel": "iPhone16,1", "environment": "debug"]
+        let full = Dictionary(uniqueKeysWithValues: (0..<15).map { ("p\($0)", "\($0)" as Any) })
+        let roomy = Dictionary(uniqueKeysWithValues: (0..<14).map { ("p\($0)", "\($0)" as Any) })
+
+        let fullSent = Tracking.eventProps(full, context: context)
+        #expect(fullSent.count == 32)
+        #expect(Array(fullSent.prefix(2)) == ["appVersion", "1.4.0"])
+        #expect(Set(pairs(fullSent).keys) == Set(full.keys).union(["appVersion"]))
+        #expect(Set(pairs(Tracking.eventProps(roomy, context: context)).keys) == Set(roomy.keys).union(["appVersion", "environment"]))
+    }
+
+    private func pairs(_ props: [String]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: stride(from: 0, to: props.count, by: 2).map { (props[$0], props[$0 + 1]) })
     }
 
     @Test func screenNamesAreEncodedIntoTheUrl() {
@@ -161,5 +224,47 @@ private final class RecordingTracking: Tracking, @unchecked Sendable {
     override func send(_ name: String, url: String? = nil, props: [String: Any]? = nil, engagementTime: Int? = nil, interactive: Bool? = nil) async -> Bool {
         events.append((name, url, props, interactive))
         return !failing
+    }
+}
+
+// Records the params Tracking hands the HTTP client, props as they go on the wire.
+private final class RecordingClient: Client, @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent: [(name: String, props: [String])] = []
+
+    // Synchronous, as NSLock is unavailable from async contexts.
+    private var recorded: [(name: String, props: [String])] {
+        lock.lock()
+        defer { lock.unlock() }
+        return sent
+    }
+
+    private func record(_ params: [String: Any?]) {
+        lock.lock()
+        defer { lock.unlock() }
+        sent.append(((params["name"] ?? nil) as? String ?? "", (params["props"] ?? nil) as? [String] ?? []))
+    }
+
+    override func call<T>(
+        method: String,
+        path: String = "",
+        headers: [String: String] = [:],
+        params: [String: Any?] = [:],
+        sink: ((ByteBuffer) -> Void)? = nil,
+        converter: ((Any) throws -> T)? = nil
+    ) async throws -> T {
+        record(params)
+        return [String: Any]() as! T
+    }
+
+    func events(_ count: Int) async -> [(name: String, props: [String])] {
+        for _ in 0..<500 {
+            let events = recorded
+            if events.count >= count {
+                return events
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return []
     }
 }
