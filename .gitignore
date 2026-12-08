@@ -31,3 +31,6 @@ go.sum
 
 # Written by the CLI conformance harness when it runs in place.
 tests/e2e/languages/cli/appwrite.config.json
+
+# Gradle cache the e2e runs share (GRADLE_USER_HOME)
+.gradle-home/
