@@ -46,8 +46,12 @@ final class Output
     public const array LOCATION_RESPONSES = [
         'GET:/v1/mock/tests/general/download:passed',
         'GET:/v1/mock/tests/general/download:passed:as:impersonated',
-        // The environment rides in the link once, since a link cannot send headers
-        'dev',
+        ...self::ENVIRONMENT_LINK_RESPONSES,
+    ];
+
+    // A link built in an environment names it once, since a link cannot send headers
+    public const array ENVIRONMENT_LINK_RESPONSES = [
+        '["dev"]',
     ];
 
     public const array PATH_PARAM_RESPONSES = [

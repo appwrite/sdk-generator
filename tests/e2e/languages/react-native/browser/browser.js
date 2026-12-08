@@ -166,7 +166,7 @@ import {
     // Download
     console.log(new TextDecoder().decode(await general.download()));
     client.setEnvironment('dev');
-    console.log(general.downloadURL().searchParams.getAll('environment').join(','));
+    console.log(JSON.stringify(general.downloadURL().searchParams.getAll('environment')));
     client.setEnvironment('');
 
     // Upload

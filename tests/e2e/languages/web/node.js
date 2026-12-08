@@ -132,7 +132,7 @@ async function start() {
     console.log(await response.text());
     client.setImpersonateUserId('');
     client.setEnvironment('dev');
-    console.log(new URL(general.download()).searchParams.getAll('environment').join(','));
+    console.log(JSON.stringify(new URL(general.download()).searchParams.getAll('environment')));
     client.setEnvironment('');
 
     for (const [id, plain] of [['', '0'], ['0', '']]) {

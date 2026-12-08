@@ -37,7 +37,7 @@ final class ReactNative
                 ...Output::TEXT_RESPONSES,
                 ...Output::TEXT_UPLOAD_RESPONSES,
                 ...Output::DOWNLOAD_RESPONSES,
-                'dev', // The environment rides in the link once
+                ...Output::ENVIRONMENT_LINK_RESPONSES,
                 ...Output::OPTIONAL_UPLOAD_RESPONSES,
                 ...Output::MULTIPART_OBJECT_RESPONSES,
                 ...Output::UPLOAD_RESPONSE,
