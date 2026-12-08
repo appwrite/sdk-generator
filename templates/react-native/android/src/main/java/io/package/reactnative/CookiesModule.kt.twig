@@ -1,6 +1,8 @@
 package io.{{ spec.info.title | caseLower }}.reactnative
 
+import android.os.Build
 import android.webkit.CookieManager
+import androidx.core.content.pm.PackageInfoCompat
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -9,8 +11,8 @@ import com.facebook.react.bridge.ReactMethod
 class {{ spec.info.title | caseUcfirst }}CookiesModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
     override fun getName(): String = NAME
 
-    // Read by Tracking for first_open and app_updated, so the SDK needs no app-info dependency. `updated` says
-    // whether this install was updated from an earlier version of the app.
+    // Read by Tracking for its install events and event context, so the SDK needs no app-info dependency. `updated`
+    // says whether this install was updated from an earlier version of the app.
     override fun getConstants(): Map<String, Any> {
         val info = try {
             reactApplicationContext.packageManager.getPackageInfo(reactApplicationContext.packageName, 0)
@@ -19,6 +21,11 @@ class {{ spec.info.title | caseUcfirst }}CookiesModule(reactContext: ReactApplic
         }
         return mapOf(
             "appVersion" to (info?.versionName ?: ""),
+            "appBuild" to (info?.let { PackageInfoCompat.getLongVersionCode(it).toString() } ?: ""),
+            "osVersion" to Build.VERSION.RELEASE,
+            "deviceModel" to Build.MODEL,
+            // Debug builds are told apart in JS by __DEV__, and emulators have no reliable signal.
+            "environment" to "",
             "updated" to (info != null && info.lastUpdateTime > info.firstInstallTime),
         )
     }

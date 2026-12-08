@@ -25,4 +25,15 @@ const PermissionsAndroid = {
     },
 };
 
-module.exports = { AppState: { currentState: 'background' }, Platform: { OS: 'android', Version: 34 }, NativeModules: {}, NativeEventEmitter, PermissionsAndroid };
+// AppState keeps its listeners; a test sends a state change with `AppState.emit(state)`.
+const appStateEvents = new EventEmitter();
+const AppState = {
+    currentState: 'background',
+    addEventListener: (event, listener) => {
+        appStateEvents.on(event, listener);
+        return { remove: () => appStateEvents.off(event, listener) };
+    },
+    emit: (state) => appStateEvents.emit('change', state),
+};
+
+module.exports = { AppState, Dimensions: { get: () => ({ width: 393 }) }, Platform: { OS: 'android', Version: 34 }, NativeModules: {}, NativeEventEmitter, PermissionsAndroid };

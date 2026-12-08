@@ -1,4 +1,5 @@
 #import <React/RCTBridgeModule.h>
+#import <sys/utsname.h>
 
 @interface {{ spec.info.title | caseUcfirst }}Cookies : NSObject <RCTBridgeModule>
 @end
@@ -12,11 +13,43 @@ RCT_EXPORT_MODULE()
     return NO;
 }
 
-// Read by Tracking for first_open and app_updated, so the SDK needs no app-info dependency.
+// Read by Tracking for its install events and event context, so the SDK needs no app-info dependency.
 - (NSDictionary *)constantsToExport
 {
-    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return @{@"appVersion": version ?: @"", @"updated": @([self updated])};
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSString *version = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSString *build = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+    NSOperatingSystemVersion os = [[NSProcessInfo processInfo] operatingSystemVersion];
+    return @{
+        @"appVersion": version ?: @"",
+        @"appBuild": build ?: @"",
+        @"osVersion": [NSString stringWithFormat:@"%ld.%ld.%ld", (long)os.majorVersion, (long)os.minorVersion, (long)os.patchVersion],
+        @"deviceModel": [self deviceModel],
+        @"environment": [self environment],
+        @"updated": @([self updated]),
+    };
+}
+
+// The model identifier, e.g. iPhone16,1.
+- (NSString *)deviceModel
+{
+#if TARGET_OS_SIMULATOR
+    return [[NSProcessInfo processInfo] environment][@"SIMULATOR_MODEL_IDENTIFIER"] ?: @"";
+#else
+    struct utsname system;
+    uname(&system);
+    return [NSString stringWithUTF8String:system.machine] ?: @"";
+#endif
+}
+
+// Debug builds are told apart in JS by __DEV__. TestFlight installs carry a sandbox receipt.
+- (NSString *)environment
+{
+#if TARGET_OS_SIMULATOR
+    return @"simulator";
+#else
+    return [[[NSBundle mainBundle] appStoreReceiptURL].lastPathComponent isEqualToString:@"sandboxReceipt"] ? @"testflight" : @"";
+#endif
 }
 
 // Whether this install was updated from an earlier version of the app. An update replaces the app bundle and keeps

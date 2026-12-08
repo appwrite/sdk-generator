@@ -268,6 +268,13 @@ jobs:
               npm run lint
               npm run analyse
               npm run build
+              # The e2e spec has no analytics service, so Tracking is checked against this SDK.
+              mkdir -p "$GITHUB_WORKSPACE/tests/e2e/sdks"
+              cp -r . "$GITHUB_WORKSPACE/tests/e2e/sdks/react-native"
+              cd "$GITHUB_WORKSPACE/tests/e2e/languages/react-native/push"
+              npm install
+              ENTRY=tracking.node.js npm run build
+              NODE_PATH="$GITHUB_WORKSPACE/tests/e2e/sdks/react-native/node_modules" node dist/tracking.node.bundle.cjs
               ;;
             flutter)
               flutter pub get
