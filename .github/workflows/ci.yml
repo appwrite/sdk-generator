@@ -8,7 +8,7 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
 
 # Nothing here writes to the repository; dependency installs run with this token.
 permissions:
@@ -81,6 +81,15 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
           extensions: curl
+
+      # Gradle runs share one dependency cache, so a run downloads only what changed instead of hitting Maven Central's rate limit.
+      - name: Cache Gradle
+        if: contains(fromJSON('["Android5Java17", "Android16Java17", "FlutterStable", "KotlinJava17", "ReactNativeAndroid"]'), matrix.sdk)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle-home
+          key: gradle-${{ matrix.sdk }}-${{ hashFiles('templates/android/**/*.gradle*', 'templates/kotlin/**/*.gradle*', 'templates/flutter/**/*.gradle*', 'templates/react-native/**/*.gradle*', 'tests/e2e/languages/**/*.gradle*') }}
+          restore-keys: gradle-${{ matrix.sdk }}-
 
       - name: Before Install
         run: |
