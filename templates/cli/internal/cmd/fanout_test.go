@@ -263,6 +263,26 @@ func TestEverythingStillStopsOnOtherErrors(t *testing.T) {
 	}
 }
 
+// One resource failing to push does not stop the resources after it, but the
+// fan-out still ends in that failure so the exit status reports it.
+func TestEverythingFinishesAfterAFailedPush(t *testing.T) {
+	isolateGlobalAll(t)
+
+	var ran []string
+	failure := pushFailed(1, "function", "functions")
+
+	err := runPushActions(&cobra.Command{}, []pushAction{
+		{Value: "functions", Run: func(*cobra.Command) error { return failure }},
+		{Value: "sites", Run: record(&ran, "sites")},
+	}, true)
+	if !errors.Is(err, failure) {
+		t.Errorf("err = %v, want the functions failure", err)
+	}
+	if !slices.Contains(ran, "sites") {
+		t.Errorf("sites did not run after functions failed to push")
+	}
+}
+
 func TestAllUnderAnAPIKeyLeavesOutOnlySettings(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"total":0}`))

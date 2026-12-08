@@ -715,7 +715,6 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		ActivateSet:   true,
 		Logs:          true,
 		WithVariables: envFile != "",
-		FailOnError:   true,
 	})
 }
 
