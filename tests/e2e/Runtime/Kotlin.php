@@ -24,7 +24,7 @@ final class Kotlin
             build: [
                 'php tests/e2e/languages/kotlin/java-examples.php tests/e2e/sdks/kotlin/docs/examples/java tests/e2e/languages/kotlin/build/examples',
             ],
-            command: 'docker run --network="mockapi" -v $(pwd):/app -w /app/tests/e2e/languages/kotlin eclipse-temurin:17-jdk-jammy sh -c "sh ../../sdks/kotlin/gradlew :sdk:test test -q && cat result.txt"',
+            command: 'docker run --network="mockapi" -v $(pwd):/app -e GRADLE_USER_HOME=/app/.gradle-home -w /app/tests/e2e/languages/kotlin eclipse-temurin:17-jdk-jammy sh -c "sh ../../sdks/kotlin/gradlew :sdk:test test -q && cat result.txt"',
             expected: [
                 ...Output::PING_RESPONSE,
                 ...Output::FOO_RESPONSES,
