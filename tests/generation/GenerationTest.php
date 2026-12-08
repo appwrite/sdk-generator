@@ -1032,20 +1032,37 @@ final class GenerationTest extends TestCase
      */
     public function testLinksCarryTheEnvironment(): void
     {
+        // Per SDK: the service file, then the token each method's link must carry. The
+        // fixture's OAuth2 method does not name the Environment scheme, so its link
+        // carries the environment only through the client's configured value; its
+        // download method names the scheme, so it is filled like the project.
         $sources = [
-            'web' => ['src/services/general.ts', "apiPayload['environment'] = this.client.config.environment"],
-            'react-native' => ['src/services/general.ts', "apiPayload['environment'] = this.client.config.environment"],
-            'flutter' => ['lib/services/general.dart', "params['environment'] = client.config['environment']"],
-            'apple' => ['Sources/Appwrite/Services/General.swift', 'client.parametersToQueryString(params: ["environment": environment])'],
-            'android' => ['library/src/main/java/io/appwrite/services/General.kt', 'apiParams["environment"] = it'],
+            'web' => ['src/services/general.ts', [
+                'oauth2(' => "if (this.client.config.environment) {",
+                'download(' => "apiPayload['environment'] = this.client.config.environment",
+            ]],
+            'react-native' => ['src/services/general.ts', [
+                'oauth2(' => "if (this.client.config.environment) {",
+                'download(' => "apiPayload['environment'] = this.client.config.environment",
+            ]],
+            'flutter' => ['lib/services/general.dart', ['oauth2(' => "params['environment'] = client.config['environment']"]],
+            'apple' => ['Sources/Appwrite/Services/General.swift', ['oauth2(' => 'client.parametersToQueryString(params: ["environment": environment])']],
+            'android' => ['library/src/main/java/io/appwrite/services/General.kt', ['oauth2(' => 'apiParams["environment"] = it']],
         ];
 
-        foreach ($sources as $name => [$path, $token]) {
-            $with = $this->generate($name, 'client');
-            $without = $this->generate($name, 'client', variant: '-without-environment');
+        foreach ($sources as $name => [$path, $methods]) {
+            $with = $this->generate($name, 'client')[$path];
+            $without = $this->generate($name, 'client', variant: '-without-environment')[$path];
 
-            $this->assertStringContainsString(\strtolower($token), $with[$path], $name);
-            $this->assertStringNotContainsString(\strtolower($token), $without[$path], "{$name} without the scheme");
+            foreach ($methods as $method => $token) {
+                // The method's implementation is its last declaration; overloads come first
+                $body = \substr($with, (int) \strrpos($with, \strtolower($method)));
+                $body = \substr($body, 0, (int) \strpos($body, "\n    }\n"));
+
+                $this->assertStringContainsString(\strtolower($token), $body, "{$name} {$method}");
+                $this->assertSame(1, \substr_count($body, 'environment\'] =') + \substr_count($body, 'environment"] =') + \substr_count($body, '["environment": environment]'), "{$name} {$method} adds the environment once");
+                $this->assertStringNotContainsString(\strtolower($token), $without, "{$name} {$method} without the scheme");
+            }
         }
     }
 
