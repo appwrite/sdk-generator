@@ -9,6 +9,11 @@
 {% endfor %}
 {% endfor %}
 {% endif %}    }{% endif %};
+{% if globalHeaders.Environment is defined %}
+    if ((client.config['environment'] ?? '').isNotEmpty) {
+      params['environment'] = client.config['environment'];
+    }
+{% endif %}
 
     final List query = [];
 
