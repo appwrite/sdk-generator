@@ -46,6 +46,8 @@ final class Output
     public const array LOCATION_RESPONSES = [
         'GET:/v1/mock/tests/general/download:passed',
         'GET:/v1/mock/tests/general/download:passed:as:impersonated',
+        // The environment rides in the link once, since a link cannot send headers
+        'dev',
     ];
 
     public const array PATH_PARAM_RESPONSES = [

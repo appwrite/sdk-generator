@@ -131,6 +131,9 @@ async function start() {
     response = await fetch(general.download());
     console.log(await response.text());
     client.setImpersonateUserId('');
+    client.setEnvironment('dev');
+    console.log(new URL(general.download()).searchParams.getAll('environment').join(','));
+    client.setEnvironment('');
 
     for (const [id, plain] of [['', '0'], ['0', '']]) {
         try {
