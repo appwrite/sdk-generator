@@ -179,6 +179,11 @@ export class {{ service.name | caseUcfirst }} {
         {%~ endfor %}
         {%~ endfor %}
         {%~ endif %}
+{%~ if globalHeaders.Environment is defined %}
+        if (this.client.config.environment) {
+            apiPayload['environment'] = this.client.config.environment;
+        }
+{%~ endif %}
 
         for (const [key, value] of Object.entries(Client.flatten(apiPayload))) {
             uri.searchParams.append(key, value);
