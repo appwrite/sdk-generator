@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"errors"
+
 	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/app"
 	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/prompt"
 	"github.com/spf13/cobra"
@@ -157,6 +159,11 @@ func runPushActions(command *cobra.Command, actions []pushAction, everything boo
 		// decide whether to ask which functions or sites to push.
 		app.Flags().All = true
 
+		// A resource that failed to push does not stop the others, as it does
+		// not within one resource; the first such failure is returned at the
+		// end so the exit status still reports it.
+		var failed error
+
 		// Collections are skipped: they are the legacy databases API,
 		// and pushing both writes two representations of the same
 		// data to one project.
@@ -169,12 +176,19 @@ func runPushActions(command *cobra.Command, actions []pushAction, everything boo
 					skipsInEnvironment(command, action.Value, err) {
 					continue
 				}
+				if errors.Is(err, errPushFailed) {
+					if failed == nil {
+						failed = err
+					}
+
+					continue
+				}
 
 				return err
 			}
 		}
 
-		return nil
+		return failed
 	}
 
 	byValue := make(map[string]pushAction, len(actions))
