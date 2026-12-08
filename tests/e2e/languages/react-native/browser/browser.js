@@ -165,6 +165,9 @@ import {
 
     // Download
     console.log(new TextDecoder().decode(await general.download()));
+    client.setEnvironment('dev');
+    console.log(general.downloadURL().searchParams.getAll('environment').join(','));
+    client.setEnvironment('');
 
     // Upload
     const largeFile = {
