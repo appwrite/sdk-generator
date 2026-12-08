@@ -179,7 +179,7 @@ export class {{ service.name | caseUcfirst }} {
         {%~ endfor %}
         {%~ endfor %}
         {%~ endif %}
-{%~ if globalHeaders.Environment is defined %}
+{%~ if globalHeaders.Environment is defined and 'Environment' not in (method | locationSchemes)|keys %}
         if (this.client.config.environment) {
             apiPayload['environment'] = this.client.config.environment;
         }
