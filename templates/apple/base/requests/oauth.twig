@@ -1,4 +1,11 @@
+{%~ if globalHeaders.Environment is defined %}
+        var query = "?\(client.parametersToQueryString(params: apiParams))"
+        if let environment = client.config["environment"], !environment.isEmpty {
+            query += "&environment=\(environment.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+        }
+{%~ else %}
         let query = "?\(client.parametersToQueryString(params: apiParams))"
+{%~ endif %}
         let url = URL(string: client.endPoint + apiPath + query)!
         let callbackScheme = "appwrite-callback-\(client.config["project"] ?? "")"
 
