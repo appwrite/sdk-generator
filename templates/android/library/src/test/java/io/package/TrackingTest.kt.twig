@@ -1,6 +1,9 @@
 package {{ sdk.namespace | caseDot }}
 
+import android.app.Activity
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import {{ sdk.namespace | caseDot }}.services.Analytics
@@ -14,6 +17,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Collections
@@ -55,7 +60,7 @@ class TrackingTest {
                 }
                 val body = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
                 if (!failed) {
-                    events.add(JSONObject(body))
+                    events.add(splitContext(JSONObject(body)))
                 }
                 Response.Builder()
                     .request(chain.request())
@@ -72,6 +77,25 @@ class TrackingTest {
     @After
     fun tearDown() {
         trackers.forEach { it.disableAutoLifecycleEvents() }
+    }
+
+    // Context props ride on every event, so they move to "context" and are checked on their own.
+    private fun splitContext(event: JSONObject): JSONObject {
+        val props = event.optJSONArray("props") ?: JSONArray()
+        val own = JSONArray()
+        val context = JSONObject()
+        for (i in 0 until props.length() - 1 step 2) {
+            if (props.getString(i) in CONTEXT_KEYS) {
+                context.put(props.getString(i), props.getString(i + 1))
+            } else {
+                own.put(props.getString(i)).put(props.getString(i + 1))
+            }
+        }
+        event.remove("props")
+        if (own.length() > 0) {
+            event.put("props", own)
+        }
+        return event.put("context", context)
     }
 
     private fun marker(): String? = context.getSharedPreferences(Client.GLOBAL_PREFS, Context.MODE_PRIVATE).getString("trackingInstallVersion", null)
@@ -265,5 +289,90 @@ class TrackingTest {
 
         assertEquals("app://android/Home%20Screen", events.single().getString("url"))
         assertEquals("[\"screen\",\"Home Screen\"]", events.single().getJSONArray("props").toString())
+    }
+
+    @Test
+    fun everyEventCarriesTheAppContext() {
+        val info = shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName)
+        info.versionName = "1.4.0"
+        @Suppress("DEPRECATION")
+        info.versionCode = 42
+        context.applicationInfo.flags = context.applicationInfo.flags or ApplicationInfo.FLAG_DEBUGGABLE
+        val tracking = Tracking(analytics, "property")
+        trackers.add(tracking)
+        tracking.start()
+        // Stopped and started again, so both lifecycle events are sent whether or not the test
+        // process already counts as on screen.
+        Robolectric.buildActivity(Activity::class.java).setup().stop().start()
+        tracking.screenView("Home")
+        tracking.event("custom")
+        tracking.pushOpened(messageId = "message")
+        val names = setOf("first_open", "app_foregrounded", "app_backgrounded", "screen_view", "custom", "push_opened")
+        waitFor { synchronized(events) { events.map { it.getString("name") }.toSet() } == names }
+
+        assertEquals(names, synchronized(events) { events.map { it.getString("name") }.toSet() })
+        val expected = mapOf(
+            "appVersion" to "1.4.0",
+            "appBuild" to "42",
+            "osVersion" to Build.VERSION.RELEASE,
+            "deviceModel" to Build.MODEL,
+            "environment" to "debug",
+        )
+        synchronized(events) { events.toList() }.forEach { assertEquals(expected, contextOf(it)) }
+    }
+
+    @Test
+    fun propsTheAppPassesWinOverTheContext() {
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).versionName = "1.4.0"
+        Tracking(analytics, "property").event("custom", props = mapOf("appVersion" to "2.0.0-beta", "environment" to "staging"))
+        waitFor { events.isNotEmpty() }
+
+        assertEquals("2.0.0-beta", contextOf(events.single())["appVersion"])
+        assertEquals("staging", contextOf(events.single())["environment"])
+    }
+
+    @Test
+    fun nullEmptyAndPlaceholderPropsAreDropped() {
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).versionName = "1.4.0"
+        val props = mapOf(
+            "plan" to "pro",
+            "coupon" to null,
+            "empty" to "",
+            "kotlin" to "null",
+            "swift" to "nil",
+            "optional" to "Optional(\"sale\")",
+            "appVersion" to null,
+            "environment" to "",
+        )
+        Tracking(analytics, "property").event("custom", props = props)
+        waitFor { events.isNotEmpty() }
+
+        assertEquals("[\"plan\",\"pro\"]", events.single().getJSONArray("props").toString())
+        assertEquals("1.4.0", contextOf(events.single())["appVersion"])
+        assertNotNull(contextOf(events.single())["environment"])
+    }
+
+    @Test
+    fun pastSixteenPropsAppVersionAndTheAppPropsAreKeptFirst() {
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).versionName = "1.4.0"
+        val tracking = Tracking(analytics, "property")
+        tracking.event("full", props = (0 until 15).associate { "p$it" to "$it" })
+        tracking.event("roomy", props = (0 until 14).associate { "p$it" to "$it" })
+        waitFor { events.size >= 2 }
+
+        val byName = events.associateBy { it.getString("name") }
+        assertEquals(mapOf("appVersion" to "1.4.0"), contextOf(byName.getValue("full")))
+        assertEquals(30, byName.getValue("full").getJSONArray("props").length())
+        assertEquals(setOf("appVersion", "environment"), contextOf(byName.getValue("roomy")).keys)
+        assertEquals(28, byName.getValue("roomy").getJSONArray("props").length())
+    }
+
+    private fun contextOf(event: JSONObject): Map<String, String> {
+        val sent = event.getJSONObject("context")
+        return sent.keys().asSequence().associateWith { sent.getString(it) }
+    }
+
+    private companion object {
+        val CONTEXT_KEYS = setOf("appVersion", "appBuild", "osVersion", "deviceModel", "environment")
     }
 }
