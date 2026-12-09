@@ -73,6 +73,7 @@ final class GenerationTest extends TestCase
         'zzexcludedmethodpayload' => [],
         'zzexcludedmethodresult' => [],
         'zzexcludedmethodstatus' => [],
+        'zzexcludedsecurityfixture' => [],
         'zzconsoleonly' => ['console'],
         'zzplatformclientalias' => ['client'],
         'zzplatformserveralias' => ['server'],
@@ -309,6 +310,7 @@ final class GenerationTest extends TestCase
                 ],
                 'methods' => [
                     ['name' => 'createExcludedGeneralFixture'],
+                    ['security' => 'Zzexcludedscheme'],
                 ],
             ])
             ->setTest('true')
