@@ -15,7 +15,9 @@
     },
     "module": "dist/esm/sdk.js",
     "types": "types/index.d.ts",
-    "sideEffects": false,
+    "sideEffects": [
+        "./dist/iife/sdk.js"
+    ],
     "files": [
         "dist",
 {% if language.params.cdnPath %}
