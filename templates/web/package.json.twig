@@ -7,14 +7,17 @@
     "main": "dist/cjs/sdk.js",
     "exports": {
         ".": {
+            "types": "./types/index.d.ts",
             "import": "./dist/esm/sdk.js",
-            "require": "./dist/cjs/sdk.js",
-            "types": "./types/index.d.ts"
+            "require": "./dist/cjs/sdk.js"
         },
         "./package.json": "./package.json"
     },
     "module": "dist/esm/sdk.js",
     "types": "types/index.d.ts",
+    "sideEffects": [
+        "./dist/iife/sdk.js"
+    ],
     "files": [
         "dist",
 {% if language.params.cdnPath %}
