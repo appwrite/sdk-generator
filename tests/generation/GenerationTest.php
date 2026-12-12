@@ -2335,12 +2335,16 @@ final class GenerationTest extends TestCase
 
         $model = (string) \file_get_contents($dir . '/appwrite/models/mock.py');
         $scalars = (string) \file_get_contents($dir . '/appwrite/models/zznullablescalars.py');
+        $preset = (string) \file_get_contents($dir . '/appwrite/models/preset.py');
+        $account = (string) \file_get_contents($dir . '/appwrite/services/account.py');
 
         $this->assertStringContainsString("localizedstatus: LocalizedStatus = Field(..., alias='localizedStatus')", $model);
         $this->assertStringContainsString("@model_validator(mode='before')", $model);
         $this->assertStringContainsString("if 'localizedStatus' not in data and 'localizedstatus' not in data:\n            data['localizedStatus'] = 'ខេត្ត'", $model);
         $this->assertStringContainsString("data['count'] = 0\n", $scalars);
         $this->assertStringContainsString("data['price'] = 0.0\n", $scalars);
+        $this->assertStringContainsString("count: int = Field(..., alias='count')", $preset);
+        $this->assertStringContainsString('Optional[int]', $account);
     }
 
     public function testDotNetModelDefaultsAreLiterals(): void
