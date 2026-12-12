@@ -262,9 +262,9 @@ final class GenerationTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function generate(string $name, string $platform, string $unionVariant = '', ?Language $language = null, string $variant = ''): array
+    private function generate(string $name, string $platform, string $unionVariant = '', ?Language $language = null, string $variant = '', ?string $namespace = null): array
     {
-        $key = $platform . $unionVariant . $variant;
+        $key = $platform . $unionVariant . $variant . ($namespace === null ? '' : '-' . $namespace);
         if (isset(self::$generated[$name][$key])) {
             return self::$generated[$name][$key];
         }
@@ -303,7 +303,7 @@ final class GenerationTest extends TestCase
             ->setName('test')
             ->setVersion('0.0.1')
             ->setPlatform($platform)
-            ->setNamespace(\in_array($name, ['android', 'kotlin'], true) ? 'io.appwrite' : 'appwrite')
+            ->setNamespace($namespace ?? (\in_array($name, ['android', 'kotlin'], true) ? 'io.appwrite' : 'appwrite'))
             ->setExclude([
                 'services' => [
                     ['name' => 'zzexcludedservice'],
@@ -1390,11 +1390,16 @@ final class GenerationTest extends TestCase
         $this->assertStringContainsString('name = "appwrite"', $server['Cargo.toml']);
         $this->assertStringContainsString('use appwrite::client;', $server['src/lib.rs']);
 
-        $console = $this->generate('rust', 'console', language: new Rust()->setCratePackage('appwrite-console'), variant: '-custom-crate');
+        $console = $this->generate('rust', 'console', namespace: 'appwrite-console');
         $this->assertStringContainsString('name = "appwrite-console"', $console['Cargo.toml']);
         $this->assertStringContainsString('name = "appwrite_console"', $console['Cargo.toml']);
         $this->assertStringContainsString('use appwrite_console::client;', $console['src/lib.rs']);
         $this->assertStringContainsString('cargo add appwrite-console', $console['README.md']);
+
+        $custom = $this->generate('rust', 'console', language: new Rust()->setCratePackage('custom-sdk'), variant: '-custom-crate', namespace: 'appwrite-console');
+        $this->assertStringContainsString('name = "custom-sdk"', $custom['Cargo.toml']);
+        $this->assertStringContainsString('name = "custom_sdk"', $custom['Cargo.toml']);
+        $this->assertStringContainsString('use custom_sdk::client;', $custom['src/lib.rs']);
     }
 
     public function testRustBodylessResponsesUseUnitWithJsonAccept(): void
