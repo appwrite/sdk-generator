@@ -112,7 +112,7 @@ func (a *Authenticator) AccessToken(forceRefresh bool) (string, error) {
 		return accessToken, nil
 	}
 
-	refreshToken, missing := a.Store.Refresh(sessionID)
+	refreshToken, missing := a.Store.forRenewal(sessionID)
 
 	// An expiry of zero means the token came from a flow that does not report
 	// one. Without a refresh token there is nothing better to do than use it and

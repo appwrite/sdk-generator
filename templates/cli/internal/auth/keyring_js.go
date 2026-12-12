@@ -53,6 +53,10 @@ func (e *MissingRefreshToken) Error() string {
 func (e *MissingRefreshToken) Unwrap() error { return e.StoreErr }
 
 // Refresh returns the stored refresh token for a session.
+func (s *TokenStore) forRenewal(sessionID string) (string, error) {
+	return s.Refresh(sessionID)
+}
+
 func (s *TokenStore) Refresh(sessionID string) (string, error) {
 	if sessionID == "" {
 		return "", &MissingRefreshToken{Store: storeName(), PrefsPath: s.prefsPath()}

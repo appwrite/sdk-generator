@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -233,6 +234,9 @@ func TestSetRefreshWithAnEmptyTokenDoesNotWarn(t *testing.T) {
 }
 
 func TestMovedPreferencesStopBeforeRefreshing(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("browser storage has no native preferences path")
+	}
 	keyring.MockInitWithError(errors.New("no secret service"))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("moved preferences attempted to rotate the original login")
@@ -253,7 +257,11 @@ func TestMovedPreferencesStopBeforeRefreshing(t *testing.T) {
 	if err := os.Rename(global.Path(), other); err != nil {
 		t.Fatal(err)
 	}
-	_, err := NewAuthenticator(config.LoadGlobal(other), "test").AccessToken(false)
+	moved := config.LoadGlobal(other)
+	if got, err := (&TokenStore{Global: moved}).Refresh("session-1"); err != nil || got != "fixture" {
+		t.Fatalf("logout must still be able to revoke the moved login: %v", err)
+	}
+	_, err := NewAuthenticator(moved, "test").AccessToken(false)
 	if err == nil || !strings.Contains(err.Error(), "different preferences path") {
 		t.Fatalf("expected guidance for moved preferences, got %v", err)
 	}

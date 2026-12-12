@@ -133,6 +133,15 @@ func (e *MissingRefreshToken) Unwrap() error { return e.StoreErr }
 // writes to when the keyring is unavailable, so the store not answering does not
 // matter.
 func (s *TokenStore) Refresh(sessionID string) (string, error) {
+	// Logout and reset must still be able to revoke a moved login.
+	return s.readRefresh(sessionID, false)
+}
+
+func (s *TokenStore) forRenewal(sessionID string) (string, error) {
+	return s.readRefresh(sessionID, true)
+}
+
+func (s *TokenStore) readRefresh(sessionID string, renewing bool) (string, error) {
 	if sessionID == "" {
 		return "", &MissingRefreshToken{Store: storeName(), PrefsPath: s.prefsPath()}
 	}
@@ -150,7 +159,7 @@ func (s *TokenStore) Refresh(sessionID string) (string, error) {
 
 	if session := s.Global.SessionData(sessionID); session != nil {
 		if fallback := session.GetString(prefsRefreshTokenKey); fallback != "" {
-			if origin := session.GetString(prefsLocationKey); origin != "" && origin != s.location() {
+			if origin := session.GetString(prefsLocationKey); renewing && origin != "" && origin != s.location() {
 				return "", errors.New("this login was saved at a different preferences path. Use the original profile with --config-file for project isolation, or sign in separately here")
 			}
 			trace("read the refresh token for %s from %s", sessionID, s.prefsPath())
