@@ -1384,6 +1384,19 @@ final class GenerationTest extends TestCase
         yield 'android' => ['android', 'client'];
     }
 
+    public function testRustCrateNameAndImports(): void
+    {
+        $server = $this->generate('rust', 'server');
+        $this->assertStringContainsString('name = "appwrite"', $server['Cargo.toml']);
+        $this->assertStringContainsString('use appwrite::client;', $server['src/lib.rs']);
+
+        $console = $this->generate('rust', 'console', language: new Rust()->setCratePackage('appwrite-console'), variant: '-custom-crate');
+        $this->assertStringContainsString('name = "appwrite-console"', $console['Cargo.toml']);
+        $this->assertStringContainsString('name = "appwrite_console"', $console['Cargo.toml']);
+        $this->assertStringContainsString('use appwrite_console::client;', $console['src/lib.rs']);
+        $this->assertStringContainsString('cargo add appwrite-console', $console['README.md']);
+    }
+
     public function testRustBodylessResponsesUseUnitWithJsonAccept(): void
     {
         $files = $this->generate('rust', 'server');

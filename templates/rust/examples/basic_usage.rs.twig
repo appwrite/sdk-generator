@@ -1,6 +1,6 @@
 //! Basic usage example for {{ spec.info.title }} Rust SDK
 
-use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::{
+use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::{
     Client,
     services::Users,
     id::ID,
@@ -59,8 +59,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Example 3: Using Database service (if available)
     {% for service in services %}
     {% if service.name == 'databases' %}
-    use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::services::Databases;
-    use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::query::Query;
+    use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::services::Databases;
+    use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::query::Query;
 
     let databases = Databases::new(&client);
 
@@ -90,8 +90,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Example 4: Using Storage service for file operations (if available)
     {% for service in services %}
     {% if service.name == 'storage' %}
-    use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::services::Storage;
-    use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::input_file::InputFile;
+    use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::services::Storage;
+    use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::input_file::InputFile;
 
     let storage = Storage::new(&client);
 
@@ -144,7 +144,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("\n🎉 Example completed!");
     println!("For more examples, check the documentation at:");
-    println!("https://docs.rs/{{ sdk.cratePackage | default('appwrite') }}");
+    println!("https://docs.rs/{{ sdk.cratePackage | default(language.params.cratePackage) }}");
 
     Ok(())
 }
