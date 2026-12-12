@@ -19,6 +19,12 @@
 ![{{ spec.info.title }}]({{ sdk.coverImage }})
 {% endif %}
 
+{% if language.params.npmPackage == 'node-appwrite' %}
+## Self-hosted compatibility
+
+The API version above identifies the API this SDK was generated from. For a self-hosted server, use the [SDK compatibility table](https://appwrite.io/docs/advanced/self-hosting/installation#sdk-version-compatibility) to find the `node-appwrite` version that matches your Appwrite server version.
+
+{% endif %}
 ## Installation
 
 Requires Node.js 18.17 or later.
