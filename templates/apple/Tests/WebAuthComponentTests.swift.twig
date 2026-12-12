@@ -37,6 +37,35 @@ import Testing
             #expect((try? result?.get()) != nil)
         }
 
+        @Test func newLoginEndsThePendingOne() {
+            var first = [Result<String, {{ spec.info.title | caseUcfirst }}Error>]()
+            var second = [Result<String, {{ spec.info.title | caseUcfirst }}Error>]()
+            WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { first.append($0) }
+
+            WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { second.append($0) }
+
+            #expect(first.count == 1)
+            #expect((try? first.first?.get()) == nil)
+            #expect(second.isEmpty)
+
+            WebAuthComponent.handleIncomingCookie(from: URL(string: "\(scheme)://?domain=.api.example&key=a_session_p&secret=issued")!)
+
+            #expect(first.count == 1)
+            #expect(second.count == 1)
+            #expect((try? second.first?.get()) != nil)
+        }
+
+        @Test func repeatedCleanUpEndsALoginOnce() {
+            var results = [Result<String, {{ spec.info.title | caseUcfirst }}Error>]()
+            WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { results.append($0) }
+
+            WebAuthComponent.onCallback()
+            WebAuthComponent.onCallback()
+
+            #expect(results.count == 1)
+            #expect((try? results.first?.get()) == nil)
+        }
+
         @Test func malformedCallbackDoesNotCrash() {
             WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { _ in }
 
