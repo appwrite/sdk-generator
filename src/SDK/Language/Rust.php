@@ -18,9 +18,13 @@ class Rust extends Language
     protected const RUSTFMT_CHAIN_WIDTH = 60;
 
     #[Override]
-    protected $params = [
-        "cratePackage" => "packageName",
-    ];
+    public function getParams(): array
+    {
+        $params = parent::getParams();
+        $params['cratePackage'] ??= ($params['namespace'] ?? '') ?: 'appwrite';
+
+        return $params;
+    }
 
     public function setCratePackage(string $name): self
     {

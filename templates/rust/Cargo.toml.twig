@@ -1,13 +1,13 @@
 [package]
-name = "{{ sdk.cratePackage | default('appwrite') }}"
+name = "{{ sdk.cratePackage | default(language.params.cratePackage) }}"
 version = "{{ sdk.version }}"
 edition = "2021"
 rust-version = "1.88"
 {% if sdk.gitUserEmail %}authors = ["{{ sdk.gitUserName }} <{{ sdk.gitUserEmail }}>"]
 {% else %}authors = ["{{ sdk.gitUserName }}"]
 {% endif %}description = "{{ spec.info.title }} SDK for Rust"
-documentation = "https://docs.rs/{{ sdk.cratePackage | default('appwrite') }}"
-repository = "https://github.com/{{ sdk.gitUserName }}/sdk-for-rust"
+documentation = "https://docs.rs/{{ sdk.cratePackage | default(language.params.cratePackage) }}"
+repository = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | default('sdk-for-rust') }}"
 license = "BSD-3-Clause"
 keywords = ["{{ spec.info.title | caseLower }}", "sdk", "api", "backend", "baas"]
 categories = ["api-bindings", "web-programming"]
@@ -44,7 +44,7 @@ tokio-test = "=0.4.6"
 wiremock = "=0.6.5"
 
 [lib]
-name = "{{ sdk.cratePackage | default('appwrite') | rustCrateName }}"
+name = "{{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}"
 path = "src/lib.rs"
 
 [package.metadata.docs.rs]
