@@ -1447,6 +1447,19 @@ final class GenerationTest extends TestCase
         }
     }
 
+    public function testNodeReadmeIncludesSelfHostedCompatibilityOnlyForAppwrite(): void
+    {
+        $official = $this->generate('node', 'server', language: (new Node())->setNPMPackage('node-appwrite'), variant: '-node-appwrite');
+        $custom = $this->generate('node', 'server', language: (new Node())->setNPMPackage('custom-sdk'), variant: '-custom-sdk');
+
+        $heading = '## self-hosted compatibility';
+        $url = 'https://appwrite.io/docs/advanced/self-hosting/installation#sdk-version-compatibility';
+        $this->assertStringContainsString($heading, $official['README.md']);
+        $this->assertStringContainsString($url, $official['README.md']);
+        $this->assertStringNotContainsString($heading, $custom['README.md']);
+        $this->assertStringNotContainsString($url, $custom['README.md']);
+    }
+
     public function testCodexReadmeListsTheGeneratedSkillIds(): void
     {
         $files = $this->generate('codex-plugin', 'console');
