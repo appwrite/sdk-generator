@@ -3,10 +3,15 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/config"
 	"github.com/zalando/go-keyring"
 )
 
@@ -224,5 +229,32 @@ func TestSetRefreshWithAnEmptyTokenDoesNotWarn(t *testing.T) {
 	}
 	if len(warnings) != 0 {
 		t.Errorf("clearing a token warned about plaintext: %v", warnings)
+	}
+}
+
+func TestMovedPreferencesStopBeforeRefreshing(t *testing.T) {
+	keyring.MockInitWithError(errors.New("no secret service"))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("moved preferences attempted to rotate the original login")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+
+	global := newTestGlobal(t, server.URL, 1, "expired")
+	if err := (&TokenStore{Global: global}).SetRefresh("session-1", "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	reopened := &TokenStore{Global: config.LoadGlobal(global.Path())}
+	if got, err := reopened.Refresh("session-1"); err != nil || got != "fixture" {
+		t.Fatalf("the original location should still work: %v", err)
+	}
+
+	other := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.Rename(global.Path(), other); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewAuthenticator(config.LoadGlobal(other), "test").AccessToken(false)
+	if err == nil || !strings.Contains(err.Error(), "different preferences path") {
+		t.Fatalf("expected guidance for moved preferences, got %v", err)
 	}
 }
