@@ -1048,7 +1048,7 @@ final class GenerationTest extends TestCase
                 'download(' => "apiPayload['environment'] = this.client.config.environment",
             ]],
             'flutter' => ['lib/services/general.dart', ['oauth2(' => "params['environment'] = client.config['environment']"]],
-            'apple' => ['Sources/Appwrite/Services/General.swift', ['oauth2(' => 'client.parametersToQueryString(params: ["environment": environment])']],
+            'apple' => ['Sources/Appwrite/Services/General.swift', ['oauth2(' => 'authParams["environment"] = environment']],
             'android' => ['library/src/main/java/io/appwrite/services/General.kt', ['oauth2(' => 'apiParams["environment"] = it']],
         ];
 

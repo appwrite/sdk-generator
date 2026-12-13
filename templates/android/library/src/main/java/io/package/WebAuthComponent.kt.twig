@@ -3,6 +3,8 @@ package {{ sdk.namespace | caseDot }}
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -22,7 +24,7 @@ internal class WebAuthComponent {
 
     companion object : DefaultLifecycleObserver {
         private var suspended = false
-        private val callbacks = mutableMapOf<String, (((Result<String>) -> Unit)?)>()
+        private val callbacks = mutableMapOf<String, (Result<String>) -> Unit>()
 
         override fun onResume(owner: LifecycleOwner) {
             suspended = false
@@ -31,32 +33,56 @@ internal class WebAuthComponent {
         /**
          * Authenticate Session with OAuth2
          *
-         * Launches a chrome custom tab from the given activity and directs to the given url,
-         * suspending until the user returns to the app, at which point the given [onComplete] callback
-         * will run, passing the callback url from the intent used to launch the [CallbackActivity],
-         * or an [IllegalStateException] in the case the user closed the window or returned to the
-         * app without passing through the [CallbackActivity].
+         * Launches an Auth Tab from the given activity when the browser supports it, so the
+         * redirect returns to this activity and no other app can claim it. Otherwise launches a
+         * chrome custom tab, and the redirect arrives through the [CallbackActivity]. Suspends
+         * until the user returns to the app, then returns the callback url, or throws an
+         * [IllegalStateException] in the case the user closed the window or returned to the
+         * app without completing the login.
          *
          *
          * @param activity              The activity to launch the browser from and observe the lifecycle of
          * @param url                   The url to launch
-         * @param callbackUrlScheme     The callback url scheme used to key the given callback
-         * @param onComplete            The callback to run when a result (success or failure) is received
+         * @param callbackUrlScheme     The callback url scheme the login redirects to
+         * @return The callback url
          */
         suspend fun authenticate(
             activity: ComponentActivity,
             url: Uri,
-            callbackUrlScheme: String,
-            onComplete: ((Result<String>) -> Unit)?
-        ) {
-            val intent = CustomTabsIntent.Builder().build()
-            val keepAliveIntent = Intent(activity, KeepAliveService::class.java)
+            callbackUrlScheme: String
+        ): String {
+            var result: Result<String>? = null
+            callbacks[callbackUrlScheme] = { result = it }
 
-            callbacks[callbackUrlScheme] = onComplete
+            val browser = CustomTabsClient.getPackageName(activity, emptyList())
+            val authTab = if (browser != null && CustomTabsClient.isAuthTabSupported(activity, browser)) {
+                // The non-lifecycle overload, as callers may start a login after the activity has started
+                activity.activityResultRegistry.register(
+                    "{{ sdk.namespace | caseDot }}.WebAuthComponent",
+                    AuthTabIntent.AuthenticateUserResultContract()
+                ) {
+                    val uri = it.resultUri
+                    if (it.resultCode == AuthTabIntent.RESULT_OK && uri != null) {
+                        onCallback(callbackUrlScheme, uri)
+                    } else {
+                        suspended = false
+                    }
+                }
+            } else {
+                null
+            }
 
-            intent.intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
-            intent.intent.putExtra("android.support.customtabs.extra.KEEP_ALIVE", keepAliveIntent)
-            intent.launchUrl(activity, url)
+            if (authTab != null) {
+                val intent = AuthTabIntent.Builder().build()
+                intent.intent.setPackage(browser)
+                intent.launch(authTab, url, callbackUrlScheme)
+            } else {
+                val intent = CustomTabsIntent.Builder().build()
+                val keepAliveIntent = Intent(activity, KeepAliveService::class.java)
+                intent.intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                intent.intent.putExtra("android.support.customtabs.extra.KEEP_ALIVE", keepAliveIntent)
+                intent.launchUrl(activity, url)
+            }
 
             activity.runOnUiThread {
                 activity.lifecycle.addObserver(this)
@@ -67,7 +93,9 @@ internal class WebAuthComponent {
             while (suspended) {
                 delay(200)
             }
+            authTab?.unregister()
             cleanUp()
+            return result?.getOrThrow() ?: throw IllegalStateException("User cancelled login")
         }
 
         /**
@@ -90,7 +118,7 @@ internal class WebAuthComponent {
 
         private fun cleanUp() {
             callbacks.forEach { (_, danglingResultCallback) ->
-                danglingResultCallback?.invoke(
+                danglingResultCallback.invoke(
                     Result.failure(IllegalStateException("User cancelled login"))
                 )
             }
