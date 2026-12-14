@@ -536,7 +536,7 @@ class ClientIO extends ClientBase with ClientMixin {
       throw {{spec.info.title | caseUcfirst}}Exception(error);
     }
     throw {{spec.info.title | caseUcfirst}}Exception(
-      "Invalid OAuth2 Response. User ID and Secret not available.",
+      "Invalid OAuth2 Response. Token ID and Secret not available.",
       500,
     );
   }
