@@ -912,6 +912,22 @@ final class GenerationTest extends TestCase
     }
 
     /**
+     * `lib/exception.dart` is the import for packages that only catch or inspect errors. It must
+     * be generated, export nothing but the exception (never the client barrel), and the exception
+     * must stay free of imports, or the entry point pulls in the client's platform dependencies.
+     */
+    public function testFlutterExceptionEntryPointExportsOnlyTheException(): void
+    {
+        $files = $this->generate('flutter', 'client');
+
+        $this->assertArrayHasKey('lib/exception.dart', $files, 'flutter did not generate lib/exception.dart');
+        \preg_match_all('/^(?:import|export|part)\b.*$/m', $files['lib/exception.dart'], $directives);
+        $this->assertSame(["export 'src/exception.dart';"], $directives[0], 'flutter lib/exception.dart exports more than src/exception.dart');
+        $this->assertStringContainsString('class appwriteexception', $files['lib/src/exception.dart'], 'flutter lib/src/exception.dart lost AppwriteException');
+        $this->assertDoesNotMatchRegularExpression('/^import\b/m', $files['lib/src/exception.dart'], 'flutter lib/src/exception.dart gained an import');
+    }
+
+    /**
      * Apple has no entry-point export: `Push` naming `Tracking` without the analytics service is
      * what would stop the package compiling.
      */
