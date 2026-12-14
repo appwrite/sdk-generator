@@ -112,7 +112,7 @@ void main() {
       setUp(() => debugDefaultTargetPlatformOverride = platform);
 
       test('signs in through a loopback token callback', () async {
-        respond = redirect('success', 'userId=user&secret=token');
+        respond = redirect('success', 'tokenId=token-id&secret=token');
 
         await client.webAuth(authorization());
 
@@ -125,14 +125,14 @@ void main() {
         expect(url.queryParameters['success'], callback);
         expect(url.queryParameters['failure'], callback);
         expect(requests, [
-          'POST /v1/account/sessions/token {"userId":"user","secret":"token"}',
+          'POST /v1/account/sessions/token {"tokenId":"token-id","secret":"token"}',
         ]);
         expect(projects, ['project']);
         expect(await cookies(), ['a_session_project=session']);
       });
 
       test('routes the failure URL it is given through the callback', () async {
-        respond = redirect('success', 'userId=user&secret=token');
+        respond = redirect('success', 'tokenId=token-id&secret=token');
 
         await client.webAuth(
           authorization().replace(
@@ -211,7 +211,7 @@ void main() {
       setUp(() => debugDefaultTargetPlatformOverride = platform);
 
       test('signs in through a token on the app callback', () async {
-        respond = redirect('success', 'userId=user&secret=token');
+        respond = redirect('success', 'tokenId=token-id&secret=token');
 
         await client.webAuth(authorization());
 
@@ -231,14 +231,14 @@ void main() {
           '{{ spec.info.title | caseLower }}-callback-project://',
         );
         expect(requests, [
-          'POST /v1/account/sessions/token {"userId":"user","secret":"token"}',
+          'POST /v1/account/sessions/token {"tokenId":"token-id","secret":"token"}',
         ]);
         expect(projects, ['project']);
         expect(await cookies(), ['a_session_project=session']);
       });
 
       test('returns a token to the success URL it is given', () async {
-        respond = redirect('success', 'userId=user&secret=token');
+        respond = redirect('success', 'tokenId=token-id&secret=token');
 
         await client.webAuth(
           Uri.parse(
@@ -253,7 +253,7 @@ void main() {
         expect(url.queryParameters['success'], 'myapp://auth');
         expect(url.queryParameters['failure'], 'myapp://auth');
         expect(requests, [
-          'POST /v1/account/sessions/token {"userId":"user","secret":"token"}',
+          'POST /v1/account/sessions/token {"tokenId":"token-id","secret":"token"}',
         ]);
       });
 
