@@ -139,13 +139,13 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         val resultUrl = Uri.parse(
             WebAuthComponent.authenticate(activity, apiUrl, callbackUrl.substringBefore(":"))
         )
-        val userId = resultUrl.getQueryParameter("userId")
+        val tokenId = resultUrl.getQueryParameter("tokenId")
         val secret = resultUrl.getQueryParameter("secret")
-        if (userId == null || secret == null) {
+        if (tokenId == null || secret == null) {
             val error = resultUrl.getQueryParameter("error")
             val parsed = runCatching { error?.fromJson<Map<String, Any?>>() }.getOrNull()
             throw {{ spec.info.title | caseUcfirst }}Exception(
-                parsed?.get("message")?.toString() ?: error ?: "Invalid OAuth2 Response. User ID and Secret not available.",
+                parsed?.get("message")?.toString() ?: error ?: "Invalid OAuth2 Response. Token ID and Secret not available.",
                 (parsed?.get("code") as? Number)?.toInt(),
                 parsed?.get("type")?.toString(),
                 error,
@@ -158,7 +158,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
                 "X-Appwrite-Project" to client.config["project"].orEmpty(),
                 "content-type" to "application/json",
             ),
-            mapOf("userId" to userId, "secret" to secret),
+            mapOf("tokenId" to tokenId, "secret" to secret),
             responseType = Any::class.java,
         )
         {%~ elseif (method | methodType) == 'location' %}

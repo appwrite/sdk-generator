@@ -487,16 +487,16 @@ class ClientIO extends ClientBase with ClientMixin {
       ),
     );
 
-    final userId = result.queryParameters['userId'];
+    final tokenId = result.queryParameters['tokenId'];
     final secret = result.queryParameters['secret'];
-    if (userId == null || secret == null) {
+    if (tokenId == null || secret == null) {
       _throwCallbackError(result);
     }
     await call(
       HttpMethod.post,
       path: _tokenSessionPath,
       headers: {'X-Appwrite-Project': config['project'] ?? ''},
-      params: {'userId': userId, 'secret': secret},
+      params: {'tokenId': tokenId, 'secret': secret},
     );
   }
 
@@ -536,7 +536,7 @@ class ClientIO extends ClientBase with ClientMixin {
       throw {{spec.info.title | caseUcfirst}}Exception(error);
     }
     throw {{spec.info.title | caseUcfirst}}Exception(
-      "Invalid OAuth2 Response. User ID and Secret not available.",
+      "Invalid OAuth2 Response. Token ID and Secret not available.",
       500,
     );
   }

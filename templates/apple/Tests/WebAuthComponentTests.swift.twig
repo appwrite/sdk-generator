@@ -41,9 +41,9 @@ import Testing
             var result: Result<String, {{ spec.info.title | caseUcfirst }}Error>?
             WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { result = $0 }
 
-            WebAuthComponent.handleIncomingCookie(from: URL(string: "\(scheme)://?secret=token&userId=user")!)
+            WebAuthComponent.handleIncomingCookie(from: URL(string: "\(scheme)://?secret=token&tokenId=token-id")!)
 
-            #expect(try result?.get() == "\(scheme)://?secret=token&userId=user")
+            #expect(try result?.get() == "\(scheme)://?secret=token&tokenId=token-id")
             #expect(UserDefaults.standard.stringArray(forKey: "api.example") == nil)
         }
 
@@ -51,7 +51,7 @@ import Testing
             var result: Result<String, {{ spec.info.title | caseUcfirst }}Error>?
             WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { result = $0 }
 
-            WebAuthComponent.handleIncomingCookie(from: URL(string: "other-scheme://?secret=token&userId=user")!)
+            WebAuthComponent.handleIncomingCookie(from: URL(string: "other-scheme://?secret=token&tokenId=token-id")!)
 
             #expect(result == nil)
             WebAuthComponent.onCallback()

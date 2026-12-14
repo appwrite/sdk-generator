@@ -22,13 +22,13 @@
         }
 
         let items = URLComponents(string: result)?.queryItems ?? []
-        guard let userId = items.first(where: { $0.name == "userId" })?.value,
+        guard let tokenId = items.first(where: { $0.name == "tokenId" })?.value,
             let secret = items.first(where: { $0.name == "secret" })?.value
         else {
             let error = items.first(where: { $0.name == "error" })?.value ?? ""
             let parsed = (try? JSONSerialization.jsonObject(with: Data(error.utf8))) as? [String: Any]
             throw {{ spec.info.title | caseUcfirst }}Error(
-                message: parsed?["message"] as? String ?? (error.isEmpty ? "Invalid OAuth2 Response. User ID and Secret not available." : error),
+                message: parsed?["message"] as? String ?? (error.isEmpty ? "Invalid OAuth2 Response. Token ID and Secret not available." : error),
                 code: parsed?["code"] as? Int,
                 type: parsed?["type"] as? String,
                 response: error
@@ -42,7 +42,7 @@
                 "X-Appwrite-Project": client.config["project"] ?? "",
                 "content-type": "application/json",
             ],
-            params: ["userId": userId, "secret": secret]
+            params: ["tokenId": tokenId, "secret": secret]
         )
 
         return true
