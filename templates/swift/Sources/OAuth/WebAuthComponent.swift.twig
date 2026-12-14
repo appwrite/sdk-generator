@@ -69,7 +69,8 @@ public class WebAuthComponent {
     }
 
     ///
-    /// Handle an incoming cookie from a URL, saving it to use for future requests.
+    /// Handle an incoming cookie from a URL, saving it to use for future requests. A URL without
+    /// a cookie, such as a token callback, is passed on to the login that started it.
     ///
     /// Any app or web page can open a URL with the callback scheme, so the cookie is only
     /// kept while a login started with that scheme is in progress, and only when it is for
@@ -91,6 +92,12 @@ public class WebAuthComponent {
         var cookieParts = [String: String]()
         for item in queryItems where cookieParts[item.name] == nil {
             cookieParts[item.name] = item.value
+        }
+
+        // A token callback carries no cookie; the caller exchanges its userId and secret for a session
+        if cookieParts["key"] == nil {
+            WebAuthComponent.onCallback(scheme: scheme, url: url)
+            return
         }
 
         guard let domain = cookieParts["domain"],
