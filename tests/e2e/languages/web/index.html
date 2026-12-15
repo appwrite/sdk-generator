@@ -441,21 +441,30 @@
                 console.log('Realtime disconnect:failed');
             }
 
-            // Nothing listens on port 81, so the socket errors before it opens.
-            const unreachableRealtime = new Realtime(
-                new Client().setProject('123456').setEndpointRealtime('ws://mockapi:81/v1'),
-            );
-            let unreachableSubscribe;
+            // Nothing listens on port 81, so the first socket errors before it opens.
+            const reconnectingClient = new Client().setProject('123456').setEndpointRealtime('ws://mockapi:81/v1');
+            const reconnectingRealtime = new Realtime(reconnectingClient);
+            let reconnectedResponse = 'Realtime reconnect:no event';
             try {
-                const subscription = await unreachableRealtime.subscribe(['tests'], () => {});
-                unreachableSubscribe = Object.keys(subscription).sort().join(',');
+                const subscription = await reconnectingRealtime.subscribe(['tests'], message => {
+                    reconnectedResponse = message.payload.response;
+                });
+                const handle = Object.keys(subscription).sort().join(',');
+
+                // The reconnect a second later reaches the mock and sends the subscription again.
+                reconnectingClient.setEndpointRealtime('ws://mockapi/v1');
+                await delay(2500);
+                console.log(handle);
+                console.log(reconnectedResponse);
+
+                // Closing through the handle stops reconnecting: no second reconnect line.
+                await subscription.close();
+                await delay(1500);
             } catch (error) {
-                unreachableSubscribe = error.message;
+                await delay(100);
+                console.log(error.message);
+                await reconnectingRealtime.disconnect();
             }
-            // The close event's reconnect line prints first.
-            await delay(100);
-            await unreachableRealtime.disconnect();
-            console.log(unreachableSubscribe);
 
             // Query helper tests
             console.log(Query.equal("released", [true]));

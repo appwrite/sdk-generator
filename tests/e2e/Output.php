@@ -276,10 +276,12 @@ final class Output
         'Realtime disconnect:passed',
     ];
 
-    // A socket that errors before it opens: subscribe() still returns its handle.
+    // A socket that errors before it opens: subscribe() still returns its handle, the
+    // reconnect delivers events to it, and closing it stops reconnecting.
     public const array REALTIME_SOCKET_ERROR_RESPONSES = [
         'Realtime disconnected. Re-connecting in 1 seconds.',
         'close,unsubscribe,update',
+        'WS:/v1/realtime:passed',
     ];
 
     // Native push (MQTT) round-trip against the mock broker: subscribe, receive, and the
