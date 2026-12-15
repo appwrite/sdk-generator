@@ -59,6 +59,7 @@ final class Web
                 ...Output::EXCEPTION_RESPONSES,
                 ...Output::ENDPOINT_RESPONSES,
                 ...Output::REALTIME_RESPONSES,
+                ...Output::REALTIME_SOCKET_ERROR_RESPONSES,
                 ...Output::QUERY_HELPER_RESPONSES,
                 ...Output::QUERY_TRANSPORT_RESPONSES,
                 ...Output::PERMISSION_HELPER_RESPONSES,
