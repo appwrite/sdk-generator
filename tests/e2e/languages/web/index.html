@@ -441,6 +441,22 @@
                 console.log('Realtime disconnect:failed');
             }
 
+            // Nothing listens on port 81, so the socket errors before it opens.
+            const unreachableRealtime = new Realtime(
+                new Client().setProject('123456').setEndpointRealtime('ws://mockapi:81/v1'),
+            );
+            let unreachableSubscribe;
+            try {
+                const subscription = await unreachableRealtime.subscribe(['tests'], () => {});
+                unreachableSubscribe = Object.keys(subscription).sort().join(',');
+            } catch (error) {
+                unreachableSubscribe = error.message;
+            }
+            // The close event's reconnect line prints first.
+            await delay(100);
+            await unreachableRealtime.disconnect();
+            console.log(unreachableSubscribe);
+
             // Query helper tests
             console.log(Query.equal("released", [true]));
             console.log(Query.equal("title", ["Spiderman", "Dr. Strange"]));
