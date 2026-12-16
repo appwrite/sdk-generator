@@ -208,6 +208,11 @@ class Android extends Kotlin
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '/library/src/main/java/{{ sdk.namespace | caseSlash }}/models/StreamEvent.kt',
+                'template'      => '/kotlin/src/main/kotlin/io/appwrite/models/StreamEvent.kt.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '/library/src/main/java/{{ sdk.namespace | caseSlash }}/WebAuthComponent.kt',
                 'template'      => '/android/library/src/main/java/io/package/WebAuthComponent.kt.twig',
             ],

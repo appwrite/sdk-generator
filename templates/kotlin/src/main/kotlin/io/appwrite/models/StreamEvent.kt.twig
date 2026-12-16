@@ -1,0 +1,16 @@
+package {{ sdk.namespace | caseDot }}.models
+
+/**
+ * One event of a streamed response.
+ */
+data class StreamEvent(
+    /**
+     * Name of the event, `message` when the server sent none.
+     */
+    val name: String,
+    /**
+     * Data of the event, decoded from JSON. Data that is not a JSON object is
+     * kept under the `data` key.
+     */
+    val data: Map<String, Any>
+)

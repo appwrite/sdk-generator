@@ -32,6 +32,9 @@ import java.util.List;
 {% if 'Map.of(' in (examples | join) %}
 import java.util.Map;
 {% endif %}
+{% if (method | streamResponse) %}
+import kotlin.Unit;
+{% endif %}
 
 {% set schemes = method | securitySchemes %}
 Client client = new Client()
@@ -45,9 +48,22 @@ Client client = new Client()
 try {
     {{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel }}(
     {%~ for parameter in (method | parameters('all')) %}
-        {{ examples[loop.index0] | replace({"\n": "\n    "}) | raw }}, // {{ parameter.name }}{% if not parameter.required %} (optional){% endif %}
+        {{ examples[loop.index0] | replace({"\n": "\n    "}) | raw }}{% if not loop.last or not (method | streamResponse) %},{% endif %} // {{ parameter.name }}{% if not parameter.required %} (optional){% endif %}
 
     {%~ endfor %}
+    {%~ if (method | streamResponse) %}
+    ).collect(
+        (event, continuation) -> {
+            System.out.println(event.getName() + ": " + event.getData());
+            return Unit.INSTANCE;
+        },
+        new CoroutineCallback<>((result, error) -> {
+            if (error != null) {
+                error.printStackTrace();
+            }
+        })
+    );
+    {%~ else %}
         new CoroutineCallback<>((result, error) -> {
             if (error != null) {
                 error.printStackTrace();
@@ -57,6 +73,7 @@ try {
             System.out.println(result);
         })
     );
+    {%~ endif %}
 } catch ({{ spec.info.title | caseUcfirst }}Exception e) {
     e.printStackTrace();
 }

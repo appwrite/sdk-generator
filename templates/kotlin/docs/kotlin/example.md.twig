@@ -32,7 +32,7 @@ val client = Client()
 
 val {{ service.name | caseCamel }} = {{ service.name | caseUcfirst }}(client)
 
-{% if (method | methodType) == 'webAuth' %}{% elseif (method | methodType) == 'location' %}val result = {% else %}val response = {% endif %}{{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel }}({% if (method | parameters('all')) | length == 0 %}){% endif %}
+{% if (method | methodType) == 'webAuth' %}{% elseif (method | methodType) == 'location' %}val result = {% elseif (method | streamResponse) %}val stream = {% else %}val response = {% endif %}{{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel }}({% if (method | parameters('all')) | length == 0 %}){% endif %}
 
 {% for parameter in (method | parameters('all')) %}
 {% if parameter.required %}
@@ -45,4 +45,10 @@ val {{ service.name | caseCamel }} = {{ service.name | caseUcfirst }}(client)
 )
 {% endif %}
 {% endfor %}
+{% if (method | streamResponse) %}
+
+stream.collect { event ->
+    println("${event.name}: ${event.data}")
+}
+{% endif %}
 ```
