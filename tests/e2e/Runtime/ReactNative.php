@@ -59,6 +59,7 @@ final class ReactNative
                 ...Output::JS_MODEL_TO_STRING_RESPONSES,
                 ...Output::NULLABLE_PARAM_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::ENDPOINT_RESPONSES,
                 ...Output::REALTIME_RESPONSES,
                 ...Output::QUERY_HELPER_RESPONSES,

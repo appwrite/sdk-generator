@@ -13,6 +13,7 @@ const {
     Bar,
     General,
     Plaintext,
+    Streams,
     AppwriteException
 } = require('package-name');
 const { InputFile } = require('package-name/file');
@@ -333,6 +334,38 @@ async function start() {
         console.log(error.message);
         console.log(error.response);
     }
+
+    // Streams
+    const streams = new Streams(client);
+    const describe = (event) => event.name === 'result'
+        ? event.data.result
+        : `${event.name}:${event.data.label ?? event.data}`;
+
+    for await (const event of streams.create({ mode: 'events' })) {
+        console.log(describe(event));
+    }
+
+    try {
+        for await (const event of streams.create('error')) {
+            console.log(describe(event));
+        }
+    } catch (error) {
+        console.log(`${error.message}:${error.code}:${error.type}`);
+    }
+
+    try {
+        for await (const event of streams.create('refused')) {
+            console.log(describe(event));
+        }
+    } catch (error) {
+        console.log(`${error.message}:${error.code}`);
+    }
+
+    for await (const event of streams.create('endless')) {
+        console.log(describe(event));
+        break;
+    }
+    console.log((await streams.getClosed()).result);
 
     try {
         client.setEndpoint("htp://cloud.appwrite.io/v1");

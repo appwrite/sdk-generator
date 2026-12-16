@@ -222,6 +222,21 @@ type Realtime = {
     onMessage: (event: MessageEvent) => void;
 };
 
+/**
+ * One event of a streamed response.
+ */
+export type StreamEvent = {
+    /**
+     * Name of the event, `message` when the server sent none.
+     */
+    name: string;
+    /**
+     * Data of the event, parsed from JSON. Data that is not JSON is kept as
+     * the text the server sent.
+     */
+    data: any;
+};
+
 export type UploadProgress = {
     $id: string;
     progress: number;
@@ -820,13 +835,12 @@ class Client {
     {%~ endfor %}
     {%~ endfor %}
 
-    async call(
+    private prepareRequest(
         method: string,
         url: URL,
         headers: Headers = {},
         params: Payload = {},
-        responseType = 'json',
-    ): Promise<any> {
+    ): RequestInit {
         method = method.toUpperCase();
 
         for (const key of Object.keys(params)) {
@@ -882,6 +896,18 @@ class Client {
                 }
             }
         }
+
+        return options;
+    }
+
+    async call(
+        method: string,
+        url: URL,
+        headers: Headers = {},
+        params: Payload = {},
+        responseType = 'json',
+    ): Promise<any> {
+        const options = this.prepareRequest(method, url, headers, params);
 
         try {
             let data = null;
@@ -961,6 +987,145 @@ class Client {
             }
             throw new {{spec.info.title | caseUcfirst}}Exception((<Error>e).message);
         }
+    }
+
+    /**
+     * Call an endpoint that answers with server-sent events, and yield each
+     * event as it arrives. Leaving the loop closes the connection.
+     *
+     * @throws {{ '{' }}{{spec.info.title | caseUcfirst}}Exception} When the request is refused, or the stream sends an `error` event
+     */
+    async *stream(
+        method: string,
+        url: URL,
+        headers: Headers = {},
+        params: Payload = {},
+    ): AsyncGenerator<StreamEvent, void, undefined> {
+        const options = this.prepareRequest(method, url, headers, params);
+
+        // React Native's fetch hands over a response once it is complete, so
+        // the stream is read off a request whose text grows as events arrive.
+        const request = new XMLHttpRequest();
+        let ended = false;
+        let failed = false;
+        let signal = false;
+        let wake = () => {};
+        const notify = () => {
+            signal = true;
+            wake();
+        };
+
+        request.open(options.method as string, url.toString());
+        for (const [key, value] of Object.entries(options.headers as Headers)) {
+            request.setRequestHeader(key, value);
+        }
+        request.withCredentials = true;
+        request.onprogress = notify;
+        request.onerror = () => {
+            failed = true;
+        };
+        request.onloadend = () => {
+            ended = true;
+            notify();
+        };
+        request.send(options.body as XMLHttpRequestBodyInit);
+
+        try {
+            let read = 0;
+            let name = '';
+            let data: string[] = [];
+
+            for (;;) {
+                const done = ended;
+                const text =
+                    request.readyState >= 3 && request.status < 400
+                        ? request.responseText
+                        : '';
+
+                for (
+                    let end = text.indexOf('\n', read);
+                    end !== -1;
+                    end = text.indexOf('\n', read)
+                ) {
+                    const line = text.slice(read, end).replace(/\r$/, '');
+                    read = end + 1;
+
+                    if (line === '') {
+                        // A blank line ends the event; one without data is skipped.
+                        if (data.length > 0) {
+                            const text = data.join('\n');
+                            if (name === 'error') {
+                                throw Client.streamError(text);
+                            }
+                            yield {
+                                name: name || 'message',
+                                data: Client.streamData(text),
+                            };
+                        }
+                        name = '';
+                        data = [];
+                        continue;
+                    }
+
+                    // A line that starts with a colon is a comment, sent to keep the connection open.
+                    if (line.startsWith(':')) {
+                        continue;
+                    }
+
+                    const colon = line.indexOf(':');
+                    const field = colon === -1 ? line : line.slice(0, colon);
+                    const value =
+                        colon === -1
+                            ? ''
+                            : line.slice(colon + 1).replace(/^ /, '');
+
+                    if (field === 'event') {
+                        name = value;
+                    } else if (field === 'data') {
+                        data.push(value);
+                    }
+                }
+
+                if (done) {
+                    break;
+                }
+                if (!signal) {
+                    await new Promise<void>((resolve) => {
+                        wake = resolve;
+                    });
+                }
+                signal = false;
+            }
+
+            if (failed) {
+                throw new {{spec.info.title | caseUcfirst}}Exception('Network request failed');
+            }
+            if (400 <= request.status) {
+                throw Client.streamError(request.responseText, request.status);
+            }
+        } finally {
+            request.abort();
+        }
+    }
+
+    private static streamData(text: string): any {
+        try {
+            return JSONbig.parse(text);
+        } catch {
+            return text;
+        }
+    }
+
+    {{ 'private static streamError' | tsSignature(['text: string', 'status = 0'], (spec.info.title | caseUcfirst) ~ 'Exception', 4, ' {') | raw }}
+        const data = Client.streamData(text);
+        const error = data !== null && typeof data === 'object' ? data : {};
+
+        return new {{spec.info.title | caseUcfirst}}Exception(
+            typeof error.message === 'string' ? error.message : text,
+            status || (typeof error.code === 'number' ? error.code : 0),
+            typeof error.type === 'string' ? error.type : '',
+            text,
+        );
     }
 }
 

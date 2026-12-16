@@ -4,7 +4,9 @@
 {% set usesException = false %}
 {% set usesDefaults = false %}
 {% set usesPath = false %}
+{% set usesStream = false %}
 {% for method in (service | operations) %}
+{% if (method | streamResponse) %}{% set usesStream = true %}{% endif %}
 {% if (method | parameters('path')) is not empty %}{% set usesPath = true %}{% endif %}
 {% if 'multipart/form-data' not in (method | consumes) and (method | responseDefaults(spec, 8)) is not empty %}{% set usesDefaults = true %}{% endif %}
 {% if 'multipart/form-data' in (method | consumes) %}{% set usesUpload = true %}{% endif %}
@@ -28,6 +30,7 @@ import type { Models } from '../models';
 {% set typeImports = [] %}
 {% if usesUpload %}{% set typeImports = typeImports | merge(['UploadProgress']) %}{% endif %}
 {% set typeImports = typeImports | merge(['Payload']) %}
+{% if usesStream %}{% set typeImports = typeImports | merge(['StreamEvent']) %}{% endif %}
 import type { {{ typeImports | join(', ') }} } from '../client';
 {% if usesUpload %}
 import { fileSystem } from '../lib/file-system';
@@ -63,7 +66,7 @@ export class {{ service.name | caseUcfirst }} extends Service {
      * @param {{ '{' }}{{ parameter | getPropertyType(method, spec) | raw }}{{ '}' }} params.{{ parameter.name | caseCamel | escapeKeyword }} - {{ parameter.description | escapeComment | raw }}
     {%~ endfor %}
      * @throws {{ '{' }}{{ spec.info.title | caseUcfirst}}Exception}
-     * @returns {% if (method | methodType) == 'webAuth' %}{void|string}{% elseif (method | methodType) == 'location' %}{ArrayBuffer}{% else %}{Promise}{% endif %}
+     * @returns {% if (method | methodType) == 'webAuth' %}{void|string}{% elseif (method | methodType) == 'location' %}{ArrayBuffer}{% elseif (method | streamResponse) %}{AsyncGenerator}{% else %}{Promise}{% endif %}
 
     {%~ if method.deprecated %}
     {%~ if (method | appwrite('deprecated', {})['since'] ?? '') and (method | appwrite('deprecated', {})['replaceWith'] ?? '') %}
@@ -493,7 +496,7 @@ export class {{ service.name | caseUcfirst }} extends Service {
 {% endfor %}
 {% else %}
 {% set defaults = method | responseDefaults(spec, 8) %}
-        {{ defaults is empty ? 'return' : 'const request =' }} this.client.call(
+        {{ defaults is empty ? 'return' : 'const request =' }} this.client.{{ (method | streamResponse) ? 'stream' : 'call' }}(
             '{{ method.method.value | caseLower }}',
             uri,
             {

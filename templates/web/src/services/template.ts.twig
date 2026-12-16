@@ -3,7 +3,9 @@
 {% set usesException = false %}
 {% set usesDefaults = false %}
 {% set usesPath = false %}
+{% set usesStream = false %}
 {% for method in (service | operations) %}
+{% if (method | streamResponse) %}{% set usesStream = true %}{% endif %}
 {% if (method | parameters('path')) is not empty %}{% set usesPath = true %}{% endif %}
 {% if 'multipart/form-data' not in (method | consumes) and (method | responseDefaults(spec, 8)) is not empty %}{% set usesDefaults = true %}{% endif %}
 {% if 'multipart/form-data' in (method | consumes) %}{% set usesUpload = true %}{% endif %}
@@ -16,6 +18,7 @@
 {% set clientImports = [] %}
 {% if usesException %}{% set clientImports = clientImports | merge([(spec.info.title | caseUcfirst) ~ 'Exception']) %}{% endif %}
 {% set clientImports = clientImports | merge(['Client', 'type Payload']) %}
+{% if usesStream %}{% set clientImports = clientImports | merge(['type StreamEvent']) %}{% endif %}
 {% if usesUpload %}{% set clientImports = clientImports | merge(['UploadProgress']) %}{% endif %}
 {% if usesDefaults %}{% set clientImports = clientImports | merge(['applyDefaults']) %}{% endif %}
 {% if usesPath %}{% set clientImports = clientImports | merge(['encodePath']) %}{% endif %}
@@ -199,6 +202,8 @@ export class {{ service.name | caseUcfirst }} {
         }
         {%~ elseif (method | methodType) == 'location' %}
         return uri.toString();
+        {%~ elseif (method | streamResponse) %}
+        return{{ 'this.client.stream' | jsArgs(["'" ~ (method.method.value | caseLower) ~ "'", 'uri', 'apiHeaders', 'apiPayload'], 8, ';', 7) | raw }}
         {%~ elseif 'multipart/form-data' in (method | consumes) %}
         return this.client.chunkedUpload(
             '{{ method.method.value | caseLower }}',

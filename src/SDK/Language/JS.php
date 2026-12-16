@@ -514,7 +514,7 @@ abstract class JS extends Language
     protected function getResponseDefaults(Operation $method, Specification $spec, int $indent): string
     {
         $type = $this->getMethodType($method, $spec);
-        if ($type === self::METHOD_TYPE_LOCATION || $type === self::METHOD_TYPE_WEB_AUTH || $this->isTextResponse($method, $spec)) {
+        if ($type === self::METHOD_TYPE_LOCATION || $type === self::METHOD_TYPE_WEB_AUTH || $this->isTextResponse($method, $spec) || $this->isStreamResponse($method)) {
             return '';
         }
 

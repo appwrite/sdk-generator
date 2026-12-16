@@ -493,8 +493,18 @@ class Web extends JS
         return $generics === [] ? $type : $type . '<' . \implode(', ', $generics) . '>';
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     public function getReturn(Operation $method, Specification $spec): string
     {
+        if ($this->isStreamResponse($method)) {
+            return 'AsyncGenerator<StreamEvent>';
+        }
+
         $type = $this->getMethodType($method, $spec);
         if ($type === self::METHOD_TYPE_WEB_AUTH) {
             return 'void | string';
