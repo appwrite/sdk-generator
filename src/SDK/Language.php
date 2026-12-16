@@ -24,6 +24,7 @@ abstract class Language
 {
     private const string MULTIPART_MEDIA_TYPE = 'multipart/form-data';
     private const string TEXT_MEDIA_TYPE = 'text/plain';
+    private const string STREAM_MEDIA_TYPE = 'text/event-stream';
     private const array SUCCESS_STATUSES = ['200', '201', '202', '203', '204', '205', '206', '207', '208', '226', '2XX'];
     private const array REDIRECT_STATUSES = ['300', '301', '302', '303', '304', '305', '307', '308', '3XX'];
 
@@ -224,6 +225,34 @@ abstract class Language
             }
         }
         return $text;
+    }
+
+    /**
+     * Whether a successful response is a stream of server-sent events. The
+     * schema under `text/event-stream` names the model the last event carries.
+     */
+    public function isStreamResponse(Operation $operation): bool
+    {
+        foreach ($operation->responses as $status => $response) {
+            if (!\in_array((string) $status, self::SUCCESS_STATUSES, true)) {
+                continue;
+            }
+            foreach (\array_keys($response->content) as $contentType) {
+                if (\strtolower(\trim(\explode(';', (string) $contentType)[0])) === self::STREAM_MEDIA_TYPE) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the templates of this language can read a stream of server-sent
+     * events. A language that cannot leaves stream methods out of its output.
+     */
+    public function supportsStreams(): bool
+    {
+        return false;
     }
 
     /**

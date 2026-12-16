@@ -41,6 +41,7 @@ const APP_PLATFORM_CLIENT = 'client';
 const APP_PLATFORM_CONSOLE = 'console';
 const APP_STORAGE_CACHE = '/storage/cache';
 const APP_JOURNAL = APP_STORAGE_CACHE . '/journal.jsonl';
+const APP_STREAM_CLOSED = APP_STORAGE_CACHE . '/stream-closed';
 
 function stamp(string $line): string
 {
@@ -1053,6 +1054,78 @@ App::get('/v1/mock/tests/compound')
                 break;
         }
         $response->json($payload);
+    });
+
+// Server-sent events. `mode` picks what the stream does once it has started; the pieces are
+// written apart so a line, a CRLF and a UTF-8 sequence each arrive split across reads.
+App::post('/v1/mock/tests/streams')
+    ->desc('Create stream')
+    ->label('scope', 'public')
+    ->param('mode', '', new Text(16), 'Stream scenario')
+    ->inject('response')
+    ->action(function (string $mode, UtopiaSwooleResponse $response) {
+        if ($mode === 'refused') {
+            throw new Exception(Exception::GENERAL_MOCK, 'Mock stream refused');
+        }
+
+        $response
+            ->setContentType('text/event-stream')
+            ->addHeader('Cache-Control', 'no-cache');
+
+        $pieces = match ($mode) {
+            'error' => [
+                "event: progress\ndata: {\"label\":\"start\"}\n\n",
+                "event: error\ndata: {\"message\":\"Mock stream error\",\"code\":503,\"type\":\"general_mock\"}\n\n",
+                "event: progress\ndata: {\"label\":\"unreachable\"}\n\n",
+            ],
+            'endless' => [],
+            default => [
+                ": stream\n\nid: 1\nevent: progress\ndata: {\"label\":\"start\"}\n\n",
+                // Sent after a pause longer than the request timeout the drivers set.
+                ": ping\n\nretry: 1000\n\nevent: progress\r",
+                "\ndata: {\"label\":\"caf\xC3",
+                "\xA9\",\r\ndata: \"last\":true}\r\n\r\ndata:plain",
+                " text\n\nevent: result\ndata: " . \json_encode(['result' => stamp('POST:/v1/mock/tests/streams:passed')]) . "\n\n",
+            ],
+        };
+
+        if ($mode === 'endless') {
+            @\unlink(APP_STREAM_CLOSED);
+            $response->chunk(": stream\n\n");
+            for ($tick = 1; $tick <= 400; $tick++) {
+                if (!$response->write("event: tick\ndata: {\"label\":\"{$tick}\"}\n\n")) {
+                    \touch(APP_STREAM_CLOSED);
+                    return;
+                }
+                \usleep(50_000);
+            }
+            $response->end();
+            return;
+        }
+
+        foreach ($pieces as $index => $piece) {
+            if ($index > 0) {
+                \usleep($mode === 'events' && $index === 1 ? 1_200_000 : 50_000);
+            }
+            $response->chunk($piece, $index === \count($pieces) - 1);
+        }
+    });
+
+// Passes once the client has closed the connection of the last endless stream.
+App::get('/v1/mock/tests/streams/closed')
+    ->desc('Get stream closed')
+    ->groups(['mock'])
+    ->label('scope', 'public')
+    ->action(function () {
+        for ($attempt = 0; $attempt < 100; $attempt++) {
+            if (\file_exists(APP_STREAM_CLOSED)) {
+                \unlink(APP_STREAM_CLOSED);
+                return;
+            }
+            \usleep(50_000);
+        }
+
+        throw new Exception(Exception::GENERAL_MOCK, 'Mock stream still open');
     });
 
 App::get('/v1/mock/tests/general/400-error')
