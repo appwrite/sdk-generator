@@ -52,6 +52,7 @@ final class PHP
                 ...Output::NULLABLE_MODEL_RESPONSES,
                 ...Output::ENUM_ARRAY_MODEL_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::ENDPOINT_RESPONSES,
                 ...Output::OAUTH_RESPONSES,
                 ...Output::QUERY_HELPER_RESPONSES,

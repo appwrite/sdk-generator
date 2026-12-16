@@ -10,6 +10,8 @@ use Ahc\Jwt\JWT;
 {% endif %}
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Utopia\Client\Adapter\Curl\Client as CurlAdapter;
 use Utopia\Client\Client as HttpClient;
 use Utopia\Psr7\Request\Factory as RequestFactory;
@@ -261,19 +263,12 @@ class Client
 
 {% endif %}
     /**
-     * Call
-     *
-     * Make an API call
+     * Build the request of an API call
      *
      * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
      */
-    public function call(
-        string $method,
-        string $path = '',
-        array $headers = [],
-        array $params = [],
-        ?string $responseType = null
-    ) {
+    private function createRequest(string $method, string $path, array $headers, array $params): RequestInterface
+    {
 {% if globalHeaders | hasBearerAuth %}
         if ($this->key !== null) {
             $this->headers['authorization'] = $this->getAuthorization();
@@ -294,7 +289,7 @@ class Client
         $uri = $this->endpoint . $path;
 
         try {
-            $request = match (true) {
+            return match (true) {
                 $method === self::METHOD_GET => $this->requestFactory->query(
                     $method,
                     $uri,
@@ -320,9 +315,30 @@ class Client
                     $headers
                 ),
             };
-
-            $response = $this->getHttpClient()->sendRequest($request);
         } catch (ClientExceptionInterface|\JsonException $e) {
+            throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception($e->getMessage(), (int) $e->getCode());
+        }
+    }
+
+    /**
+     * Call
+     *
+     * Make an API call
+     *
+     * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
+     */
+    public function call(
+        string $method,
+        string $path = '',
+        array $headers = [],
+        array $params = [],
+        ?string $responseType = null
+    ) {
+        $request = $this->createRequest($method, $path, $headers, $params);
+
+        try {
+            $response = $this->getHttpClient()->sendRequest($request);
+        } catch (ClientExceptionInterface $e) {
             throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception($e->getMessage(), (int) $e->getCode());
         }
 
@@ -358,6 +374,184 @@ class Client
         }
 
         return $responseBody;
+    }
+
+    /**
+     * Stream
+     *
+     * Make an API call to an endpoint that answers with server-sent events,
+     * and yield each event as it arrives. Ending the loop early closes the
+     * connection.
+     *
+     * A transport passed to the constructor is read to the end first: PSR-18
+     * hands over a response only once it is complete.
+     *
+     * @return \Generator<int, StreamEvent>
+     * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
+     */
+    public function stream(
+        string $method,
+        string $path = '',
+        array $headers = [],
+        array $params = []
+    ): \Generator {
+        $request = $this->createRequest($method, $path, $headers, $params);
+        $response = null;
+        $body = '';
+        $buffer = '';
+        $name = '';
+        $data = [];
+
+        try {
+            foreach ($this->receive($request) as [$response, $chunk]) {
+                if ($response->getStatusCode() >= 300) {
+                    $body .= $chunk;
+                    continue;
+                }
+
+                $buffer .= $chunk;
+
+                while (($end = strpos($buffer, "\n")) !== false) {
+                    $line = substr($buffer, 0, $end);
+                    $buffer = substr($buffer, $end + 1);
+
+                    if (str_ends_with($line, "\r")) {
+                        $line = substr($line, 0, -1);
+                    }
+
+                    if ($line === '') {
+                        // A blank line ends the event; one without data is skipped.
+                        if ($data !== []) {
+                            $text = implode("\n", $data);
+                            if ($name === 'error') {
+                                throw $this->streamError($text);
+                            }
+
+                            yield new StreamEvent($name === '' ? 'message' : $name, $this->streamData($text));
+                        }
+                        $name = '';
+                        $data = [];
+                        continue;
+                    }
+
+                    // A line that starts with a colon is a comment, sent to keep the connection open.
+                    if ($line[0] === ':') {
+                        continue;
+                    }
+
+                    [$field, $value] = explode(':', $line, 2) + [1 => ''];
+                    if (str_starts_with($value, ' ')) {
+                        $value = substr($value, 1);
+                    }
+
+                    if ($field === 'event') {
+                        $name = $value;
+                    } elseif ($field === 'data') {
+                        $data[] = $value;
+                    }
+                }
+            }
+        } catch (ClientExceptionInterface $e) {
+            throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception($e->getMessage(), (int) $e->getCode());
+        }
+
+        if (!$response instanceof ResponseInterface || $response->getStatusCode() < 300) {
+            return;
+        }
+
+        if ($response->getStatusCode() < 400) {
+            $location = $response->getHeaderLine('location');
+            throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception('Redirect to ' . $location . ' not followed', $response->getStatusCode(), '', $body);
+        }
+
+        throw $this->streamError($body, $response->getStatusCode());
+    }
+
+    /**
+     * Send a request and yield its response with each part of the body.
+     *
+     * @return \Generator<int, array{ResponseInterface, string}>
+     * @throws ClientExceptionInterface
+     */
+    private function receive(RequestInterface $request): \Generator
+    {
+        if ($this->transport instanceof ClientInterface) {
+            $response = $this->transport->sendRequest($request);
+
+            yield [$response, (string) $response->getBody()];
+
+            return;
+        }
+
+        $stopped = false;
+        $response = null;
+        $received = false;
+
+        // The transfer runs in a fiber that pauses with each part of the body.
+        // It has its own connection: the shared one is busy until the fiber ends.
+        $client = $this->createHttpClient([
+            CURLOPT_NOPROGRESS => false,
+            // cURL asks between reads whether to go on, which is how a transfer ends early.
+            CURLOPT_XFERINFOFUNCTION => static function () use (&$stopped): int {
+                return (int) $stopped;
+            },
+        ])->withTimeout(0);
+        $fiber = new \Fiber(static function () use ($client, $request, &$response): void {
+            $client->stream(
+                $request,
+                static function (string $chunk): void {
+                    \Fiber::suspend($chunk);
+                },
+                static function (ResponseInterface $headers) use (&$response): void {
+                    $response = $headers;
+                }
+            );
+        });
+
+        try {
+            for ($chunk = $fiber->start(); !$fiber->isTerminated(); $chunk = $fiber->resume()) {
+                $received = true;
+
+                yield [$response, $chunk];
+            }
+
+            if (!$received) {
+                yield [$response, ''];
+            }
+        } finally {
+            if (!$fiber->isTerminated()) {
+                $stopped = true;
+
+                try {
+                    $fiber->resume();
+                } catch (ClientExceptionInterface) {
+                    // Ending the transfer early is reported as a failed one.
+                }
+            }
+        }
+    }
+
+    private function streamData(string $text): mixed
+    {
+        try {
+            return json_decode($text, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return $text;
+        }
+    }
+
+    private function streamError(string $text, int $status = 0): {{ namespace | split('\\') | last | caseUcfirst}}Exception
+    {
+        $data = $this->streamData($text);
+        if (!is_array($data)) {
+            return new {{ namespace | split('\\') | last | caseUcfirst}}Exception($text, $status, '', $text);
+        }
+
+        $message = is_string($data['message'] ?? null) ? $data['message'] : $text;
+        $code = $status ?: (is_int($data['code'] ?? null) ? $data['code'] : 0);
+        $type = is_string($data['type'] ?? null) ? $data['type'] : '';
+
+        return new {{ namespace | split('\\') | last | caseUcfirst}}Exception($message, $code, $type, $text);
     }
 
     /**
@@ -488,9 +682,12 @@ class Client
         $this->httpClient = null;
     }
 
-    protected function createHttpClient(): HttpClient
+    /**
+     * @param array<int, mixed> $options cURL options on top of the client's own
+     */
+    protected function createHttpClient(array $options = []): HttpClient
     {
-        $adapter = new CurlAdapter(options: [
+        $adapter = new CurlAdapter(options: $options + [
             CURLOPT_TIMEOUT_MS => 0,
             CURLOPT_USERAGENT => php_uname('s') . '-' . php_uname('r') . ':{{ language.name | caseLower }}-' . phpversion(),
         ])->withConnectionReuse();

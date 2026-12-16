@@ -46,6 +46,12 @@ class PHP extends Language
         return 'PHP';
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -291,6 +297,11 @@ class PHP extends Language
                 'scope'         => 'default',
                 'destination'   => 'src/{{ namespace | caseNamespacePath }}/{{ namespace | split(\'\\\\\') | last | caseUcfirst}}Exception.php',
                 'template'      => 'php/src/Exception.php.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'src/{{ namespace | caseNamespacePath }}/StreamEvent.php',
+                'template'      => 'php/src/StreamEvent.php.twig',
             ],
             [
                 'scope'         => 'default',
@@ -598,6 +609,10 @@ class PHP extends Language
 
     protected function getReturn(Operation $method, ?Specification $spec = null): string
     {
+        if ($this->isStreamResponse($method)) {
+            return '\\Generator';
+        }
+
         if ((\count($method->responses) === 1 && isset($method->responses[204])) || $this->isTextResponse($method, $spec) || \in_array($this->getMethodType($method, $spec), [self::METHOD_TYPE_LOCATION, self::METHOD_TYPE_WEB_AUTH], true)) {
             return 'string';
         }

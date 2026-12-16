@@ -32,10 +32,16 @@ $client = (new Client())
 
 ${{ service.name | caseCamel }} = new {{ service.name | caseUcfirst }}($client);
 
-$result = ${{ service.name | caseCamel }}->{{ (method | methodName) | caseCamel }}(
+${{ (method | streamResponse) ? 'stream' : 'result' }} = ${{ service.name | caseCamel }}->{{ (method | methodName) | caseCamel }}(
 {%- for parameter in (method | parameters('all')) -%}
     {{ '\n' }}    {{ parameter.name | caseCamel | escapeKeyword }}: {% if (parameter | enumValues) | length > 0%}{{ parameter | enumExample }}{% else%}{{ parameter | paramExample }}{% endif %}{% if not loop.last %},{% endif %}{% if not parameter.required %} // optional{% endif %}
 {%- endfor -%}
 {%- if (method | parameters('all')) | length > 0 %}{{ '\n' }}{% endif -%}
 );
+{% if (method | streamResponse) %}
+
+foreach ($stream as $event) {
+    var_dump($event->name, $event->data);
+}
+{% endif %}
 ```

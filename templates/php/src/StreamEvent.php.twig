@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace | caseNamespace }};
+
+/**
+ * One event of a streamed response.
+ */
+final readonly class StreamEvent
+{
+    /**
+     * @param string $name Name of the event, `message` when the server sent none
+     * @param mixed $data Data of the event, parsed from JSON. Data that is not JSON is kept as the text the server sent
+     */
+    public function __construct(
+        public string $name,
+        public mixed $data,
+    ) {
+    }
+}

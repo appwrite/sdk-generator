@@ -55,6 +55,9 @@ class {{ service.name | caseUcfirst }} extends Service
 {{ method.description | escapeComment | split('\n') | map(line => line | trim) | join('\n') | trim | wrap(75, '     * ') | replace({'     * \n': '     *\n'}) | raw }}
      *
 {% endif %}
+{% if (method | streamResponse) %}
+     * @return \Generator<int, \{{ namespace | caseNamespace }}\StreamEvent>
+{% endif %}
      * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
 {% if method.deprecated %}
      *

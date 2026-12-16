@@ -22,6 +22,9 @@ use Appwrite\Services\Bar;
 use Appwrite\Services\Foo;
 use Appwrite\Services\General;
 use Appwrite\Services\Plaintext;
+use Appwrite\Services\Streams;
+use Appwrite\StreamEvent;
+use Appwrite\Models\Mock;
 
 readonly class AdditionalPropsDataOnly
 {
@@ -312,6 +315,44 @@ try {
     echo "{$e->getMessage()}\n";
     echo "{$e->getResponse()}\n";
 }
+
+// Streams
+$streams = new Streams($client);
+$describe = static function (StreamEvent $event): string {
+    if ($event->name === 'result') {
+        return Mock::from($event->data)->result;
+    }
+
+    return $event->name . ':' . (is_array($event->data) ? $event->data['label'] : $event->data);
+};
+
+// The request timeout is shorter than the pause in the middle of this stream.
+$patient = new Client()->setProject('console')->setTimeout(1);
+foreach (new Streams($patient)->create('events') as $event) {
+    echo "{$describe($event)}\n";
+}
+
+try {
+    foreach ($streams->create('error') as $event) {
+        echo "{$describe($event)}\n";
+    }
+} catch (AppwriteException $e) {
+    echo "{$e->getMessage()}:{$e->getCode()}:{$e->getType()}\n";
+}
+
+try {
+    foreach ($streams->create('refused') as $event) {
+        echo "{$describe($event)}\n";
+    }
+} catch (AppwriteException $e) {
+    echo "{$e->getMessage()}:{$e->getCode()}\n";
+}
+
+foreach ($streams->create('endless') as $event) {
+    echo "{$describe($event)}\n";
+    break;
+}
+echo "{$streams->getClosed()->result}\n";
 
 try {
     $client->setEndpoint("htp://cloud.appwrite.io/v1");
