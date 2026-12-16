@@ -22,7 +22,7 @@ final class Go
             platform: 'server',
             header: 'go',
             build: [
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/languages/go golang:1.13 go test github.com/repoowner/reponame/client github.com/repoowner/reponame/models github.com/repoowner/reponame/plaintext github.com/repoowner/reponame/textafterunion ./models',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/languages/go golang:1.13 go test github.com/repoowner/reponame/client github.com/repoowner/reponame/models github.com/repoowner/reponame/plaintext github.com/repoowner/reponame/streams github.com/repoowner/reponame/textafterunion ./models',
             ],
             command: 'docker run --network="mockapi" --rm -v $(pwd):/app -w /app/tests/e2e/languages/go golang:1.13 go run tests.go',
             expected: [
@@ -46,6 +46,7 @@ final class Go
                 ...Output::NULLABLE_MODEL_RESPONSES,
                 ...Output::ENUM_ARRAY_MODEL_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::QUERY_HELPER_RESPONSES,
                 ...Output::QUERY_TRANSPORT_RESPONSES,
                 ...Output::PERMISSION_HELPER_RESPONSES,
@@ -86,6 +87,7 @@ final class Go
                 ...Output::NULLABLE_MODEL_RESPONSES,
                 ...Output::ENUM_ARRAY_MODEL_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::QUERY_HELPER_RESPONSES,
                 ...Output::QUERY_TRANSPORT_RESPONSES,
                 ...Output::PERMISSION_HELPER_RESPONSES,

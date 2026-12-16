@@ -17,7 +17,7 @@
 {% endfor %}
 {%- set methods = service | operations -%}
 {%- for method in methods -%}
-{%- if not (method | textResponse) -%}
+{%- if not (method | textResponse) and not (method | streamResponse) -%}
 {%- set requireJsonPkg = true -%}
 {%- set requireErrorsPkg = true -%}
 {%- set requireStringsPkg = true -%}

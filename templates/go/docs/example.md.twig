@@ -33,10 +33,11 @@ func main() {
 
 	service := {{ service.name | caseLower }}.New(client)
 
+{% set result = (method | streamResponse) ? 'stream' : 'response' %}
 {% if exampleParameters | length == 0 %}
-	response, err := service.{{ (method | methodName) | caseUcfirst }}()
+	{{ result }}, err := service.{{ (method | methodName) | caseUcfirst }}()
 {% else %}
-	response, err := service.{{ (method | methodName) | caseUcfirst }}(
+	{{ result }}, err := service.{{ (method | methodName) | caseUcfirst }}(
 {% for parameter in exampleParameters %}
 {% if parameter.required %}
 		{{ parameter | paramExample }},
@@ -46,6 +47,19 @@ func main() {
 {% endfor %}
 	)
 {% endif %}
+{% if (method | streamResponse) %}
+	if err != nil {
+		panic(err)
+	}
+	defer stream.Close()
+
+	for stream.Next() {
+		event := stream.Event()
+		fmt.Println(event.Name, string(event.Data))
+	}
+	fmt.Println(stream.Err())
+{% else %}
 	fmt.Println(response, err)
+{% endif %}
 }
 ```

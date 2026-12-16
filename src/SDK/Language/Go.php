@@ -19,6 +19,12 @@ class Go extends Language
         return 'Go';
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -431,6 +437,9 @@ class Go extends Language
         }
         if ($this->isTextResponse($method, $spec)) {
             return 'string';
+        }
+        if ($this->isStreamResponse($method)) {
+            return 'client.Stream';
         }
         $models = \array_values(\array_filter(
             $this->getOperationResponseModels($method),
