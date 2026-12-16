@@ -108,6 +108,12 @@ class Swift extends Language
         ];
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     public function getStaticAccessOperator(): string
     {
         return '.';
@@ -215,6 +221,11 @@ class Swift extends Language
                 'scope'         => 'default',
                 'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/Models/UploadProgress.swift',
                 'template'      => 'swift/Sources/Models/UploadProgress.swift.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/Models/StreamEvent.swift',
+                'template'      => 'swift/Sources/Models/StreamEvent.swift.twig',
             ],
             [
                 'scope'         => 'default',
@@ -556,6 +567,10 @@ class Swift extends Language
 
     protected function getReturnType(Operation $method, Specification $spec, string $generic = 'T'): string
     {
+        if ($this->isStreamResponse($method)) {
+            return 'AsyncThrowingStream<StreamEvent, Swift.Error>';
+        }
+
         $methodType = $this->getMethodType($method, $spec);
         if ($methodType === self::METHOD_TYPE_WEB_AUTH) {
             return 'String?';
@@ -665,6 +680,7 @@ class Swift extends Language
             new TwigFilter('swiftLiteral', fn(mixed $value): string => $this->swiftLiteral($value, 0), ['is_safe' => ['html']]),
             new TwigFilter('swiftErasedDefault', fn(Schema $property): string => $this->erasedLiteral($this->getModelDefault($property, true), $property instanceof ArraySchema ? false : ($property->default === [] ? true : null), $property instanceof NumberSchema), ['is_safe' => ['html']]),
             new TwigFilter('swiftDoc', fn(string $value, int $width = 75, string $prefix = '    ///'): string => $this->swiftDoc($value, $width, $prefix), ['is_safe' => ['html']]),
+            new TwigFilter('swiftIndent', fn(string $value, int $spaces = 4): string => \preg_replace('/^(?=.)/m', \str_repeat(' ', $spaces), $value), ['is_safe' => ['html']]),
         ];
     }
 

@@ -133,6 +133,11 @@ class Apple extends Swift
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/Models/StreamEvent.swift',
+                'template'      => 'swift/Sources/Models/StreamEvent.swift.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '/Sources/JSONCodable/Codable+JSON.swift',
                 'template'      => 'swift/Sources/JSONCodable/Codable+JSON.swift.twig',
             ],

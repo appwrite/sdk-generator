@@ -1,0 +1,6 @@
+        return client.stream(
+            method: "{{ method.method.value | caseUpper }}",
+            path: apiPath,
+            headers: apiHeaders,
+            params: apiParams
+        )

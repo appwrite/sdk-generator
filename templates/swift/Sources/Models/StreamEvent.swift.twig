@@ -1,0 +1,105 @@
+import Foundation
+
+/// One event of a response sent as server-sent events.
+public struct StreamEvent {
+
+    /// Name of the event, `message` when the server sent none.
+    public let name: String
+
+    /// Data of the event, decoded from JSON. Data that is not a JSON object is kept under the `data` key:
+    /// the decoded value, or the text the server sent when it is not JSON.
+    public let data: [String: Any]
+
+    public init(name: String, data: [String: Any]) {
+        self.name = name
+        self.data = data
+    }
+}
+
+/// Reads the events out of the bytes of a response, in whatever pieces the bytes arrive.
+struct StreamEventParser {
+
+    private var bytes: [UInt8] = []
+    private var name = ""
+    private var data: [String] = []
+
+    /// Takes the bytes that arrived and passes each event they complete to `yield`.
+    ///
+    /// - Throws: {{ spec.info.title | caseUcfirst }}Error when the server sent an `error` event
+    mutating func read(_ chunk: some Sequence<UInt8>, yield: (StreamEvent) -> Void) throws {
+        bytes.append(contentsOf: chunk)
+
+        // Lines are cut before they are decoded, so a character split between two reads stays whole.
+        var start = bytes.startIndex
+        while let end = bytes[start...].firstIndex(of: UInt8(ascii: "\n")) {
+            var line = bytes[start..<end]
+            if line.last == UInt8(ascii: "\r") {
+                line = line.dropLast()
+            }
+            start = end + 1
+
+            if let event = try parse(line) {
+                yield(event)
+            }
+        }
+        bytes.removeSubrange(..<start)
+    }
+
+    private mutating func parse(_ line: ArraySlice<UInt8>) throws -> StreamEvent? {
+        guard let first = line.first else {
+            // A blank line ends the event; one without data is skipped.
+            defer {
+                name = ""
+                data = []
+            }
+            guard !data.isEmpty else {
+                return nil
+            }
+
+            let text = data.joined(separator: "\n")
+            if name == "error" {
+                throw StreamEventParser.error(text)
+            }
+            return StreamEvent(name: name.isEmpty ? "message" : name, data: StreamEventParser.decode(text))
+        }
+
+        // A line that starts with a colon is a comment, sent to keep the connection open.
+        if first == UInt8(ascii: ":") {
+            return nil
+        }
+
+        let colon = line.firstIndex(of: UInt8(ascii: ":")) ?? line.endIndex
+        var value = line[colon...].dropFirst()
+        if value.first == UInt8(ascii: " ") {
+            value = value.dropFirst()
+        }
+
+        switch String(decoding: line[..<colon], as: UTF8.self) {
+        case "event":
+            name = String(decoding: value, as: UTF8.self)
+        case "data":
+            data.append(String(decoding: value, as: UTF8.self))
+        default:
+            break
+        }
+        return nil
+    }
+
+    private static func decode(_ text: String) -> [String: Any] {
+        guard let value = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) else {
+            return ["data": text]
+        }
+        return value as? [String: Any] ?? ["data": value]
+    }
+
+    private static func error(_ text: String) -> {{ spec.info.title | caseUcfirst }}Error {
+        let data = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+
+        return {{ spec.info.title | caseUcfirst }}Error(
+            message: data?["message"] as? String ?? text,
+            code: data?["code"] as? Int ?? 0,
+            type: data?["type"] as? String ?? "",
+            response: text
+        )
+    }
+}

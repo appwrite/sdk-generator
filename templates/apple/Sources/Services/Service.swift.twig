@@ -13,6 +13,7 @@ import NIO
 open class {{ service.name | caseUcfirst | overrideIdentifier }}: Service {
 
     {%~ for method in (service | operations) %}
+    {%~ set generic = not (method | streamResponse) and (method | responseModel) | hasGenericType(spec) %}
     ///
     {%~ if method.description %}
     {{~ method.description | escapeComment | swiftDoc }}
@@ -25,8 +26,12 @@ open class {{ service.name | caseUcfirst | overrideIdentifier }}: Service {
     ///   - {{ parameter.name | caseCamel }}: {{ parameter | typeName(spec) | raw }}{% if not parameter.required or (parameter | schemaNullable) %} (optional){% endif %}
 
     {%~ endfor %}
+    {%~ if (method | streamResponse) %}
+    /// - Returns: {{ method | returnType(spec) | raw }} of the events as they arrive, which throws an exception if the request fails
+    {%~ else %}
     /// - Throws: Exception if the request fails
     /// - Returns: {{ method | returnType(spec) | raw }}
+    {%~ endif %}
     ///
     {%~ if (method | methodType) == "webAuth" %}
     @available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *)
@@ -38,23 +43,27 @@ open class {{ service.name | caseUcfirst | overrideIdentifier }}: Service {
     @available(*, deprecated, message: "This API has been deprecated.")
     {%~ endif %}
     {%~ endif %}
-    {%~ if (method | parameters('all')) | length == 0 and 'multipart/form-data' not in (method | consumes) and not ((method | responseModel) | hasGenericType(spec)) %}
-    open func {{ (method | methodName) | caseCamel | overrideIdentifier }}() async throws -> {{ method | returnType(spec) | raw }} {
+    {%~ if (method | parameters('all')) | length == 0 and 'multipart/form-data' not in (method | consumes) and not generic %}
+    open func {{ (method | methodName) | caseCamel | overrideIdentifier }}() {% if not (method | streamResponse) %}async throws {% endif %}-> {{ method | returnType(spec) | raw }} {
     {%~ else %}
-    open func {{ (method | methodName) | caseCamel | overrideIdentifier }}{% if (method | responseModel) | hasGenericType(spec) %}<T>{% endif %}(
+    open func {{ (method | methodName) | caseCamel | overrideIdentifier }}{% if generic %}<T>{% endif %}(
         {%~ for parameter in (method | parameters('all')) %}
-        {{ parameter.name | caseCamel | escapeSwiftKeyword }}: {{ parameter | typeName(spec) | raw }}{% if not parameter.required or (parameter | schemaNullable) %}? = nil{% endif %}{% if not loop.last or 'multipart/form-data' in (method | consumes) or (method | responseModel) | hasGenericType(spec) %},{% endif %}
+        {{ parameter.name | caseCamel | escapeSwiftKeyword }}: {{ parameter | typeName(spec) | raw }}{% if not parameter.required or (parameter | schemaNullable) %}? = nil{% endif %}{% if not loop.last or 'multipart/form-data' in (method | consumes) or generic %},{% endif %}
 
         {%~ endfor %}
-        {%~ if (method | responseModel) | hasGenericType(spec) %}
+        {%~ if generic %}
         nestedType: T.Type{% if 'multipart/form-data' in (method | consumes) %},{% endif %}
 
         {%~ endif %}
         {%~ if 'multipart/form-data' in (method | consumes) %}
         onProgress: ((UploadProgress) -> Void)? = nil
         {%~ endif %}
-    ) async throws -> {{ method | returnType(spec) | raw }} {
+    ) {% if not (method | streamResponse) %}async throws {% endif %}-> {{ method | returnType(spec) | raw }} {
     {%~ endif %}
+        {%~ if (method | streamResponse) %}
+        return stream {
+        {%~ endif %}
+        {%~ apply swiftIndent((method | streamResponse) ? 4 : 0) %}
         {{~ include('swift/base/params.twig') }}
         {%~ if (method | methodHeaders) | length <= 0 and (method | securityHeaders) | length <= 0 %}
         let apiHeaders: [String: String] = [:]
@@ -77,6 +86,8 @@ open class {{ service.name | caseUcfirst | overrideIdentifier }}: Service {
         {{~ include('apple/base/requests/oauth.twig') }}
         {%~ elseif (method | methodType) == 'location' %}
         {{~ include('swift/base/requests/location.twig')}}
+        {%~ elseif (method | streamResponse) %}
+        {{~ include('swift/base/requests/stream.twig') }}
         {%~ else %}
         {%~ if (method | responseModel) %}
         let converter: (Any) throws -> {{ method | returnType(spec) | raw }} = { response in
@@ -110,8 +121,12 @@ open class {{ service.name | caseUcfirst | overrideIdentifier }}: Service {
         {{~ include('swift/base/requests/api.twig') }}
         {%~ endif %}
         {%~ endif %}
+        {%~ endapply %}
+        {%~ if (method | streamResponse) %}
+        }
+        {%~ endif %}
     }
-    {%~ if (method | responseModel) | hasGenericType(spec) %}
+    {%~ if generic %}
 
     ///
     {%~ if method.description %}

@@ -289,6 +289,40 @@ class Tests: XCTestCase {
             print(error.response)
         }
 
+        // Streams
+        let streams = Streams(client)
+        let describe: (StreamEvent) -> String = { event in
+            event.name == "result"
+                ? Mock.from(map: event.data).result
+                : "\(event.name):\(event.data["label"] ?? event.data["data"] ?? "")"
+        }
+
+        for try await event in streams.create(mode: "events") {
+            print(describe(event))
+        }
+
+        do {
+            for try await event in streams.create(mode: "error") {
+                print(describe(event))
+            }
+        } catch let error as AppwriteError {
+            print("\(error.message):\(error.code ?? 0):\(error.type ?? "")")
+        }
+
+        do {
+            for try await event in streams.create(mode: "refused") {
+                print(describe(event))
+            }
+        } catch let error as AppwriteError {
+            print("\(error.message):\(error.code ?? 0)")
+        }
+
+        for try await event in streams.create(mode: "endless") {
+            print(describe(event))
+            break
+        }
+        print(try await streams.getClosed().result)
+
         await fulfillment(of: [expectation], timeout: 20.0)
         print(realtimeResponse)
 

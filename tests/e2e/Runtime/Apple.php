@@ -55,6 +55,7 @@ final class Apple
                 ...Output::OPTIONAL_MAP_MODEL_RESPONSES,
                 ...Output::ENUM_ARRAY_MODEL_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::REALTIME_RESPONSES,
                 'WebSocket first frame:passed',
                 'WebSocket upgrade rejection:passed',
