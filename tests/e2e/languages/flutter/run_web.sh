@@ -5,7 +5,8 @@
 # `flutter test --platform chrome`; extra arguments such as --wasm go to `flutter test`.
 # Chrome runs as root inside the container, so it is wrapped with --no-sandbox (root
 # cannot use the sandbox) and --disable-dev-shm-usage (containers have a tiny /dev/shm,
-# which otherwise crashes Chrome with SIGABRT).
+# which otherwise crashes Chrome with SIGABRT). --disable-web-security lets the test page
+# call the mock API, which is another origin and sends no CORS headers.
 set -e
 
 # Chrome is pinned: `flutter test --platform chrome --wasm` hangs until the job
@@ -19,7 +20,7 @@ apt-get install -y -qq "./google-chrome-stable_${CHROME_VERSION}-1_amd64.deb" >/
 
 cat > /usr/local/bin/chrome-nosandbox <<'WRAP'
 #!/bin/sh
-exec /usr/bin/google-chrome --no-sandbox --disable-dev-shm-usage "$@"
+exec /usr/bin/google-chrome --no-sandbox --disable-dev-shm-usage --disable-web-security "$@"
 WRAP
 chmod +x /usr/local/bin/chrome-nosandbox
 export CHROME_EXECUTABLE=/usr/local/bin/chrome-nosandbox

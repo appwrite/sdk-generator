@@ -39,4 +39,36 @@ void main() async {
   print(response.result);
   response = await bar.delete(xrequired: 'string', xdefault: 123, z: ['string in array']);
   print(response.result);
+
+  // Streams
+  final streams = Streams(client);
+  String describe(StreamEvent event) => event.name == 'result'
+      ? Mock.fromMap(event.data).result
+      : '${event.name}:${event.data['label'] ?? event.data['data']}';
+
+  await for (final event in streams.create(mode: 'events')) {
+    print(describe(event));
+  }
+
+  try {
+    await for (final event in streams.create(mode: 'error')) {
+      print(describe(event));
+    }
+  } on AppwriteException catch (e) {
+    print('${e.message}:${e.code}:${e.type}');
+  }
+
+  try {
+    await for (final event in streams.create(mode: 'refused')) {
+      print(describe(event));
+    }
+  } on AppwriteException catch (e) {
+    print('${e.message}:${e.code}');
+  }
+
+  await for (final event in streams.create(mode: 'endless')) {
+    print(describe(event));
+    break;
+  }
+  print((await streams.getClosed()).result);
 }

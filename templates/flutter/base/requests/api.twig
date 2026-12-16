@@ -12,6 +12,14 @@
 {% endfor %}
 {{ utils.map_headers(methodHeaders) }}    }{% endif %};
 
+{% if (method | streamResponse) %}
+    return client.stream(
+      HttpMethod.{{ method.method.value | caseLower }},
+      path: apiPath,
+      params: apiParams,
+      headers: apiHeaders,
+    );
+{% else %}
     final res = await client.call(
       HttpMethod.{{ method.method.value | caseLower }},
       path: apiPath,
@@ -43,3 +51,4 @@
         'Unable to match response to any expected response model.',
       );
     }(){% elseif (method | responseModel) and (method | responseModel) != 'any' %}models.{{(method | responseModel) | caseUcfirst | overrideIdentifier}}.fromMap(res.data){% else %}res.data{% endif %};
+{% endif %}

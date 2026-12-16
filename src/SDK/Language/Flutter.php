@@ -33,6 +33,11 @@ class Flutter extends Dart
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '/lib/src/stream_event.dart',
+                'template'      => 'dart/lib/src/stream_event.dart.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '/lib/src/service.dart',
                 'template'      => 'dart/lib/src/service.dart.twig',
             ],

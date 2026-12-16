@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:packageName/models.dart';
 import 'package:packageName/packageName.dart';
 import 'package:web/web.dart' as web;
 
-// Flutter web e2e: exercises the push service over its web transport
-// (MQTT-over-WebSocket via MqttBrowserClient) against the mock broker. The native
-// (dart:io) path is covered by appwrite_test.dart over TCP; this runs under
-// `flutter test --platform chrome`, where the conditional import selects the
-// browser client and a raw TCP socket is unavailable.
+// Flutter web e2e: exercises streamed responses over the browser client (fetch) against
+// the mock API, and the push service over its web transport (MQTT-over-WebSocket via
+// MqttBrowserClient) against the mock broker. The native (dart:io) path is covered by
+// appwrite_test.dart over TCP; this runs under `flutter test --platform chrome`, where
+// the conditional import selects the browser client and a raw TCP socket is unavailable.
 void main() async {
   Client client = Client()
       .setProject('console')
@@ -17,6 +18,38 @@ void main() async {
   final sdkHeaders = client.getHeaders();
   print(
       "x-sdk-name: ${sdkHeaders['x-sdk-name']}; x-sdk-platform: ${sdkHeaders['x-sdk-platform']}; x-sdk-language: ${sdkHeaders['x-sdk-language']}; x-sdk-version: ${sdkHeaders['x-sdk-version']}");
+
+  // Streams
+  final streams = Streams(client);
+  String describe(StreamEvent event) => event.name == 'result'
+      ? Mock.fromMap(event.data).result
+      : '${event.name}:${event.data['label'] ?? event.data['data']}';
+
+  await for (final event in streams.create(mode: 'events')) {
+    print(describe(event));
+  }
+
+  try {
+    await for (final event in streams.create(mode: 'error')) {
+      print(describe(event));
+    }
+  } on AppwriteException catch (e) {
+    print('${e.message}:${e.code}:${e.type}');
+  }
+
+  try {
+    await for (final event in streams.create(mode: 'refused')) {
+      print(describe(event));
+    }
+  } on AppwriteException catch (e) {
+    print('${e.message}:${e.code}');
+  }
+
+  await for (final event in streams.create(mode: 'endless')) {
+    print(describe(event));
+    break;
+  }
+  print((await streams.getClosed()).result);
 
   // Native push (MQTT over WebSocket): subscribe, then the mock broker delivers a
   // message (server-initiated, as in production — the SDK has no publish method).

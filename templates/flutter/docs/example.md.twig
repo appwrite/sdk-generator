@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 {% endif %}
 {% endif %}
 import 'package:{{ language.params.packageName }}/{{ language.params.packageName }}.dart';
-{% if method.method.value != 'delete' and (method | methodType) not in ['webAuth', 'location'] and (method | getValidResponseModels)|length <= 1 and (method | responseModel) and (method | responseModel) != 'any' and not (method | textResponse) %}
+{% if method.method.value != 'delete' and (method | methodType) not in ['webAuth', 'location'] and (method | getValidResponseModels)|length <= 1 and (method | responseModel) and (method | responseModel) != 'any' and not (method | textResponse) and not (method | streamResponse) %}
 import 'package:{{ language.params.packageName }}/models.dart' as models;
 {% endif %}
 {% set hasEnumParam = false %}
@@ -61,13 +61,19 @@ FutureBuilder<Uint8List>(
 );
 {% endif %}
 {% else %}
-{% if method.method.value != 'delete' and (method | methodType) != 'webAuth' %}{% if (method | methodType) == 'location' %}Uint8List result = {% elseif (method | textResponse) %}String result = {% elseif (method | getValidResponseModels)|length > 1 or (method | responseModel) == 'any' %}dynamic result = {% elseif (method | responseModel) %}models.{{ (method | responseModel) | caseUcfirst | overrideIdentifier }} result = {% endif %}{% endif %}await {{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel }}({% if (method | parameters('all')) | length == 0 %});{% endif %}
+{% if (method | streamResponse) %}Stream<StreamEvent> stream = {% else %}{% if method.method.value != 'delete' and (method | methodType) != 'webAuth' %}{% if (method | methodType) == 'location' %}Uint8List result = {% elseif (method | textResponse) %}String result = {% elseif (method | getValidResponseModels)|length > 1 or (method | responseModel) == 'any' %}dynamic result = {% elseif (method | responseModel) %}models.{{ (method | responseModel) | caseUcfirst | overrideIdentifier }} result = {% endif %}{% endif %}await {% endif %}{{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel }}({% if (method | parameters('all')) | length == 0 %});{% endif %}
 
     {%~ for parameter in (method | parameters('all')) %}
     {{ parameter.name | caseCamel | overrideIdentifier}}: {% if (parameter | enumValues) | length > 0%}{{ parameter | enumExample }}{% else %}{{ parameter | paramExample | replace({'<field-name>': (parameter.name | caseCamel) }) | raw }}{% endif %},{% if not parameter.required %} // optional{% endif %}
 
     {%~ endfor %}
 {% if (method | parameters('all')) | length > 0 %});
+{% endif %}
+{% if (method | streamResponse) %}
+
+await for (StreamEvent event in stream) {
+    print('${event.name}: ${event.data}');
+}
 {% endif %}
 {% endif %}
 ```

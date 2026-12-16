@@ -2,6 +2,8 @@ import 'package:http/http.dart' as http;
 import '../{{ language.params.packageName }}.dart' show QueryBuilder;
 import 'exception.dart';
 import 'response.dart';
+import 'stream_event.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 import 'enums.dart';
@@ -163,6 +165,146 @@ mixin ClientMixin {
       return await http.Response.fromStream(streamedResponse);
     }
   }
+
+  /// Reads the response to [send] as server-sent events.
+  ///
+  /// Nothing is sent before the stream is listened to, and cancelling the
+  /// subscription closes the connection.
+  Stream<StreamEvent> streamEvents(
+    Future<http.StreamedResponse> Function() send,
+  ) {
+    late final StreamController<StreamEvent> controller;
+    StreamSubscription<String>? subscription;
+    var cancelled = false;
+    var buffer = '';
+    var name = '';
+    var data = <String>[];
+
+    void fail(Object error, [StackTrace? stackTrace]) {
+      if (error is! {{spec.info.title | caseUcfirst}}Exception) {
+        error = {{spec.info.title | caseUcfirst}}Exception(error.toString());
+      }
+      controller.addError(error, stackTrace);
+      subscription?.cancel().ignore();
+      controller.close();
+    }
+
+    void read(String chunk) {
+      final lines = (buffer + chunk).split('\n');
+      // The last piece has no line end yet, so it waits for the next read.
+      buffer = lines.removeLast();
+
+      for (var line in lines) {
+        if (line.endsWith('\r')) {
+          line = line.substring(0, line.length - 1);
+        }
+
+        if (line.isEmpty) {
+          // A blank line ends the event; one without data is skipped.
+          if (data.isNotEmpty) {
+            final text = data.join('\n');
+            if (name == 'error') {
+              fail(_streamError(text));
+              return;
+            }
+            controller.add(
+              StreamEvent(
+                name: name.isEmpty ? 'message' : name,
+                data: _streamData(text),
+              ),
+            );
+          }
+          name = '';
+          data = [];
+          continue;
+        }
+
+        // A line that starts with a colon is a comment, sent to keep the
+        // connection open.
+        if (line.startsWith(':')) {
+          continue;
+        }
+
+        final colon = line.indexOf(':');
+        final field = colon == -1 ? line : line.substring(0, colon);
+        var value = colon == -1 ? '' : line.substring(colon + 1);
+        if (value.startsWith(' ')) {
+          value = value.substring(1);
+        }
+
+        if (field == 'event') {
+          name = value;
+        } else if (field == 'data') {
+          data.add(value);
+        }
+      }
+    }
+
+    Future<void> start() async {
+      try {
+        final response = await send();
+        if (cancelled) {
+          // Cancelled while the request was on its way: let the connection go.
+          await response.stream.listen(null).cancel();
+          return;
+        }
+        if (response.statusCode >= 300) {
+          // Refused before the stream started, so the body is a usual error.
+          prepareResponse(await toResponse(response));
+          controller.close();
+          return;
+        }
+
+        // Decoded as a stream, so a character split between two reads is
+        // kept whole.
+        subscription = response.stream
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .listen(read, onError: fail, onDone: controller.close);
+        if (controller.isPaused) {
+          subscription!.pause();
+        }
+      } catch (e, stackTrace) {
+        fail(e, stackTrace);
+      }
+    }
+
+    controller = StreamController<StreamEvent>(
+      onListen: start,
+      onPause: () => subscription?.pause(),
+      onResume: () => subscription?.resume(),
+      onCancel: () {
+        cancelled = true;
+        return subscription?.cancel();
+      },
+    );
+
+    return controller.stream;
+  }
+}
+
+/// Data that is not a JSON object is kept under the `data` key.
+Map<String, dynamic> _streamData(String text) {
+  dynamic data = text;
+  try {
+    data = jsonDecode(text);
+  } on FormatException {
+    // Not JSON: the text itself is the data.
+  }
+  return data is Map<String, dynamic> ? data : {'data': data};
+}
+
+{{spec.info.title | caseUcfirst}}Exception _streamError(String text) {
+  final error = _streamData(text);
+  final message = error['message'];
+  final code = error['code'];
+  final type = error['type'];
+
+  return {{spec.info.title | caseUcfirst}}Exception(
+    message is String ? message : text,
+    code is int ? code : 0,
+    type is String ? type : '',
+    text,
+  );
 }
 
 dynamic _flattenValue(dynamic value) {
