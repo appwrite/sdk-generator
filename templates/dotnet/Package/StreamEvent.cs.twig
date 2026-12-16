@@ -1,0 +1,31 @@
+using System.Collections.Generic;
+
+namespace {{ spec.info.title | caseUcfirst }}
+{
+    /// <summary>
+    /// One event of a streamed response.
+    /// </summary>
+    public class StreamEvent
+    {
+        /// <summary>
+        /// Name of the event, <c>message</c> when the server sent none.
+        /// </summary>
+        public string Name { get; private set; }
+
+        /// <summary>
+        /// Data of the event, parsed from JSON. Data that is not a JSON object
+        /// is kept under the <c>data</c> key, as the text the server sent when
+        /// it is not JSON at all.
+        /// </summary>
+        public Dictionary<string, object> Data { get; private set; }
+
+        public StreamEvent(
+            string name,
+            Dictionary<string, object> data
+        )
+        {
+            Name = name;
+            Data = data;
+        }
+    }
+}

@@ -72,6 +72,16 @@ class Unity extends DotNet
     }
 
     /**
+     * A Unity request hands over its response once it is complete, so the
+     * events of a stream cannot be read as they arrive yet.
+     */
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return false;
+    }
+
+    /**
      * Get Language Keywords List
      */
     #[Override]

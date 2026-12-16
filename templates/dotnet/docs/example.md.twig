@@ -1,4 +1,7 @@
 ```csharp
+{% if (method | streamResponse) %}
+using System.Text.Json;
+{% endif %}
 using {{ spec.info.title | caseUcfirst }};
 {% set addedEnum = false %}
 {% for parameter in (method | parameters('all')) %}
@@ -20,11 +23,16 @@ Client client = new Client()
 
 {{ service.name | caseUcfirst }} {{ service.name | caseCamel }} = new {{ service.name | caseUcfirst }}(client);
 
-{% if method.method.value != 'delete' and (method | methodType) != 'webAuth' %}{% if (method | methodType) == 'location' %}byte[]{% elseif (method | textResponse) %}string{% elseif (method | getValidResponseModels)|length > 1 or (method | responseModel) is empty %}object{% else %}{{ spec.info.title | caseUcfirst }}.Models.{{ (method | responseModel) | caseUcfirst | overrideIdentifier }}{% endif %} result = {% endif %}await {{ service.name | caseCamel }}.{{ (method | methodName) | caseUcfirst }}({% if (method | parameters('all')) | length == 0 %});{% endif %}
+{% if (method | streamResponse) %}IAsyncEnumerable<StreamEvent> stream = {% elseif method.method.value != 'delete' and (method | methodType) != 'webAuth' %}{% if (method | methodType) == 'location' %}byte[]{% elseif (method | textResponse) %}string{% elseif (method | getValidResponseModels)|length > 1 or (method | responseModel) is empty %}object{% else %}{{ spec.info.title | caseUcfirst }}.Models.{{ (method | responseModel) | caseUcfirst | overrideIdentifier }}{% endif %} result = {% endif %}{% if not (method | streamResponse) %}await {% endif %}{{ service.name | caseCamel }}.{{ (method | methodName) | caseUcfirst }}({% if (method | parameters('all')) | length == 0 %});{% endif %}
 	  {%~ for parameter in (method | parameters('all')) %}
 
     {{ parameter.name | caseCamel | escapeKeyword }}: {% if (parameter | enumValues) | length > 0%}{{ parameter | enumExample | raw }}{% else %}{{ parameter | paramExample }}{% endif %}{% if not loop.last %},{% endif %}{% if not parameter.required %} // optional{% endif %}
     {%~ endfor %}
 
-{% if (method | parameters('all')) | length > 0 %});{% endif %}{{ '\n' }}
+{% if (method | parameters('all')) | length > 0 %});{% endif %}{% if not (method | streamResponse) %}{{ '\n' }}
+{% else %}{{ (method | parameters('all')) | length > 0 ? '\n\n' : '\n' }}await foreach (StreamEvent streamEvent in stream)
+{
+    Console.WriteLine($"{streamEvent.Name}: {JsonSerializer.Serialize(streamEvent.Data)}");
+}
+{% endif %}
 ```

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -220,6 +221,54 @@ namespace AppwriteTests
                 TestContext.WriteLine(e.Message);
                 TestContext.WriteLine(e.Response);
             }
+
+            // Streams
+            var streams = new Streams(client);
+            // The first stream pauses for longer than this timeout, which covers
+            // the wait for a response and not the events that follow.
+            var patient = new Streams(new Client(http: new HttpClient() { Timeout = TimeSpan.FromSeconds(1) })
+                .AddHeader("Origin", "http://localhost")
+                .SetProject("console"));
+
+            static string Describe(StreamEvent streamEvent) => streamEvent.Name == "result"
+                ? Mock.From(map: streamEvent.Data).Result
+                : $"{streamEvent.Name}:{(streamEvent.Data.TryGetValue("label", out var label) ? label : streamEvent.Data["data"])}";
+
+            await foreach (var streamEvent in patient.Create("events"))
+            {
+                TestContext.WriteLine(Describe(streamEvent));
+            }
+
+            try
+            {
+                await foreach (var streamEvent in streams.Create("error"))
+                {
+                    TestContext.WriteLine(Describe(streamEvent));
+                }
+            }
+            catch (AppwriteException e)
+            {
+                TestContext.WriteLine($"{e.Message}:{e.Code}:{e.Type}");
+            }
+
+            try
+            {
+                await foreach (var streamEvent in streams.Create("refused"))
+                {
+                    TestContext.WriteLine(Describe(streamEvent));
+                }
+            }
+            catch (AppwriteException e)
+            {
+                TestContext.WriteLine($"{e.Message}:{e.Code}");
+            }
+
+            await foreach (var streamEvent in streams.Create("endless"))
+            {
+                TestContext.WriteLine(Describe(streamEvent));
+                break;
+            }
+            TestContext.WriteLine((await streams.GetClosed()).Result);
 
             try
             {
