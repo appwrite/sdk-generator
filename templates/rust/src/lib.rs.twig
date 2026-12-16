@@ -44,7 +44,7 @@ pub mod role;
 pub mod topic;
 
 // Re-export commonly used types
-pub use client::Client;
+pub use client::{Client, EventStream, StreamEvent};
 pub use error::{{ spec.info.title | caseUcfirst }}Error;
 pub use input_file::InputFile;
 

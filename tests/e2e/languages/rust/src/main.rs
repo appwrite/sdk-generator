@@ -1,8 +1,10 @@
 use appwrite::{
     Client,
+    StreamEvent,
     enums::PresetQuality,
     id::ID,
     input_file::InputFile,
+    models::Mock,
     operator::{self, Condition},
     permission::Permission,
     query::Query,
@@ -191,6 +193,9 @@ async fn test_general_service(client: &Client, string_in_array: &[String]) -> Re
         },
     }
 
+    // Stream Responses
+    test_streams(client).await?;
+
     let (): () = general.empty().await?;
 
     // Test Queries
@@ -213,6 +218,62 @@ async fn test_general_service(client: &Client, string_in_array: &[String]) -> Re
     }
 
     Ok(())
+}
+
+async fn test_streams(client: &Client) -> Result<(), Box<dyn std::error::Error>> {
+    let streams = Streams::new(client);
+
+    // The request timeout is shorter than the pause in the middle of this stream.
+    let patient = Client::new()
+        .set_endpoint(client.endpoint())
+        .set_project("appwrite")
+        .set_timeout(1);
+    let mut stream = Streams::new(&patient).create("events").await?;
+    while let Some(event) = stream.next().await? {
+        println!("{}", describe_event(&event));
+    }
+
+    let mut stream = streams.create("error").await?;
+    loop {
+        match stream.next().await {
+            Ok(Some(event)) => println!("{}", describe_event(&event)),
+            Ok(None) => break,
+            Err(e) => {
+                println!("{}:{}:{}", e.message, e.code, e.error_type.as_deref().unwrap_or_default());
+                break;
+            },
+        }
+    }
+
+    match streams.create("refused").await {
+        Ok(_) => {},
+        Err(e) => println!("{}:{}", e.message, e.code),
+    }
+
+    // Dropping the stream closes the connection, which the server then reports.
+    let mut stream = streams.create("endless").await?;
+    if let Some(event) = stream.next().await? {
+        println!("{}", describe_event(&event));
+    }
+    drop(stream);
+    println!("{}", streams.get_closed().await?.result);
+
+    Ok(())
+}
+
+fn describe_event(event: &StreamEvent) -> String {
+    if event.name == "result" {
+        return match event.parse::<Mock>() {
+            Ok(mock) => mock.result,
+            Err(e) => e.to_string(),
+        };
+    }
+
+    let label = match event.data.get("label").and_then(|label| label.as_str()) {
+        Some(label) => label,
+        None => event.data.as_str().unwrap_or_default(),
+    };
+    format!("{}:{}", event.name, label)
 }
 
 async fn test_general_upload(client: &Client, string_in_array: &[String]) -> Result<(), Box<dyn std::error::Error>> {
