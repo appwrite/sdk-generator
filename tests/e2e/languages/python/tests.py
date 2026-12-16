@@ -3,6 +3,7 @@ from appwrite.services.foo import Foo
 from appwrite.services.bar import Bar
 from appwrite.services.general import General
 from appwrite.services.plaintext import Plaintext
+from appwrite.services.streams import Streams
 from appwrite.exception import AppwriteException
 from appwrite.input_file import InputFile
 from appwrite.query import Query
@@ -13,6 +14,7 @@ from appwrite.topic import Topic
 from appwrite.operator import Operator, Condition
 from appwrite.enums.mock_type import MockType
 from appwrite.models.player import Player
+from appwrite.models.mock import Mock
 
 import os.path
 
@@ -171,6 +173,37 @@ try:
 except AppwriteException as e:
     print(e.message)
     print(e.response)
+
+# Streams
+streams = Streams(client)
+
+
+def describe(event):
+    if event.name == 'result':
+        return Mock.from_dict(event.data).result
+
+    return f"{event.name}:{event.data['label'] if isinstance(event.data, dict) else event.data}"
+
+
+for event in streams.create('events'):
+    print(describe(event))
+
+try:
+    for event in streams.create('error'):
+        print(describe(event))
+except AppwriteException as e:
+    print(f'{e.message}:{e.code}:{e.type}')
+
+try:
+    for event in streams.create('refused'):
+        print(describe(event))
+except AppwriteException as e:
+    print(f'{e.message}:{e.code}')
+
+for event in streams.create('endless'):
+    print(describe(event))
+    break
+print(streams.get_closed().result)
 
 try:
     client.set_endpoint("htp://cloud.appwrite.io/v1")
