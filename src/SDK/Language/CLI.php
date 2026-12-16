@@ -945,6 +945,11 @@ class CLI extends Go
                 'template'      => 'cli/internal/app/client.go.twig',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'internal/app/stream.go',
+                'template'      => 'cli/internal/app/stream.go.twig',
+            ],
+            [
                 'scope'         => 'copy',
                 'destination'   => 'internal/app/flags.go',
                 'template'      => 'cli/internal/app/flags.go',
@@ -1088,6 +1093,16 @@ class CLI extends Go
                 'scope'         => 'copy',
                 'destination'   => 'internal/cmd/flags_test.go',
                 'template'      => 'cli/internal/cmd/flags_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/output/stream.go',
+                'template'      => 'cli/internal/output/stream.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/output/stream_test.go',
+                'template'      => 'cli/internal/output/stream_test.go',
             ],
             [
                 'scope'         => 'copy',

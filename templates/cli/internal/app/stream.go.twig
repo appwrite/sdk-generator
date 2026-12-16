@@ -1,0 +1,44 @@
+package app
+
+import (
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/spf13/cobra"
+
+	sdkclient "{{ language.params.sdkImportPath }}/client"
+
+	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/output"
+)
+
+// RenderStream prints the events of a streamed response as they arrive, until
+// the server ends the stream, an "error" event fails it, or the command is
+// interrupted.
+//
+// An interrupt closes the connection and ends the command without an error:
+// to stop reading is how a stream is left.
+func RenderStream(cmd *cobra.Command, stream *sdkclient.Stream) error {
+	defer stream.Close()
+
+	interrupted, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Closing the stream is what ends a wait for its next event.
+	go func() {
+		<-interrupted.Done()
+		_ = stream.Close()
+	}()
+
+	printer := output.NewStreamPrinter(Renderer())
+	defer printer.Close()
+
+	for stream.Next() {
+		event := stream.Event()
+		if err := printer.Event(event.Name, event.Data); err != nil {
+			return err
+		}
+	}
+
+	return stream.Err()
+}

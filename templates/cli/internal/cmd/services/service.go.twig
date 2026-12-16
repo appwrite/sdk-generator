@@ -268,7 +268,11 @@ func new{{ service.name | caseUcfirst }}{{ (method | methodName) | caseUcfirst }
 			if err != nil {
 				return sdk.WrapMutationError("{{ method.method.value | upper }}", err)
 			}
-{% if (method | methodType) == 'location' %}
+{% if (method | streamResponse) %}
+
+			// The events are printed as they arrive, not once the stream is over.
+			return app.RenderStream(cmd, result)
+{% elseif (method | methodType) == 'location' %}
 
 			// A location method returns the file bytes, not a URL -- the SDK
 			// has already fetched them.

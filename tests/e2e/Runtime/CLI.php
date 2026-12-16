@@ -53,6 +53,7 @@ final class CLI
                 ...Output::UPLOAD_RESPONSE,
                 ...Output::UPLOAD_RESPONSE,
                 ...Output::CLI_HEADERS_RESPONSES,
+                ...Output::CLI_STREAM_RESPONSES,
                 'CLI_CONFIG_VALIDATION:passed',
                 'CLI_TYPES_DEPENDENCIES:passed',
                 'CLI_INIT_APNS:passed',
