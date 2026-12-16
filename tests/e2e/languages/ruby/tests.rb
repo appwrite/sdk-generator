@@ -189,6 +189,40 @@ rescue Exception => error
     puts error.response
 end
 
+# Streams
+streams = Streams.new(client)
+describe = lambda do |event|
+    next Models::Mock.from(map: event.data).result if event.name == 'result'
+
+    "#{event.name}:#{event.data.is_a?(Hash) ? event.data['label'] : event.data}"
+end
+
+streams.create(mode: 'events') do |event|
+    puts describe.call(event)
+end
+
+begin
+    streams.create(mode: 'error').each do |event|
+        puts describe.call(event)
+    end
+rescue Exception => error
+    puts "#{error.message}:#{error.code}:#{error.type}"
+end
+
+begin
+    streams.create(mode: 'refused') do |event|
+        puts describe.call(event)
+    end
+rescue Exception => error
+    puts "#{error.message}:#{error.code}"
+end
+
+streams.create(mode: 'endless') do |event|
+    puts describe.call(event)
+    break
+end
+puts streams.get_closed().result
+
 begin
     client.set_endpoint("htp://cloud.appwrite.io/v1")
 rescue Exception => error

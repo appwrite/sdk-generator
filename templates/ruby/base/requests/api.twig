@@ -1,7 +1,15 @@
 {% set responseModels = method | getValidResponseModels %}
 {% set hasResponseDiscriminator = (method | responseDiscriminator) is not empty %}
 {% set responseDiscriminator = (method | responseDiscriminator) %}
-{% if responseModels|length > 1 and hasResponseDiscriminator %}
+{% if (method | streamResponse) %}
+            @client.stream(
+                method: '{{ method.method.value | caseUpper }}',
+                path: api_path,
+                headers: api_headers,
+                params: api_params,
+                &block
+            )
+{%- elseif responseModels|length > 1 and hasResponseDiscriminator %}
             response = @client.call(
                 method: '{{ method.method.value | caseUpper }}',
                 path: api_path,

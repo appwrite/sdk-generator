@@ -30,6 +30,12 @@ class Ruby extends Language
         return 'Ruby';
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -188,6 +194,11 @@ class Ruby extends Language
                 'scope'         => 'default',
                 'destination'   => 'lib/{{ spec.info.title | caseDash }}/exception.rb',
                 'template'      => 'ruby/lib/container/exception.rb.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'lib/{{ spec.info.title | caseDash }}/stream_event.rb',
+                'template'      => 'ruby/lib/container/stream_event.rb.twig',
             ],
             [
                 'scope'         => 'service',
