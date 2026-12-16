@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:{{ language.params.packageName }}/src/cookie_manager.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +96,25 @@ void main() {
       expect(cookies.length, 1);
       expect(cookies.first.name, 'name');
       expect(cookies.first.value, 'value');
+    });
+
+    test('surfaces cookie persistence errors', () async {
+      final uri = Uri.parse('{{sdk.url}}');
+      final request = Request('POST', uri);
+      final response = Response(
+        'body',
+        200,
+        headers: {
+          'set-cookie': 'a_session_project=secret; SameSite=None',
+        },
+        request: request,
+      );
+
+      await expectLater(
+        cookieManager.onResponse(response),
+        throwsA(isA<HttpException>()),
+      );
+      expect(await cookieJar.loadForRequest(uri), []);
     });
   });
 }
