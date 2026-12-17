@@ -32,6 +32,8 @@ trap 'rm -rf "${{ spec.info.title | upper }}_TEMP_DIR"' EXIT
 # {{ spec.info.title | caseUcfirst }} CLI image name
 GITHUB_REPOSITORY_NAME={{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}
 
+SIGSTORE_ISSUER="https://token.actions.githubusercontent.com"
+
 # sudo is required to copy executable to {{ spec.info.title | upper }}_INSTALL_DIR for linux
 USE_SUDO="false"
 OS=""
@@ -95,6 +97,10 @@ printSkipped() {
     printf "${YELLOW}ℹ️  $1 ${NC}\n"
 }
 
+printError() {
+    printf '%b❌ %s %b\n' "$RED" "$1" "$NC"
+}
+
 verifyMacOSCodeSignature() {
     if [ "$OS" != "darwin" ]; then
         return
@@ -133,14 +139,49 @@ downloadBinary() {
     verifyChecksum
 }
 
+verifyChecksumsSignature() {
+    SIGNING_IDENTITY="https://github.com/$GITHUB_REPOSITORY_NAME/.github/workflows/publish.yml@refs/tags/$GITHUB_LATEST_VERSION"
+
+    if ! command -v cosign >/dev/null 2>&1; then
+        printSkipped "cosign not found, so checksums.txt is trusted without its Sigstore signature. To verify it, download checksums.txt and checksums.txt.sigstore.json from $RELEASE_URL and run, with cosign v3 or later:"
+        echo "  cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-identity $SIGNING_IDENTITY --certificate-oidc-issuer $SIGSTORE_ISSUER"
+        echo ""
+        return
+    fi
+
+    printf '%b🔏 Verifying the checksums signature ... %b\n' "$GREEN" "$NC"
+    CHECKSUMS_BUNDLE="$CHECKSUMS_FILE.sigstore.json"
+    if ! curl -fsSL -o "$CHECKSUMS_BUNDLE" "$RELEASE_URL/checksums.txt.sigstore.json"; then
+        printError "Couldn't download $RELEASE_URL/checksums.txt.sigstore.json"
+        exit 1
+    fi
+
+    if ! COSIGN_OUTPUT=$(cosign verify-blob "$CHECKSUMS_FILE" \
+        --bundle "$CHECKSUMS_BUNDLE" \
+        --certificate-identity "$SIGNING_IDENTITY" \
+        --certificate-oidc-issuer "$SIGSTORE_ISSUER" 2>&1); then
+        echo "$COSIGN_OUTPUT"
+        printError "checksums.txt failed Sigstore verification against $SIGNING_IDENTITY. The bundle needs cosign v3 or later; run 'cosign version' to check."
+        exit 1
+    fi
+    printSuccess
+}
+
 verifyChecksum() {
     printf "${GREEN}🔐 Verifying checksum ... ${NC}\n"
 
-    CHECKSUMS_URL="https://github.com/$GITHUB_REPOSITORY_NAME/releases/download/$GITHUB_LATEST_VERSION/checksums.txt"
-    EXPECTED_SHA256=$(curl -fsSL "$CHECKSUMS_URL" | awk -v file="$GITHUB_FILE" '$2 == file { print $1 }')
+    RELEASE_URL="https://github.com/$GITHUB_REPOSITORY_NAME/releases/download/$GITHUB_LATEST_VERSION"
+    CHECKSUMS_FILE="${{ spec.info.title | upper }}_TEMP_DIR/checksums.txt"
+    if ! curl -fsSL -o "$CHECKSUMS_FILE" "$RELEASE_URL/checksums.txt"; then
+        printError "Couldn't download $RELEASE_URL/checksums.txt"
+        exit 1
+    fi
+
+    verifyChecksumsSignature
+
+    EXPECTED_SHA256=$(awk -v file="$GITHUB_FILE" '$2 == file { print $1 }' "$CHECKSUMS_FILE")
     if [ -z "$EXPECTED_SHA256" ]; then
-        printf "${RED}❌ Couldn't find a checksum for $GITHUB_FILE in $CHECKSUMS_URL ${NC}\n"
-        rm -f "${{ spec.info.title | upper }}_TEMP_NAME"
+        printError "Couldn't find a checksum for $GITHUB_FILE in $RELEASE_URL/checksums.txt"
         exit 1
     fi
 
@@ -152,8 +193,7 @@ verifyChecksum() {
     fi
 
     if [ "$EXPECTED_SHA256" != "$ACTUAL_SHA256" ]; then
-        printf "${RED}❌ Checksum mismatch for $GITHUB_FILE: expected $EXPECTED_SHA256, got $ACTUAL_SHA256 ${NC}\n"
-        rm -f "${{ spec.info.title | upper }}_TEMP_NAME"
+        printError "Checksum mismatch for $GITHUB_FILE: expected $EXPECTED_SHA256, got $ACTUAL_SHA256"
         exit 1
     fi
     printSuccess

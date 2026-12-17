@@ -68,7 +68,7 @@ archives:
       {{- '{{ if eq .Arch "amd64" }}x64{{ else }}{{ .Arch }}{{ end }}' }}
 
 checksum:
-  name_template: checksums.txt
+  disable: true
 
 snapshot:
   version_template: "{{ '{{ incpatch .Version }}' }}-next"
