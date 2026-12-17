@@ -28,7 +28,11 @@ mixin ClientMixin {
       abortTrigger: abortTrigger,
     );
     if (headers['content-type'] == 'multipart/form-data') {
-      request = http.MultipartRequest(method.name(), uri);
+      request = http.AbortableMultipartRequest(
+        method.name(),
+        uri,
+        abortTrigger: abortTrigger,
+      );
       if (params.isNotEmpty) {
         params.forEach((key, value) {
           if (value == null) {

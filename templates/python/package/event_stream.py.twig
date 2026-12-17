@@ -36,6 +36,7 @@ class EventStream:
     def close(self) -> None:
         """
         Close the connection. Can be called from another thread, which ends the loop that reads the stream.
+        A request the server has not answered yet ends once the server responds.
         """
         self.closed = True
         try:
