@@ -25,7 +25,7 @@ jobs:
         sdk: [
           Android5Java17,
           Android16Java17,
-          CLIGo126,
+          CLIGo127,
           CLIWasm,
           CLIWasmBrowser,
           DartBeta,

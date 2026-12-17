@@ -19,19 +19,19 @@ final class CLI
      */
     public static function runtimes(): iterable
     {
-        yield 'CLIGo126' => new Runtime(
+        yield 'CLIGo127' => new Runtime(
             directory: 'cli',
             language: new Language\CLI()->setExecutableName('appwrite')->setSdkPath('../sdk-for-go'),
             name: 'cli',
             platform: 'server',
             header: 'cli',
             build: [
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli golang:1.26 go mod tidy',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli golang:1.27 go mod tidy',
                 // -buildvcs=false: the tree is generated inside this repository, and in
                 // CI the checkout and the container disagree on ownership, so the git
                 // stamp fails with "dubious ownership". Linux only.
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli golang:1.26 go build -buildvcs=false -ldflags=-X=github.com/repoowner/reponame/internal/app.Version=0.0.1 -o appwrite .',
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli golang:1.26 go test ./internal/...',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli golang:1.27 go build -buildvcs=false -ldflags=-X=github.com/repoowner/reponame/internal/app.Version=0.0.1 -o appwrite .',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli golang:1.27 go test ./internal/...',
                 // `run function` shells out to docker; the static client from the
                 // official image runs in the golang one.
                 'docker run --rm -v $(pwd):/app docker:28-cli '
@@ -42,11 +42,11 @@ final class CLI
             // the function directory by that path, and joins the host network,
             // because the runtime is published on the host's loopback.
             command: 'docker run --network="mockapi" --rm -v $(pwd):/app -w /app/tests/e2e/languages/cli '
-                . 'golang:1.26 go run .'
+                . 'golang:1.27 go run .'
                 . ' && docker run --network=host --rm -v /var/run/docker.sock:/var/run/docker.sock '
                 . '-v $(pwd)/tests/e2e/sdks/docker/docker:/usr/local/bin/docker '
                 . '-v $(pwd):$(pwd) -w $(pwd)/tests/e2e/languages/cli '
-                . 'golang:1.26 go run . run-function',
+                . 'golang:1.27 go run . run-function',
             expected: [
                 ...Output::FOO_RESPONSES,
                 ...Output::BAR_RESPONSES,
@@ -72,11 +72,11 @@ final class CLI
             platform: 'server',
             header: 'cli',
             build: [
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm golang:1.26 go mod tidy',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm golang:1.27 go mod tidy',
                 // `browser` selects the reduced command surface; GOOS selects js adapters.
                 'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm -e GOOS=js -e GOARCH=wasm '
-                    . 'golang:1.26 go build -tags browser -buildvcs=false -ldflags=-X=github.com/repoowner/reponame/internal/app.Version=0.0.1 -o appwrite.wasm .',
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm golang:1.26 '
+                    . 'golang:1.27 go build -tags browser -buildvcs=false -ldflags=-X=github.com/repoowner/reponame/internal/app.Version=0.0.1 -o appwrite.wasm .',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm golang:1.27 '
                     . 'sh -c \'cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" wasm_exec.js\'',
             ],
             command: 'docker run --network="mockapi" --rm -v $(pwd):/app -w /app/tests/e2e/languages/cli-wasm '
@@ -100,10 +100,10 @@ final class CLI
             platform: 'server',
             header: 'cli',
             build: [
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm-browser golang:1.26 go mod tidy',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm-browser golang:1.27 go mod tidy',
                 'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm-browser -e GOOS=js -e GOARCH=wasm '
-                    . 'golang:1.26 go build -tags browser -buildvcs=false -ldflags=-X=github.com/repoowner/reponame/internal/app.Version=0.0.1 -o appwrite.wasm .',
-                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm-browser golang:1.26 '
+                    . 'golang:1.27 go build -tags browser -buildvcs=false -ldflags=-X=github.com/repoowner/reponame/internal/app.Version=0.0.1 -o appwrite.wasm .',
+                'docker run --rm -v $(pwd):/app -w /app/tests/e2e/sdks/cli-wasm-browser golang:1.27 '
                     . 'sh -c \'cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" wasm_exec.js\'',
                 // The image ships the browsers, not the client library. package.json pins
                 // playwright to the image's version: a playwright newer than its browsers

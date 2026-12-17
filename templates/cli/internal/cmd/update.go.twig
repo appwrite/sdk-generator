@@ -4,8 +4,10 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,8 +29,10 @@ import (
 // binary is replaced in place. The release asset names are stable across
 // releases, so a new build lands exactly where the installed one was.
 
+const repositoryURL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}"
+
 // releasesPageURL is where someone downloads a build by hand.
-const releasesPageURL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/releases"
+const releasesPageURL = repositoryURL + "/releases"
 
 // releaseAssetURL builds the download URL for one asset of one release.
 //
@@ -41,11 +45,15 @@ const releasesPageURL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepo
 // The tag is the bare version: releases are tagged `25.1.0`, not `v25.1.0`, so
 // prefixing one here 404s on every asset.
 func releaseAssetURL(version, asset string) string {
-	return fmt.Sprintf("%s/download/%s/%s", releasesPageURL, strings.TrimPrefix(version, "v"), asset)
+	return fmt.Sprintf("%s/download/%s/%s", releasesPageURL, releaseTag(version), asset)
 }
 
 func releaseNotesURL(version string) string {
-	return fmt.Sprintf("%s/tag/%s", releasesPageURL, strings.TrimPrefix(version, "v"))
+	return fmt.Sprintf("%s/tag/%s", releasesPageURL, releaseTag(version))
+}
+
+func releaseTag(version string) string {
+	return strings.TrimPrefix(version, "v")
 }
 
 // resolveReleaseVersion is the version a standalone update would install, or
@@ -274,6 +282,13 @@ func updateStandalone(command *cobra.Command, force bool) error {
 		return fmt.Errorf("cannot write to %s: %w. Re-run with elevated permissions", directory, err)
 	}
 
+	manifest, err := fetchSignedChecksums(version)
+	if err != nil {
+		return fmt.Errorf(
+			"cannot verify the update: %w. Nothing was installed; fetch it manually at %s",
+			err, releasesPageURL)
+	}
+
 	command.Printf("Downloading %s %s...\n", asset, version)
 	body, err := download(releaseAssetURL(version, asset))
 	if err != nil {
@@ -302,7 +317,7 @@ func updateStandalone(command *cobra.Command, force bool) error {
 
 	// Before the rename, and before the executable bit: this replaces the running
 	// binary, and nothing else in the tool has that reach.
-	if err := verifyDownload(version, asset, digest.Sum(nil)); err != nil {
+	if err := verifyDownload(manifest, asset, digest.Sum(nil)); err != nil {
 		return err
 	}
 
@@ -334,7 +349,8 @@ func unresolvedVersionError() error {
 // the binaries.
 const checksumsAsset = "checksums.txt"
 
-// verifyDownload checks the bytes against the digest the release published.
+// verifyDownload checks the bytes against the digest in the release's signed
+// manifest.
 //
 // The pipeline has always published checksums.txt and nothing ever read it, so
 // this path overwrote the running executable with whatever arrived. TLS proves
@@ -342,21 +358,18 @@ const checksumsAsset = "checksums.txt"
 // error page from a proxy, or a body a CDN truncated, would otherwise become the
 // user's CLI.
 //
+// The manifest itself is only trusted once its Sigstore signature proves the
+// release workflow for this exact tag published it: a checksum served from the
+// same place as the binary cannot vouch for that binary on its own.
+//
 // Fails closed. Verifying only when a manifest happens to be present would make
 // the check decorative, since the case it guards against is exactly the one
-// where the response is not what it should be. Releases published before the Go
-// CLI carry no checksums.txt, so updating onto one of those now stops and says
-// so instead of quietly installing it.
-func verifyDownload(version, asset string, sum []byte) error {
-	body, err := download(releaseAssetURL(version, checksumsAsset))
-	if err != nil {
-		return fmt.Errorf(
-			"cannot verify the download: %w. Nothing was installed; fetch it manually at %s",
-			err, releasesPageURL)
-	}
-	defer body.Close()
-
-	expected, err := checksumFor(body, asset)
+// where the response is not what it should be. Releases published before
+// signing carry no checksums.txt.sigstore.json, so updating onto one of those
+// stops before the binary is downloaded, saying the release cannot be verified
+// and that nothing was installed.
+func verifyDownload(manifest []byte, asset string, sum []byte) error {
+	expected, err := checksumFor(bytes.NewReader(manifest), asset)
 	if err != nil {
 		return fmt.Errorf("%w. Nothing was installed; fetch it manually at %s", err, releasesPageURL)
 	}
@@ -388,12 +401,19 @@ func checksumFor(manifest io.Reader, asset string) (string, error) {
 	return "", fmt.Errorf("%s lists no checksum for %s", checksumsAsset, asset)
 }
 
+var errReleaseAssetMissing = errors.New("release asset not found")
+
 func download(url string) (io.ReadCloser, error) {
 	client := &http.Client{Timeout: 5 * time.Minute}
 
 	response, err := client.Get(url)
 	if err != nil {
 		return nil, err
+	}
+	if response.StatusCode == http.StatusNotFound {
+		response.Body.Close()
+
+		return nil, fmt.Errorf("%w: %s", errReleaseAssetMissing, url)
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
@@ -402,6 +422,16 @@ func download(url string) (io.ReadCloser, error) {
 	}
 
 	return response.Body, nil
+}
+
+func downloadAll(url string) ([]byte, error) {
+	body, err := download(url)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+
+	return io.ReadAll(body)
 }
 
 // checkWritable verifies the install directory can be written to, so the
