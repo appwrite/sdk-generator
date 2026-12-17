@@ -3,9 +3,13 @@
 package cmd
 
 import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
 	"github.com/sigstore/sigstore-go/pkg/verify"
 )
@@ -50,12 +54,51 @@ func newVirtualVerifier(t *testing.T, virtualSigstore *ca.VirtualSigstore) *veri
 	return verifier
 }
 
+// virtualReleaseIdentity is the production identity for version without its
+// Fulcio extensions, which the virtual Sigstore cannot put in a certificate.
+// The recorded release bundle covers the extensions.
+func virtualReleaseIdentity(t *testing.T, version string) verify.CertificateIdentity {
+	t.Helper()
+
+	identity, err := releaseCertificateIdentity(version)
+	if err != nil {
+		t.Fatalf("releaseCertificateIdentity(%q): %v", version, err)
+	}
+	identity.Extensions = certificate.Extensions{}
+
+	return identity
+}
+
 func TestReleaseSigningIdentityIsThePublishWorkflowAtTheBareTag(t *testing.T) {
 	want := repositoryURL + "/.github/workflows/publish.yml@refs/tags/25.1.0"
 
 	for _, version := range []string{"25.1.0", "v25.1.0"} {
 		if got := releaseSigningIdentity(version); got != want {
 			t.Errorf("releaseSigningIdentity(%q) = %q, want %q", version, got, want)
+		}
+	}
+}
+
+func TestReleaseCertificateIdentityPinsThePublishWorkflowRun(t *testing.T) {
+	want := certificate.Extensions{
+		SourceRepositoryRef: "refs/tags/25.1.0",
+		BuildTrigger:        "release",
+		RunnerEnvironment:   "github-hosted",
+	}
+
+	for _, version := range []string{"25.1.0", "v25.1.0"} {
+		identity, err := releaseCertificateIdentity(version)
+		if err != nil {
+			t.Fatalf("releaseCertificateIdentity(%q): %v", version, err)
+		}
+		if got := identity.SubjectAlternativeName.SubjectAlternativeName; got != releaseSigningIdentity("25.1.0") {
+			t.Errorf("%s: subject = %q, want %q", version, got, releaseSigningIdentity("25.1.0"))
+		}
+		if got := identity.Issuer.Issuer; got != releaseSigningIssuer {
+			t.Errorf("%s: issuer = %q, want %q", version, got, releaseSigningIssuer)
+		}
+		if identity.Extensions != want {
+			t.Errorf("%s: extensions = %+v, want %+v", version, identity.Extensions, want)
 		}
 	}
 }
@@ -71,7 +114,7 @@ func TestSignedChecksumsVerify(t *testing.T) {
 	entity := signManifest(t, virtualSigstore, releaseSigningIdentity("25.1.0"), releaseSigningIssuer)
 
 	for _, version := range []string{"25.1.0", "v25.1.0"} {
-		err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(signedManifest), version)
+		err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(signedManifest), virtualReleaseIdentity(t, version))
 		if err != nil {
 			t.Errorf("a manifest signed by the release workflow for %s was rejected: %v", version, err)
 		}
@@ -121,7 +164,7 @@ func TestSignedChecksumsRejectTheWrongSigner(t *testing.T) {
 			virtualSigstore := newVirtualSigstore(t)
 			entity := signManifest(t, virtualSigstore, test.identity, test.issuer)
 
-			err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(signedManifest), "25.1.0")
+			err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(signedManifest), virtualReleaseIdentity(t, "25.1.0"))
 			if err == nil {
 				t.Fatalf("a manifest signed by %s (%s) verified as the 25.1.0 release", test.identity, test.issuer)
 			}
@@ -134,7 +177,7 @@ func TestSignedChecksumsRejectATamperedManifest(t *testing.T) {
 	entity := signManifest(t, virtualSigstore, releaseSigningIdentity("25.1.0"), releaseSigningIssuer)
 	tampered := strings.Replace(signedManifest, "5f4d", "0000", 1)
 
-	err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(tampered), "25.1.0")
+	err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(tampered), virtualReleaseIdentity(t, "25.1.0"))
 	if err == nil {
 		t.Fatal("a manifest altered after signing verified")
 	}
@@ -149,7 +192,7 @@ func TestTheProductionVerifierRequiresSCTs(t *testing.T) {
 		t.Fatalf("newChecksumsVerifier: %v", err)
 	}
 
-	err = verifySignedChecksums(verifier, entity, []byte(signedManifest), "25.1.0")
+	err = verifySignedChecksums(verifier, entity, []byte(signedManifest), virtualReleaseIdentity(t, "25.1.0"))
 	if err == nil {
 		t.Fatal("a certificate without signed certificate timestamps verified")
 	}
@@ -172,12 +215,40 @@ func TestChecksumsSignatureRejectsAMissingOrInvalidBundle(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := verifyChecksumsSignature([]byte(signedManifest), test.bundle, "25.1.0", newVirtualSigstore(t))
+			err := verifyChecksumsSignature([]byte(signedManifest), test.bundle, virtualReleaseIdentity(t, "25.1.0"), newVirtualSigstore(t))
 			if err == nil {
 				t.Fatal("verified without a usable signature bundle")
 			}
 			if !strings.Contains(err.Error(), checksumsSignatureAsset) {
 				t.Errorf("the error does not name %s: %v", checksumsSignatureAsset, err)
+			}
+		})
+	}
+}
+
+func TestDownloadReportsAMissingAsset(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		missing bool
+	}{
+		{name: "not found", status: http.StatusNotFound, missing: true},
+		{name: "server error", status: http.StatusInternalServerError, missing: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				writer.WriteHeader(test.status)
+			}))
+			defer server.Close()
+
+			_, err := downloadAll(server.URL + "/" + checksumsSignatureAsset)
+			if err == nil {
+				t.Fatalf("a %d response downloaded", test.status)
+			}
+			if got := errors.Is(err, errReleaseAssetMissing); got != test.missing {
+				t.Errorf("errors.Is(err, errReleaseAssetMissing) = %v, want %v: %v", got, test.missing, err)
 			}
 		})
 	}

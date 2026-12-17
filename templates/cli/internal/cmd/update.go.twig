@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -281,6 +282,13 @@ func updateStandalone(command *cobra.Command, force bool) error {
 		return fmt.Errorf("cannot write to %s: %w. Re-run with elevated permissions", directory, err)
 	}
 
+	manifest, err := fetchSignedChecksums(version)
+	if err != nil {
+		return fmt.Errorf(
+			"cannot verify the update: %w. Nothing was installed; fetch it manually at %s",
+			err, releasesPageURL)
+	}
+
 	command.Printf("Downloading %s %s...\n", asset, version)
 	body, err := download(releaseAssetURL(version, asset))
 	if err != nil {
@@ -309,7 +317,7 @@ func updateStandalone(command *cobra.Command, force bool) error {
 
 	// Before the rename, and before the executable bit: this replaces the running
 	// binary, and nothing else in the tool has that reach.
-	if err := verifyDownload(version, asset, digest.Sum(nil)); err != nil {
+	if err := verifyDownload(manifest, asset, digest.Sum(nil)); err != nil {
 		return err
 	}
 
@@ -341,7 +349,8 @@ func unresolvedVersionError() error {
 // the binaries.
 const checksumsAsset = "checksums.txt"
 
-// verifyDownload checks the bytes against the digest the release published.
+// verifyDownload checks the bytes against the digest in the release's signed
+// manifest.
 //
 // The pipeline has always published checksums.txt and nothing ever read it, so
 // this path overwrote the running executable with whatever arrived. TLS proves
@@ -357,15 +366,9 @@ const checksumsAsset = "checksums.txt"
 // the check decorative, since the case it guards against is exactly the one
 // where the response is not what it should be. Releases published before
 // signing carry no checksums.txt.sigstore.json, so updating onto one of those
-// now stops and says so instead of quietly installing it.
-func verifyDownload(version, asset string, sum []byte) error {
-	manifest, err := fetchSignedChecksums(version)
-	if err != nil {
-		return fmt.Errorf(
-			"cannot verify the download: %w. Nothing was installed; fetch it manually at %s",
-			err, releasesPageURL)
-	}
-
+// stops before the binary is downloaded, saying the release cannot be verified
+// and that nothing was installed.
+func verifyDownload(manifest []byte, asset string, sum []byte) error {
 	expected, err := checksumFor(bytes.NewReader(manifest), asset)
 	if err != nil {
 		return fmt.Errorf("%w. Nothing was installed; fetch it manually at %s", err, releasesPageURL)
@@ -398,12 +401,19 @@ func checksumFor(manifest io.Reader, asset string) (string, error) {
 	return "", fmt.Errorf("%s lists no checksum for %s", checksumsAsset, asset)
 }
 
+var errReleaseAssetMissing = errors.New("release asset not found")
+
 func download(url string) (io.ReadCloser, error) {
 	client := &http.Client{Timeout: 5 * time.Minute}
 
 	response, err := client.Get(url)
 	if err != nil {
 		return nil, err
+	}
+	if response.StatusCode == http.StatusNotFound {
+		response.Body.Close()
+
+		return nil, fmt.Errorf("%w: %s", errReleaseAssetMissing, url)
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
