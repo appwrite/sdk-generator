@@ -1421,7 +1421,7 @@ final class GenerationTest extends TestCase
     {
         $files = $this->generate('rust', 'server');
 
-        $this->assertStringContainsString('serde_json = { version = "1.0.149", features = ["float_roundtrip"] }', $files['Cargo.toml']);
+        $this->assertStringContainsString('serde_json = { version = "1.0.157", features = ["float_roundtrip"] }', $files['Cargo.toml']);
     }
 
     public function testRustQueryBuilderChainsEveryQuery(): void
