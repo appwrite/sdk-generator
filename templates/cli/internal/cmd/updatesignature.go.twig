@@ -21,8 +21,8 @@ import (
 const (
 	releaseSigningIssuer     = "https://token.actions.githubusercontent.com"
 	releaseWorkflowPath      = "/.github/workflows/publish.yml"
-	releaseWorkflowTrigger   = "release"
-	releaseRunnerEnvironment = "github-hosted"
+	releaseWorkflowTrigger   = "{{ language.params.releaseWorkflowTrigger }}"
+	releaseRunnerEnvironment = "{{ language.params.releaseRunnerEnvironment }}"
 	checksumsSignatureAsset  = checksumsAsset + ".sigstore.json"
 	trustedRootTimeout       = time.Minute
 )

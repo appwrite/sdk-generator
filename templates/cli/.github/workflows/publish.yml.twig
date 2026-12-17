@@ -139,7 +139,34 @@ jobs:
           cosign verify-blob staging/checksums.txt \
             --bundle staging/checksums.txt.sigstore.json \
             --certificate-identity "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/.github/workflows/publish.yml@refs/tags/${RELEASE_TAG}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-trigger {{ language.params.releaseWorkflowTrigger }} \
+            --certificate-github-workflow-ref "refs/tags/${RELEASE_TAG}"
+
+          # cosign has no flag for the runner environment, and its trigger and
+          # ref flags read the legacy extensions, while clients check the newer ones.
+          certificate="$RUNNER_TEMP/checksums-certificate.der"
+          jq -r '.verificationMaterial.certificate.rawBytes' staging/checksums.txt.sigstore.json | base64 -d > "$certificate"
+
+          certificate_extension() {
+            local offset
+            offset="$(openssl asn1parse -inform DER -in "$certificate" \
+              | awk -v oid=":$1" '$NF == oid { found = 1; next } found && /OCTET STRING/ { sub(/:.*/, ""); print $1; exit }')"
+            openssl asn1parse -inform DER -in "$certificate" -strparse "$offset" | sed -n 's/.*UTF8STRING *://p'
+          }
+
+          require_extension() {
+            local actual
+            actual="$(certificate_extension "$1")"
+            if [ "$actual" != "$3" ]; then
+              echo "::error::certificate $2 ($1) is '${actual}', clients require '$3'"
+              exit 1
+            fi
+          }
+
+          require_extension 1.3.6.1.4.1.57264.1.11 RunnerEnvironment {{ language.params.releaseRunnerEnvironment }}
+          require_extension 1.3.6.1.4.1.57264.1.20 BuildTrigger {{ language.params.releaseWorkflowTrigger }}
+          require_extension 1.3.6.1.4.1.57264.1.14 SourceRepositoryRef "refs/tags/${RELEASE_TAG}"
 
       - name: Upload release assets
         env:

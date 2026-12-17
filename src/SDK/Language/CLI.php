@@ -30,6 +30,14 @@ class CLI extends Go
     public const string SDK_MODULE = 'github.com/appwrite/sdk-for-go/v7';
 
     /**
+     * Release certificate claims the publish workflow checks on its own
+     * signature and the clients pin, so the two can never disagree.
+     */
+    public const string RELEASE_WORKFLOW_TRIGGER = 'release';
+
+    public const string RELEASE_RUNNER_ENVIRONMENT = 'github-hosted';
+
+    /**
      * @var array
      */
     #[Override]
@@ -51,6 +59,8 @@ class CLI extends Go
         'homebrewTapOwner' => 'appwrite',
         'homebrewTapName' => 'appwrite',
         'homebrewTapBranch' => 'main',
+        'releaseWorkflowTrigger' => self::RELEASE_WORKFLOW_TRIGGER,
+        'releaseRunnerEnvironment' => self::RELEASE_RUNNER_ENVIRONMENT,
     ];
 
     #[Override]
