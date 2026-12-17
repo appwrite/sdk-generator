@@ -138,7 +138,7 @@ jobs:
           set -euo pipefail
           cosign verify-blob staging/checksums.txt \
             --bundle staging/checksums.txt.sigstore.json \
-            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/publish.yml@refs/tags/${RELEASE_TAG}" \
+            --certificate-identity "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/.github/workflows/publish.yml@refs/tags/${RELEASE_TAG}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
       - name: Upload release assets
