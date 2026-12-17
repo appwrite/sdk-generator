@@ -1,7 +1,7 @@
 //! Topic builder for {{ spec.info.title }} Push, level by level.
 //!
 //! ```
-//! use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::topic;
+//! use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::topic;
 //!
 //! # fn main() -> Result<(), topic::TopicError> {
 //! assert_eq!(topic::path(&["user", "123", "notification"])?.to_string(), "user/123/notification");

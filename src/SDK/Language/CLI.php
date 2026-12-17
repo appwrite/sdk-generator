@@ -1695,7 +1695,7 @@ class CLI extends Go
                 'template'      => 'cli/internal/auth/keyringbackend_test.go',
             ],
             [
-                'scope'         => 'copy',
+                'scope'         => 'default',
                 'destination'   => 'internal/auth/store_test.go',
                 'template'      => 'cli/internal/auth/store_test.go',
             ],

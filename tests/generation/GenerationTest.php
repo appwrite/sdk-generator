@@ -73,6 +73,7 @@ final class GenerationTest extends TestCase
         'zzexcludedmethodpayload' => [],
         'zzexcludedmethodresult' => [],
         'zzexcludedmethodstatus' => [],
+        'zzexcludedsecurityfixture' => [],
         'zzconsoleonly' => ['console'],
         'zzplatformclientalias' => ['client'],
         'zzplatformserveralias' => ['server'],
@@ -261,9 +262,9 @@ final class GenerationTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function generate(string $name, string $platform, string $unionVariant = '', ?Language $language = null, string $variant = ''): array
+    private function generate(string $name, string $platform, string $unionVariant = '', ?Language $language = null, string $variant = '', ?string $namespace = null): array
     {
-        $key = $platform . $unionVariant . $variant;
+        $key = $platform . $unionVariant . $variant . ($namespace === null ? '' : '-' . $namespace);
         if (isset(self::$generated[$name][$key])) {
             return self::$generated[$name][$key];
         }
@@ -302,13 +303,14 @@ final class GenerationTest extends TestCase
             ->setName('test')
             ->setVersion('0.0.1')
             ->setPlatform($platform)
-            ->setNamespace(\in_array($name, ['android', 'kotlin'], true) ? 'io.appwrite' : 'appwrite')
+            ->setNamespace($namespace ?? (\in_array($name, ['android', 'kotlin'], true) ? 'io.appwrite' : 'appwrite'))
             ->setExclude([
                 'services' => [
                     ['name' => 'zzexcludedservice'],
                 ],
                 'methods' => [
                     ['name' => 'createExcludedGeneralFixture'],
+                    ['security' => 'Zzexcludedscheme'],
                 ],
             ])
             ->setTest('true')
@@ -1046,7 +1048,7 @@ final class GenerationTest extends TestCase
                 'download(' => "apiPayload['environment'] = this.client.config.environment",
             ]],
             'flutter' => ['lib/services/general.dart', ['oauth2(' => "params['environment'] = client.config['environment']"]],
-            'apple' => ['Sources/Appwrite/Services/General.swift', ['oauth2(' => 'client.parametersToQueryString(params: ["environment": environment])']],
+            'apple' => ['Sources/Appwrite/Services/General.swift', ['oauth2(' => 'authParams["environment"] = environment']],
             'android' => ['library/src/main/java/io/appwrite/services/General.kt', ['oauth2(' => 'apiParams["environment"] = it']],
         ];
 
@@ -1380,6 +1382,24 @@ final class GenerationTest extends TestCase
     {
         yield 'kotlin' => ['kotlin', 'server'];
         yield 'android' => ['android', 'client'];
+    }
+
+    public function testRustCrateNameAndImports(): void
+    {
+        $server = $this->generate('rust', 'server');
+        $this->assertStringContainsString('name = "appwrite"', $server['Cargo.toml']);
+        $this->assertStringContainsString('use appwrite::client;', $server['src/lib.rs']);
+
+        $console = $this->generate('rust', 'console', namespace: 'appwrite-console');
+        $this->assertStringContainsString('name = "appwrite-console"', $console['Cargo.toml']);
+        $this->assertStringContainsString('name = "appwrite_console"', $console['Cargo.toml']);
+        $this->assertStringContainsString('use appwrite_console::client;', $console['src/lib.rs']);
+        $this->assertStringContainsString('cargo add appwrite-console', $console['README.md']);
+
+        $custom = $this->generate('rust', 'console', language: new Rust()->setCratePackage('custom-sdk'), variant: '-custom-crate', namespace: 'appwrite-console');
+        $this->assertStringContainsString('name = "custom-sdk"', $custom['Cargo.toml']);
+        $this->assertStringContainsString('name = "custom_sdk"', $custom['Cargo.toml']);
+        $this->assertStringContainsString('use custom_sdk::client;', $custom['src/lib.rs']);
     }
 
     public function testRustBodylessResponsesUseUnitWithJsonAccept(): void

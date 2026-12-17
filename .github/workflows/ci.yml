@@ -8,7 +8,7 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
 
 # Nothing here writes to the repository; dependency installs run with this token.
 permissions:
@@ -70,17 +70,28 @@ jobs:
           submodules: recursive
 
       - name: Docker Setup Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # docker-container driver isolates the mock-server build and flakes
           # when many matrix jobs hit Packagist/GitHub at once.
           driver: docker
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php-version }}
           extensions: curl
+
+      # Gradle runs share one dependency cache, so a run downloads only what changed instead of hitting Maven Central's rate limit.
+      - name: Cache Gradle
+        if: contains(fromJSON('["Android5Java17", "Android16Java17", "FlutterStable", "KotlinJava17", "ReactNativeAndroid"]'), matrix.sdk)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle-home/caches
+            .gradle-home/wrapper
+          key: gradle-${{ matrix.sdk }}-${{ hashFiles('templates/android/**/*.gradle*', 'templates/kotlin/**/*.gradle*', 'templates/flutter/**/*.gradle*', 'templates/react-native/**/*.gradle*', 'tests/e2e/languages/**/*.gradle*') }}
+          restore-keys: gradle-${{ matrix.sdk }}-
 
       - name: Before Install
         run: |
@@ -96,6 +107,11 @@ jobs:
       - name: Run Tests
         run: composer test -- tests/e2e/RuntimeTest.php --filter '@${{ matrix.sdk }}' --fail-on-empty-test-suite
 
+      # Gradle runs as root in the container; the cache is saved by the runner user.
+      - name: Make the Gradle cache readable
+        if: always() && contains(fromJSON('["Android5Java17", "Android16Java17", "FlutterStable", "KotlinJava17", "ReactNativeAndroid"]'), matrix.sdk)
+        run: sudo chmod -R a+rX .gradle-home || true
+
   generation:
     name: Checks / Generation
     runs-on: ubuntu-latest
@@ -107,7 +123,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
@@ -132,7 +148,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
@@ -154,7 +170,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl

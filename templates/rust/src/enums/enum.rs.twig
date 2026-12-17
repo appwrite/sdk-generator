@@ -5,7 +5,7 @@ pub struct {{ enum.title | caseUcfirst | overrideIdentifier }};
 impl {{ enum.title | caseUcfirst | overrideIdentifier }} {
 {% for value in enum.enum %}
 {% set key = enum.enumKeys is empty ? value : enum.enumKeys[loop.index0] %}
-    pub const {{ key | caseEnumKey | overrideIdentifier }}: &'static str = "{{ value }}";
+{{ ('"' ~ value ~ '"') | rustfmtAssign(4, 'pub const ' ~ (key | caseEnumKey | overrideIdentifier) ~ ": &'static str") }}
 {% endfor %}
 }
 {% else %}

@@ -11,13 +11,11 @@ import {{ sdk.namespace | caseDot }}.WebAuthComponent
 {% endif %}
 import {{ sdk.namespace | caseDot }}.exceptions.{{ spec.info.title | caseUcfirst }}Exception
 import {{ sdk.namespace | caseDot }}.extensions.classOf
+{% if serviceFeatures.webAuth %}
+import {{ sdk.namespace | caseDot }}.extensions.fromJson
+{% endif %}
 {% if definitions is not empty %}
 import {{ sdk.namespace | caseDot }}.models.*
-{% endif %}
-import okhttp3.Cookie
-{% if (serviceFeatures.webAuth or serviceFeatures.location) %}
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 {% endif %}
 import java.io.File
 
@@ -112,6 +110,11 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         {%~ if globalHeaders.Environment is defined %}
         client.config["environment"]?.takeIf { it.isNotEmpty() }?.let { apiParams["environment"] = it }
         {%~ endif %}
+        // Both flows sign in through a token, so the success URL can be any scheme the app handles
+        val callbackUrl = (apiParams["success"] as? String)?.takeIf { it.isNotEmpty() }
+            ?: "{{ spec.info.title | caseLower }}-callback-${client.config["project"]}://"
+        apiParams["success"] = callbackUrl
+        apiParams["failure"] = callbackUrl
         val apiQuery = mutableListOf<String>()
         apiParams.forEach {
             when (it.value) {
@@ -129,33 +132,35 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
             }
         }
 
-        val apiUrl = Uri.parse("${client.endpoint}${apiPath}?${apiQuery.joinToString("&")}")
-        val callbackUrlScheme = "{{ spec.info.title | caseLower }}-callback-${client.config["project"]}"
+        val apiUrl = Uri.parse(
+            "${client.endpoint}${apiPath.replace("/account/sessions/oauth2/", "/account/tokens/oauth2/")}?${apiQuery.joinToString("&")}"
+        )
 
-        WebAuthComponent.authenticate(activity, apiUrl, callbackUrlScheme) {
-            if (it.isFailure) {
-                throw it.exceptionOrNull()!!
-            }
-
-            val resultUrl = it.getOrNull()!!
-            val uri = Uri.parse(resultUrl)
-            val key = uri.getQueryParameter("key")
-            val secret = uri.getQueryParameter("secret")
-            if (key == null || secret == null) {
-                throw {{ spec.info.title | caseUcfirst }}Exception("Authentication cookie missing!")
-            }
-            val cookie = Cookie.Builder()
-                .name(key)
-                .value(secret)
-                .domain(Uri.parse(client.endpoint).host!!)
-                .httpOnly()
-                .build()
-
-            client.http.cookieJar.saveFromResponse(
-                client.endpoint.toHttpUrl(),
-                listOf(cookie)
+        val resultUrl = Uri.parse(
+            WebAuthComponent.authenticate(activity, apiUrl, callbackUrl.substringBefore(":"))
+        )
+        val tokenId = resultUrl.getQueryParameter("tokenId")
+        val secret = resultUrl.getQueryParameter("secret")
+        if (tokenId == null || secret == null) {
+            val error = resultUrl.getQueryParameter("error")
+            val parsed = runCatching { error?.fromJson<Map<String, Any?>>() }.getOrNull()
+            throw {{ spec.info.title | caseUcfirst }}Exception(
+                parsed?.get("message")?.toString() ?: error ?: "Invalid OAuth2 Response. Token ID and Secret not available.",
+                (parsed?.get("code") as? Number)?.toInt(),
+                parsed?.get("type")?.toString(),
+                error,
             )
         }
+        client.call(
+            "POST",
+            "/account/sessions/token",
+            mapOf(
+                "X-Appwrite-Project" to client.config["project"].orEmpty(),
+                "content-type" to "application/json",
+            ),
+            mapOf("tokenId" to tokenId, "secret" to secret),
+            responseType = Any::class.java,
+        )
         {%~ elseif (method | methodType) == 'location' %}
         {%~ if (method | securityHeaders) is empty and (method | methodHeaders) is empty %}
         val apiHeaders = mutableMapOf<String, String>()

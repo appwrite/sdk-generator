@@ -1198,7 +1198,7 @@ class SDK
      * @param array $rules Array containing exclusion rules with format:
      *                     [
      *                         'services' => [['name' => 'serviceName'], ['feature' => 'featureName']],
-     *                         'methods' => [['name' => 'methodName'], ['type' => 'methodType']],
+     *                         'methods' => [['name' => 'methodName'], ['type' => 'methodType'], ['security' => 'schemeName']],
      *                         'definitions' => [['name' => 'definitionName']]
      *                     ]
      */
@@ -1254,7 +1254,12 @@ class SDK
             }
         }
 
-        return isset($excludeIndex['types'][$this->language->getMethodType($method, $this->spec) ?: '']);
+        if (isset($excludeIndex['types'][$this->language->getMethodType($method, $this->spec) ?: ''])) {
+            return true;
+        }
+
+        // A method that requires a scheme this SDK cannot supply can never succeed.
+        return \array_intersect_key($excludeIndex['securities'], \array_flip($method->requiredSecuritySchemeNames())) !== [];
     }
 
     protected function getExcludedDefinitions(): array
@@ -1273,6 +1278,7 @@ class SDK
             'features' => [],
             'methods' => [],
             'types' => [],
+            'securities' => [],
             'definitions' => [],
         ];
 
@@ -1295,6 +1301,10 @@ class SDK
 
             if (isset($method['type'])) {
                 $this->excludeIndex['types'][$method['type']] = true;
+            }
+
+            if (isset($method['security'])) {
+                $this->excludeIndex['securities'][$method['security']] = true;
             }
         }
 

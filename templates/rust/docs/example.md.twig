@@ -1,5 +1,5 @@
 ```rust
-{% set crateName = sdk.cratePackage | default('appwrite') | rustCrateName %}
+{% set crateName = sdk.cratePackage | default(language.params.cratePackage) | rustCrateName %}
 {% set hasFileParam = (method | parameters('all')) | filter((param) => (param | schemaType) == 'file') | length > 0 %}
 use {{ crateName }}::Client;
 use {{ crateName }}::services::{{ service.name | caseUcfirst }};

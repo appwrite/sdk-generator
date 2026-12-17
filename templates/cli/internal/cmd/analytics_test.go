@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -160,6 +161,37 @@ func TestPushAnalyticsCreatesAndPatches(t *testing.T) {
 		if _, sent := patch.Body[key]; sent {
 			t.Errorf("patch sent %q, which the config does not set, so it would overwrite the server's value", key)
 		}
+	}
+}
+
+// A push the server refuses printed its failure and still exited zero, so a CI
+// job saw it as a success. The error is what sets the exit status.
+func TestAFailedPushReturnsAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"not found","code":404}`))
+
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"message":"refused","code":400}`))
+	}))
+	t.Cleanup(server.Close)
+
+	analyticsProject(t, server.URL, `[{"$id":"fresh","name":"Fresh","domain":"fresh.example.com"}]`)
+
+	var failure error
+	out := runAnalytics(t, func(command *cobra.Command) error {
+		failure = runPushSimple(command, simpleResourceNamed(t, "analytics"))
+
+		return nil
+	})
+	if !errors.Is(failure, errPushFailed) {
+		t.Fatalf("err = %v, want the push failure\n%s", failure, out)
+	}
+	if !strings.Contains(out, "refused") {
+		t.Errorf("the server's reason was not printed:\n%s", out)
 	}
 }
 

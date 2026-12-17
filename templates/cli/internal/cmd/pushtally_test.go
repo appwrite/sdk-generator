@@ -47,6 +47,15 @@ func TestSomePushedReportsTheCount(t *testing.T) {
 	}
 }
 
+func TestPushFailedCountsAgreeWithTheirNouns(t *testing.T) {
+	if got := pushFailed(1, "function", "functions").Error(); got != "push failed for 1 function" {
+		t.Errorf("one failure: %q", got)
+	}
+	if got := pushFailed(2, "function", "functions").Error(); got != "push failed for 2 functions" {
+		t.Errorf("two failures: %q", got)
+	}
+}
+
 // syncHint is user-visible output the CLI builds are compared on, so the wording
 // is pinned rather than left to whatever the identity happens to produce.
 func TestSyncHintWordsBothTheCommandAndTheResource(t *testing.T) {

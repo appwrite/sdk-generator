@@ -828,6 +828,57 @@
         }
       }
     },
+    "\/mock\/tests\/general\/excluded-security": {
+      "post": {
+        "summary": "Create Excluded Security Fixture",
+        "operationId": "generalCreateZzexcludedsecurityfixture",
+        "tags": [
+          "general"
+        ],
+        "description": "Fixture-only general method used to verify exclusion of methods that require a security scheme.",
+        "x-appwrite": {
+          "demo": "general\/excluded-security.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server",
+            "console"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          },
+          "methods": [
+            {
+              "name": "createZzexcludedsecurityfixture",
+              "namespace": "general",
+              "platforms": [
+                "client",
+                "server",
+                "console"
+              ],
+              "auth": {
+                "Project": []
+              }
+            }
+          ]
+        },
+        "security": [
+          {
+            "Project": [],
+            "Zzexcludedscheme": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        }
+      }
+    },
     "\/mock\/tests\/general\/excluded-method": {
       "post": {
         "summary": "Create Excluded General Fixture",
@@ -4235,6 +4286,12 @@
         "type": "apiKey",
         "name": "X-Appwrite-Session",
         "description": "The user session to authenticate with",
+        "in": "header"
+      },
+      "Zzexcludedscheme": {
+        "type": "apiKey",
+        "name": "X-Appwrite-Zzexcludedscheme",
+        "description": "Fixture-only header required by a method the SDKs exclude.",
         "in": "header"
       },
       "Zzserveronlyheader": {

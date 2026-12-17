@@ -8,10 +8,14 @@
 # which otherwise crashes Chrome with SIGABRT).
 set -e
 
+# Chrome is pinned: `flutter test --platform chrome --wasm` hangs until the job
+# times out on Chrome 159, which became the current stable on 2026-12-08.
+CHROME_VERSION=158.0.8127.107
+
 apt-get update -qq
 apt-get install -y -qq wget gnupg >/dev/null
-wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-apt-get install -y -qq ./google-chrome-stable_current_amd64.deb >/dev/null
+wget -q "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_${CHROME_VERSION}-1_amd64.deb"
+apt-get install -y -qq "./google-chrome-stable_${CHROME_VERSION}-1_amd64.deb" >/dev/null
 
 cat > /usr/local/bin/chrome-nosandbox <<'WRAP'
 #!/bin/sh

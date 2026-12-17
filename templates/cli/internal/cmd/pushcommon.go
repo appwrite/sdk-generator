@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -20,7 +21,7 @@ import (
 
 // pushTally is the closing count of a push. Zero pushed is informational when
 // nothing failed -- the usual reason to push nothing is that everything already
-// matched, and the command exits zero either way.
+// matched, and the command exits zero.
 type pushTally struct {
 	Pushed int
 	Failed int
@@ -36,6 +37,22 @@ func (t pushTally) report(out io.Writer, plural string) {
 	default:
 		output.Success(out, "Successfully pushed %d %s.", t.Pushed, plural)
 	}
+}
+
+// errPushFailed marks a push that finished with resources it could not push or
+// deploy. Each failure is printed where it happens and the rest of the push
+// carries on, so this comes last and exists for the exit status: a CI job that
+// reads only that saw a failed push as a successful one.
+var errPushFailed = errors.New("push failed")
+
+// pushFailed is the error a push returns once count resources have failed.
+func pushFailed(count int, singular, plural string) error {
+	noun := plural
+	if count == 1 {
+		noun = singular
+	}
+
+	return fmt.Errorf("%w for %d %s", errPushFailed, count, noun)
 }
 
 // Shared foundation for every `push` subcommand: pick the resources, show what

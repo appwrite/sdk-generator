@@ -8,13 +8,13 @@
 //!
 //! ```toml
 //! [dependencies]
-//! {{ sdk.cratePackage | default('appwrite') }} = "{{ sdk.version }}"
+//! {{ sdk.cratePackage | default(language.params.cratePackage) }} = "{{ sdk.version }}"
 //! ```
 //!
 //! ## Usage
 //!
 //! ```rust
-//! use {{ sdk.cratePackage | default('appwrite') | rustCrateName }}::Client;
+//! use {{ sdk.cratePackage | default(language.params.cratePackage) | rustCrateName }}::Client;
 //!
 //! #[tokio::main]
 //! async fn main() -> Result<(), Box<dyn std::error::Error>> {

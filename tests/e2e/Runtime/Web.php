@@ -59,6 +59,7 @@ final class Web
                 ...Output::EXCEPTION_RESPONSES,
                 ...Output::ENDPOINT_RESPONSES,
                 ...Output::REALTIME_RESPONSES,
+                ...Output::REALTIME_SOCKET_ERROR_RESPONSES,
                 ...Output::QUERY_HELPER_RESPONSES,
                 ...Output::QUERY_TRANSPORT_RESPONSES,
                 ...Output::PERMISSION_HELPER_RESPONSES,
@@ -78,6 +79,10 @@ final class Web
                 ...Output::FOO_RESPONSES,
                 ...Output::ID_HELPER_RESPONSES,
                 'MQTT chunks requested: 0',
+                // An app importing Client + Foo from the npm ESM build bundles
+                // only the modules those need: no other service, no mqtt.js.
+                'Tree-shaken SDK modules: client.js, id.js, query.js, services/foo.js, vendor/tslib.es6.js',
+                'Tree-shaken dependencies: bignumber.js, json-bigint',
             ],
         );
 

@@ -174,6 +174,7 @@ final class RuntimeTest extends TestCase
                 ],
                 'methods' => [
                     ['name' => 'createExcludedGeneralFixture'],
+                    ['security' => 'Zzexcludedscheme'],
                 ],
             ])
             ->setTest('true');

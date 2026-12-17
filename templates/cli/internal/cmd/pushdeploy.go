@@ -555,10 +555,6 @@ type deployOptions struct {
 	// Logs streams the deployment's build log while it builds; --no-logs
 	// reports status transitions only.
 	Logs bool
-	// FailOnError returns an error when any selected resource fails. Ordinary
-	// multi-resource push commands keep reporting a summary so other resources
-	// can finish; init --deploy needs a failing exit status for its one resource.
-	FailOnError bool
 }
 
 func newPushDeployableCommand(resource deployable) *cobra.Command {
@@ -756,9 +752,8 @@ func runPushDeployable(
 	}
 
 	summary.report(command, resource, options.Async, time.Since(started))
-	if options.FailOnError && len(summary.Failed) > 0 {
-		return fmt.Errorf("failed to deploy %s: %s",
-			resource.Singular, summary.Failed[0].Reason)
+	if len(summary.Failed) > 0 {
+		return pushFailed(len(summary.Failed), resource.Singular, resource.Label)
 	}
 
 	return nil

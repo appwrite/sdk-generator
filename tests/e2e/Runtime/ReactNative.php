@@ -83,7 +83,7 @@ final class ReactNative
                 'docker run --rm -v $(pwd):/app -w /app/tests/e2e/languages/react-native/push node:22 sh -c "npm install && npm run build"',
             ],
             command: 'docker run --network="mockapi" --rm -v $(pwd):/app -e NODE_PATH=/app/tests/e2e/sdks/react-native/node_modules -w /app/tests/e2e/languages/react-native/push node:22 node dist/push.node.bundle.cjs'
-                . ' && docker run --network="mockapi" --rm -v $(pwd):/app -w /app/tests/e2e/languages/react-native/android-test alvrme/alpine-android:android-CinnamonBun-jdk17 sh -c "./gradlew testDebugUnitTest --stacktrace 1>&2 && cat result.txt"',
+                . ' && docker run --network="mockapi" --rm -v $(pwd):/app -e GRADLE_USER_HOME=/app/.gradle-home -w /app/tests/e2e/languages/react-native/android-test alvrme/alpine-android:android-CinnamonBun-jdk17 sh -c "./gradlew testDebugUnitTest --stacktrace 1>&2 && cat result.txt"',
             expected: [
                 ...Output::PUSH_RESPONSES,
                 ...Output::PUSH_SESSION_COOKIE_RESPONSES,

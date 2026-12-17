@@ -2,8 +2,8 @@
 
 ![License](https://img.shields.io/badge/license-{{ spec.info.license.name|replace({'-': '--', '_': '__'})|url_encode }}-blue.svg)
 ![Version](https://img.shields.io/badge/api%20version-{{ spec.info.version }}-blue.svg)
-[![Crates.io](https://img.shields.io/crates/v/{{ sdk.cratePackage | default('appwrite') }}.svg)](https://crates.io/crates/{{ sdk.cratePackage | default('appwrite') }})
-[![Documentation](https://docs.rs/{{ sdk.cratePackage | default('appwrite') }}/badge.svg)](https://docs.rs/{{ sdk.cratePackage | default('appwrite') }})
+[![Crates.io](https://img.shields.io/crates/v/{{ sdk.cratePackage | default(language.params.cratePackage) }}.svg)](https://crates.io/crates/{{ sdk.cratePackage | default(language.params.cratePackage) }})
+[![Documentation](https://docs.rs/{{ sdk.cratePackage | default(language.params.cratePackage) }}/badge.svg)](https://docs.rs/{{ sdk.cratePackage | default(language.params.cratePackage) }})
 {% if sdk.warning %}
 
 {{ sdk.warning|raw }}
@@ -21,14 +21,14 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-{{ sdk.cratePackage | default('appwrite') }} = "{{ sdk.version }}"
+{{ sdk.cratePackage | default(language.params.cratePackage) }} = "{{ sdk.version }}"
 tokio = { version = "1.48", features = ["full"] }
 ```
 
 Or using `cargo add`:
 
 ```bash
-cargo add {{ sdk.cratePackage | default('appwrite') }}
+cargo add {{ sdk.cratePackage | default(language.params.cratePackage) }}
 cargo add tokio --features full
 ```
 

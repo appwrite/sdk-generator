@@ -268,14 +268,18 @@ func runPushSimple(command *cobra.Command, resource simpleResource) error {
 		pushed++
 	}
 
-	// A failed push is reported and counted, never returned: the command exits
-	// zero here, and a partial push has already changed the project.
+	// Failures are counted rather than returned as they happen: a partial push
+	// has already changed the project, so the rest still go through.
 	pushTally{Pushed: pushed, Failed: len(failures)}.report(out, resource.Label)
 
 	if app.Flags().Verbose {
 		for _, failure := range failures {
 			output.Failure(out, "%s", failure)
 		}
+	}
+
+	if len(failures) > 0 {
+		return pushFailed(len(failures), resource.Singular, resource.Label)
 	}
 
 	return nil

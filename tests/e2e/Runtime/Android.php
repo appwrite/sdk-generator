@@ -24,7 +24,7 @@ final class Android
             build: [
                 'php tests/e2e/languages/kotlin/java-examples.php tests/e2e/sdks/android/docs/examples/java tests/e2e/languages/android/build/examples "android.content.Context context, androidx.activity.ComponentActivity activity"',
             ],
-            command: 'docker run --network="mockapi" --rm -v $(pwd):/app -w /app/tests/e2e/languages/android alvrme/alpine-android:android-21-jdk17 sh -c "sh ../../sdks/android/gradlew :library:testDebugUnitTest --stacktrace 1>&2 && cat result.txt"',
+            command: 'docker run --network="mockapi" --rm -v $(pwd):/app -e GRADLE_USER_HOME=/app/.gradle-home -w /app/tests/e2e/languages/android alvrme/alpine-android:android-21-jdk17 sh -c "sh ../../sdks/android/gradlew :library:testDebugUnitTest --stacktrace 1>&2 && cat result.txt"',
             expected: [
                 ...Output::PING_RESPONSE,
                 ...Output::FOO_RESPONSES,
@@ -86,7 +86,7 @@ final class Android
             build: [
                 'php tests/e2e/languages/kotlin/java-examples.php tests/e2e/sdks/android/docs/examples/java tests/e2e/languages/android/build/examples "android.content.Context context, androidx.activity.ComponentActivity activity"',
             ],
-            command: 'docker run --rm --network="mockapi" -v $(pwd):/app -w /app/tests/e2e/languages/android alvrme/alpine-android:android-CinnamonBun-jdk17 sh -c "sh ../../sdks/android/gradlew :library:lintDebug :library:testR8UnitTest --stacktrace 1>&2 && cat result.txt"',
+            command: 'docker run --rm --network="mockapi" -v $(pwd):/app -e GRADLE_USER_HOME=/app/.gradle-home -w /app/tests/e2e/languages/android alvrme/alpine-android:android-CinnamonBun-jdk17 sh -c "sh ../../sdks/android/gradlew :library:lintDebug :library:testR8UnitTest --stacktrace 1>&2 && cat result.txt"',
             expected: [
                 ...Output::PING_RESPONSE,
                 ...Output::FOO_RESPONSES,
