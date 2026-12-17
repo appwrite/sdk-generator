@@ -6,15 +6,28 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
 	"github.com/sigstore/sigstore-go/pkg/verify"
 )
 
 const signedManifest = "5f4dcc3b5aa765d61d8327deb882cf99a1b2c3d4e5f60718293a4b5c6d7e8f90  appwrite-cli-linux-x64\n"
+
+// A checksums.txt that goreleaser's own release workflow signed with
+// `cosign sign-blob --bundle`, the same shape publish.yml produces, recorded
+// with the production Sigstore trusted root.
+const (
+	recordedReleaseDirectory = "testdata/releasesignature"
+	recordedReleaseSubject   = "https://github.com/goreleaser/goreleaser/.github/workflows/release.yml@refs/tags/v2.20.6"
+	recordedReleaseTag       = "v2.20.6"
+	recordedReleaseTrigger   = "push"
+)
 
 func newVirtualSigstore(t *testing.T) *ca.VirtualSigstore {
 	t.Helper()
@@ -67,6 +80,28 @@ func virtualReleaseIdentity(t *testing.T, version string) verify.CertificateIden
 	identity.Extensions = certificate.Extensions{}
 
 	return identity
+}
+
+func readRecordedRelease(t *testing.T, name string) []byte {
+	t.Helper()
+
+	contents, err := os.ReadFile(filepath.Join(recordedReleaseDirectory, name))
+	if err != nil {
+		t.Fatalf("cannot read the recorded release %s: %v", name, err)
+	}
+
+	return contents
+}
+
+func recordedTrustedRoot(t *testing.T) *root.TrustedRoot {
+	t.Helper()
+
+	trusted, err := root.NewTrustedRootFromJSON(readRecordedRelease(t, "trusted_root.json"))
+	if err != nil {
+		t.Fatalf("cannot load the recorded trusted root: %v", err)
+	}
+
+	return trusted
 }
 
 func TestReleaseSigningIdentityIsThePublishWorkflowAtTheBareTag(t *testing.T) {
@@ -223,6 +258,87 @@ func TestChecksumsSignatureRejectsAMissingOrInvalidBundle(t *testing.T) {
 				t.Errorf("the error does not name %s: %v", checksumsSignatureAsset, err)
 			}
 		})
+	}
+}
+
+func TestARecordedReleaseBundleVerifies(t *testing.T) {
+	identity, err := workflowCertificateIdentity(recordedReleaseSubject, recordedReleaseTag, recordedReleaseTrigger)
+	if err != nil {
+		t.Fatalf("workflowCertificateIdentity: %v", err)
+	}
+
+	err = verifyChecksumsSignature(
+		readRecordedRelease(t, checksumsAsset),
+		readRecordedRelease(t, checksumsSignatureAsset),
+		identity,
+		recordedTrustedRoot(t))
+	if err != nil {
+		t.Fatalf("a real release bundle failed the production verifier: %v", err)
+	}
+}
+
+func TestARecordedReleaseBundleRejectsAnotherSigner(t *testing.T) {
+	tests := []struct {
+		name    string
+		subject string
+		tag     string
+		trigger string
+	}{
+		{
+			name:    "another release",
+			subject: strings.Replace(recordedReleaseSubject, recordedReleaseTag, "v2.20.5", 1),
+			tag:     recordedReleaseTag,
+			trigger: recordedReleaseTrigger,
+		},
+		{
+			name:    "another workflow",
+			subject: strings.Replace(recordedReleaseSubject, "release.yml", "publish.yml", 1),
+			tag:     recordedReleaseTag,
+			trigger: recordedReleaseTrigger,
+		},
+		{
+			name:    "another source ref",
+			subject: recordedReleaseSubject,
+			tag:     "v2.20.5",
+			trigger: recordedReleaseTrigger,
+		},
+		{
+			name:    "the trigger publish.yml runs on",
+			subject: recordedReleaseSubject,
+			tag:     recordedReleaseTag,
+			trigger: releaseWorkflowTrigger,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			identity, err := workflowCertificateIdentity(test.subject, test.tag, test.trigger)
+			if err != nil {
+				t.Fatalf("workflowCertificateIdentity: %v", err)
+			}
+
+			err = verifyChecksumsSignature(
+				readRecordedRelease(t, checksumsAsset),
+				readRecordedRelease(t, checksumsSignatureAsset),
+				identity,
+				recordedTrustedRoot(t))
+			if err == nil {
+				t.Fatalf("the recorded bundle verified as %s (%s, %s)", test.subject, test.tag, test.trigger)
+			}
+		})
+	}
+}
+
+func TestARecordedReleaseBundleRejectsATamperedManifest(t *testing.T) {
+	identity, err := workflowCertificateIdentity(recordedReleaseSubject, recordedReleaseTag, recordedReleaseTrigger)
+	if err != nil {
+		t.Fatalf("workflowCertificateIdentity: %v", err)
+	}
+	tampered := append(readRecordedRelease(t, checksumsAsset), []byte("0000  extra\n")...)
+
+	err = verifyChecksumsSignature(tampered, readRecordedRelease(t, checksumsSignatureAsset), identity, recordedTrustedRoot(t))
+	if err == nil {
+		t.Fatal("a manifest altered after signing verified")
 	}
 }
 

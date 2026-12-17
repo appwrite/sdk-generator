@@ -1176,6 +1176,21 @@ class CLI extends Go
             ],
             [
                 'scope'         => 'copy',
+                'destination'   => 'internal/cmd/testdata/releasesignature/checksums.txt',
+                'template'      => 'cli/internal/cmd/testdata/releasesignature/checksums.txt',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/testdata/releasesignature/checksums.txt.sigstore.json',
+                'template'      => 'cli/internal/cmd/testdata/releasesignature/checksums.txt.sigstore.json',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/testdata/releasesignature/trusted_root.json',
+                'template'      => 'cli/internal/cmd/testdata/releasesignature/trusted_root.json',
+            ],
+            [
+                'scope'         => 'copy',
                 'destination'   => 'internal/cmd/reportargs_test.go',
                 'template'      => 'cli/internal/cmd/reportargs_test.go',
             ],
