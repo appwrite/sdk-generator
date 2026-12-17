@@ -2,8 +2,6 @@
 
 namespace Utopia\MockServer\Utopia;
 
-use Utopia\Config\Config;
-
 // Taken from app/config/errors.php
 const errorConfig = [
     /** General Errors */
@@ -103,6 +101,13 @@ const errorConfig = [
         'code' => 405,
     ],
 
+    /** Storage */
+    Exception::STORAGE_FILE_NOT_FOUND => [
+        'name' => Exception::STORAGE_FILE_NOT_FOUND,
+        'description' => 'The requested file could not be found.',
+        'code' => 404,
+    ],
+
     /** Functions  */
     Exception::FUNCTION_NOT_FOUND => [
         'name' => Exception::FUNCTION_NOT_FOUND,
@@ -144,13 +149,16 @@ class Exception extends \Exception
     public const GENERAL_USAGE_DISABLED            = 'general_usage_disabled';
     public const GENERAL_NOT_IMPLEMENTED           = 'general_not_implemented';
 
+    /** Storage */
+    public const STORAGE_FILE_NOT_FOUND            = 'storage_file_not_found';
+
     /** Functions */
     public const FUNCTION_NOT_FOUND                = 'function_not_found';
 
     protected $type = '';
     protected $errors = [];
 
-    public function __construct(string $type = Exception::GENERAL_UNKNOWN, string $message = null, int $code = null, \Throwable $previous = null)
+    public function __construct(string $type = Exception::GENERAL_UNKNOWN, ?string $message = null, ?int $code = null, ?\Throwable $previous = null)
     {
         $this->errors = errorConfig;
         $this->type = $type;

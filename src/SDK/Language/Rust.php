@@ -6,7 +6,6 @@ use Utopia\OpenAPI\Model\ArraySchema;
 use Utopia\OpenAPI\Model\Operation;
 use Utopia\OpenAPI\Model\Parameter;
 use Utopia\OpenAPI\Model\Schema;
-use Utopia\OpenAPI\Model\StringSchema;
 use Utopia\OpenAPI\Specification;
 use Override;
 use Appwrite\SDK\Language;
@@ -19,13 +18,14 @@ class Rust extends Language
     protected const RUSTFMT_CHAIN_WIDTH = 60;
 
     #[Override]
-    protected $params = [
-        "cratePackage" => "packageName",
-    ];
+    public function getParams(): array
+    {
+        $params = parent::getParams();
+        $params['cratePackage'] ??= ($params['namespace'] ?? '') ?: 'appwrite';
 
-    /**
-     * @return $this
-     */
+        return $params;
+    }
+
     public function setCratePackage(string $name): self
     {
         $this->setParam("cratePackage", $name);
@@ -194,8 +194,13 @@ class Rust extends Language
             ],
             [
                 "scope" => "default",
-                "destination" => "src/query.rs",
-                "template" => "rust/src/query.rs.twig",
+                "destination" => "src/query/mod.rs",
+                "template" => "rust/src/query/mod.rs.twig",
+            ],
+            [
+                "scope" => "default",
+                "destination" => "src/query/builder.rs",
+                "template" => "rust/src/query/builder.rs.twig",
             ],
             [
                 "scope" => "default",
@@ -257,11 +262,6 @@ class Rust extends Language
                 "scope" => "enum",
                 "destination" => "src/enums/{{ enum.title | caseSnake }}.rs",
                 "template" => "rust/src/enums/enum.rs.twig",
-            ],
-            [
-                "scope" => "copy",
-                "destination" => "tests/tests.rs",
-                "template" => "rust/tests/tests.rs",
             ],
             [
                 "scope" => "default",
@@ -332,7 +332,7 @@ class Rust extends Language
 
         $output = "";
 
-        if (empty($example) && $example !== 0 && $example !== false) {
+        if ($example === null || $example === '') {
             switch ($type) {
                 case self::TYPE_NUMBER:
                 case self::TYPE_INTEGER:
@@ -372,6 +372,9 @@ class Rust extends Language
                 case self::TYPE_ARRAY:
                     if (\is_string($example) && $this->isPermissionString($example)) {
                         return $this->getPermissionExample($example);
+                    }
+                    if (\is_string($example) && $this->isQueryString($example)) {
+                        return $this->getQueryExample($example, '        ');
                     }
 
                     $items = $this->getArraySchema($param) ?? $this->getSchema($param);
@@ -539,6 +542,10 @@ class Rust extends Language
             new TwigFilter("returnType", fn(Operation $method, Specification $spec, string $namespace, string $generic = "serde_json::Value"): string => $this->getReturnType($method, $spec)),
             new TwigFilter("caseEnumKey", fn(string $value): string => $this->toPascalCase($value)),
             new TwigFilter("docsArgumentExample", function (Schema|Parameter $param, string $crateName): string {
+                if ($this->shouldOmitExample($param)) {
+                    return 'None';
+                }
+
                 if ($this->getSchemaType($param) === self::TYPE_FILE) {
                     $value = $this->toCaseSnake($param instanceof Parameter ? $param->name : 'file');
                     if (isset($this->getIdentifierOverrides()[$value])) {
@@ -590,6 +597,7 @@ class Rust extends Language
             }, ["is_safe" => ["html"]]),
             new TwigFilter("inputType", fn(Schema|Parameter $property, ?Specification $spec = null, string $generic = "serde_json::Value"): string => $this->getInputType($property, $spec)),
             new TwigFilter("paramValue", fn(Schema|Parameter $property, string $paramName, ?Specification $spec = null): string => $this->getParamValue($property, $paramName, $spec), ["is_safe" => ["html"]]),
+            new TwigFilter("rustDefault", fn(Schema $property, ?Specification $spec = null): string => $this->getRustDefault($property, $spec), ["is_safe" => ["html"]]),
             new TwigFilter("rustType", fn($value): string|array => str_replace(['&lt;', '&gt;'], ['<', '>'], $value), ["is_safe" => ["html"]]),
             new TwigFilter("rustCrateName", fn($value): string|array => str_replace('-', '_', $value)),
             new TwigFilter("stripProtocol", fn($value): string|array => str_replace(['https://', 'http://'], '', $value)),
@@ -597,7 +605,7 @@ class Rust extends Language
     }
 
     /**
-     * Layout a function signature the way rustfmt 1.83 does at max_width 100.
+     * Layout a function signature the way rustfmt 1.88 does at max_width 100.
      *
      * @param list<string> $params
      */
@@ -621,7 +629,7 @@ class Rust extends Language
     }
 
     /**
-     * Layout a function call the way rustfmt 1.83 does (fn_call_width 60, max_width 100).
+     * Layout a function call the way rustfmt 1.88 does (fn_call_width 60, max_width 100).
      *
      * @param list<string> $args
      */
@@ -696,7 +704,7 @@ class Rust extends Language
     }
 
     /**
-     * Layout `let path = "...".to_string().replace(...)` the way rustfmt 1.83 does.
+     * Layout `let path = "...".to_string().replace(...)` the way rustfmt 1.88 does.
      *
      * @param list<string> $replaces Each entry starts with `.replace(...)`
      */
@@ -802,6 +810,18 @@ class Rust extends Language
             return $expr;
         }
 
+        // A call taking one argument too long for its line, such as
+        // `&Client::encode_path(&self.client...)`: rustfmt puts the argument
+        // on its own lines inside the call, with a trailing comma.
+        $argument = $this->rustfmtSingleCallArgument($expr);
+        if ($argument !== null) {
+            $callee = substr($expr, 0, strlen($expr) - strlen($argument) - 1);
+
+            return $callee . "\n"
+                . str_repeat(' ', $indent + 4) . $this->rustfmtChainExpr($indent + 4, $argument) . ",\n"
+                . str_repeat(' ', $indent) . ')';
+        }
+
         $segments = preg_split('/(?=\.[A-Za-z_])/', $expr, -1, PREG_SPLIT_NO_EMPTY);
         if ($segments === false || count($segments) < 2) {
             return $expr;
@@ -810,6 +830,43 @@ class Rust extends Language
         $inner = str_repeat(' ', $indent + 4);
 
         return $segments[0] . "\n" . $inner . implode("\n" . $inner, array_slice($segments, 1));
+    }
+
+    /**
+     * The argument of `path(argument)` when the expression is exactly one
+     * call of a plain path with one argument, or null otherwise.
+     */
+    protected function rustfmtSingleCallArgument(string $expr): ?string
+    {
+        if (preg_match('/^&?[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*\(/', $expr, $match) !== 1 || !str_ends_with($expr, ')')) {
+            return null;
+        }
+
+        $argument = substr($expr, strlen($match[0]), -1);
+        $depth = 0;
+        $quoted = false;
+        for ($i = 0, $length = strlen($argument); $i < $length; $i++) {
+            $char = $argument[$i];
+            if ($quoted) {
+                if ($char === '\\') {
+                    $i++;
+                } elseif ($char === '"') {
+                    $quoted = false;
+                }
+                continue;
+            }
+            if ($char === '"') {
+                $quoted = true;
+            } elseif ($char === '(') {
+                $depth++;
+            } elseif ($char === ')' && --$depth < 0) {
+                return null;
+            } elseif ($char === ',' && $depth === 0) {
+                return null;
+            }
+        }
+
+        return $depth === 0 && !$quoted ? $argument : null;
     }
 
     protected function rustfmtMatchArm(int $indent, string $pattern, string $value): string
@@ -863,6 +920,61 @@ class Rust extends Language
         return $this->rustfmtCall($indent, 'next.config.headers.insert', $args);
     }
 
+    protected function getRustDefault(Schema $property, ?Specification $spec = null): string
+    {
+        $value = $this->getModelDefault($this->getSchema($property), true);
+        $json = is_array($value) && $this->getSchemaType($property) === self::TYPE_OBJECT
+            ? $this->getRustJsonMap($value)
+            : $this->getRustJson($value);
+
+        return match ($this->getTypeName($property, $spec)) {
+            'String' => $json . '.to_string()',
+            'i64', 'bool' => $json,
+            'f64' => is_float($value) ? $json : $json . '.0',
+            'serde_json::Value' => 'serde_json::json!(' . $json . ')',
+            default => 'serde_json::from_value(serde_json::json!(' . $json . ')).unwrap()',
+        };
+    }
+
+    protected function getRustJson(mixed $value): string
+    {
+        return match (true) {
+            is_string($value) => $this->getRustString($value),
+            is_array($value) && array_is_list($value) => '[' . implode(', ', array_map($this->getRustJson(...), $value)) . ']',
+            is_array($value) => $this->getRustJsonMap($value),
+            default => json_encode($value, JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
+        };
+    }
+
+    protected function getRustJsonMap(array $value): string
+    {
+        $pairs = [];
+        foreach ($value as $key => $item) {
+            $pairs[] = $this->getRustString((string) $key) . ': ' . $this->getRustJson($item);
+        }
+
+        return '{' . implode(', ', $pairs) . '}';
+    }
+
+    protected function getRustString(string $value): string
+    {
+        $escaped = preg_replace_callback(
+            '/[\\\\"\x00-\x1f\x7f]/',
+            static fn(array $match): string => match ($match[0]) {
+                '\\' => '\\\\',
+                '"' => '\\"',
+                "\n" => '\\n',
+                "\r" => '\\r',
+                "\t" => '\\t',
+                "\0" => '\\0',
+                default => sprintf('\\u{%02x}', ord($match[0])),
+            },
+            $value,
+        );
+
+        return '"' . $escaped . '"';
+    }
+
     /**
      * Snake-case using the same algorithm as the caseSnake Twig filter (SDK.php),
      * so PHP-generated variable references match template-generated declarations.
@@ -898,5 +1010,32 @@ class Rust extends Language
                 default => "serde_json::Value::Null",
             },
         };
+    }
+
+    #[Override]
+    public function postGenerate(string $target): void
+    {
+        $legacy = $target . '/src/query.rs';
+        if (\is_file($legacy) && \is_dir($target . '/src/query')) {
+            \unlink($legacy);
+        }
+    }
+
+    #[Override]
+    protected function getQueryCall(string $method, string $arguments, string $lang = ''): string
+    {
+        return 'Query::' . \strtolower((string) \preg_replace('/(?<!^)[A-Z]/', '_$0', $method)) . '(' . $arguments . ').to_string()';
+    }
+
+    #[Override]
+    protected function getQueryListDelimiters(string $lang = ''): array
+    {
+        return ['vec![', ']'];
+    }
+
+    #[Override]
+    protected function hasQueryTrailingComma(string $lang = ''): bool
+    {
+        return true;
     }
 }

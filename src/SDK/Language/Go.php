@@ -6,6 +6,7 @@ use Utopia\OpenAPI\Model\ArraySchema;
 use Utopia\OpenAPI\Model\Operation;
 use Utopia\OpenAPI\Model\Parameter;
 use Utopia\OpenAPI\Model\Schema;
+use Utopia\OpenAPI\Model\StringSchema;
 use Utopia\OpenAPI\Specification;
 use Override;
 use Appwrite\SDK\Language;
@@ -107,6 +108,11 @@ class Go extends Language
                 'scope'         => 'default',
                 'destination'   => 'query/query.go',
                 'template'      => 'go/query.go.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'query/builder.go',
+                'template'      => 'go/query/builder.go.twig',
             ],
             [
                 'scope'         => 'default',
@@ -212,7 +218,10 @@ class Go extends Language
 
     public function getTypeName(Schema|Parameter $parameter, ?Specification $spec = null): string
     {
-        if (\str_contains($parameter->description, 'Collection attributes') || \str_contains($parameter->description, 'List of attributes')) {
+        if (
+            !$this->getArraySchema($parameter) instanceof StringSchema
+            && (\str_contains($parameter->description, 'Collection attributes') || \str_contains($parameter->description, 'List of attributes'))
+        ) {
             return '[]map[string]any';
         }
 
@@ -246,7 +255,7 @@ class Go extends Language
 
         $output = '';
 
-        if (empty($example) && $example !== 0 && $example !== false) {
+        if ($example === null || $example === '') {
             switch ($type) {
                 case self::TYPE_NUMBER:
                 case self::TYPE_INTEGER:
@@ -264,7 +273,6 @@ class Go extends Language
                 case self::TYPE_ARRAY:
                     $typeName = $this->getTypeName($param);
                     $output .= match ($typeName) {
-                        '[]string' => '[]string{"example"}',
                         '[]int', '[]int64', '[]float64' => $typeName . '{0}',
                         '[]bool' => $typeName . '{false}',
                         default => $typeName . '{}',
@@ -281,6 +289,10 @@ class Go extends Language
                     $output .= $example;
                     break;
                 case self::TYPE_ARRAY:
+                    if ($this->isQueryString((string) $example)) {
+                        $output .= $this->getQueryExample((string) $example, "\t\t");
+                        break;
+                    }
                     $values = \json_decode((string) $example, true);
                     if (\is_array($values) && \array_is_list($values)) {
                         $output .= $this->getTypeName($param) . '{' . \implode(', ', \array_map(
@@ -300,7 +312,7 @@ class Go extends Language
                     break;
                 case self::TYPE_OBJECT:
                     $value = \json_decode((string) $example, true);
-                    $output .= \is_array($value)
+                    $output .= \is_array($value) && $value !== []
                         ? $this->formatGoExampleValue($value)
                         : 'map[string]interface{}{}';
                     break;
@@ -331,7 +343,7 @@ class Go extends Language
 
             $items = [];
             foreach ($value as $key => $item) {
-                $items[] = \json_encode((string) $key, JSON_THROW_ON_ERROR)
+                $items[] = \json_encode((string) $key, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)
                     . ': ' . $this->formatGoExampleValue($item);
             }
 
@@ -342,7 +354,7 @@ class Go extends Language
             return 'nil';
         }
 
-        return \json_encode($value, JSON_THROW_ON_ERROR);
+        return \json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
     #[Override]
@@ -366,6 +378,7 @@ class Go extends Language
             new TwigFilter('returnType', fn(Operation $method, Specification $spec, string $namespace, string $generic = 'map[string]interface{}'): string => $this->getReturnType($method, $spec, $namespace, $generic)),
             new TwigFilter('caseEnumKey', fn(string $value): string => $this->toUpperSnakeCase($value)),
             new TwigFilter('goPackagePath', fn(array $sdk): string => $this->getPackagePath($sdk)),
+            new TwigFilter('goJsonString', fn(mixed $value): string => \json_encode(\json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ['is_safe' => ['html']]),
         ];
     }
 
@@ -427,5 +440,35 @@ class Go extends Language
             return 'models.Model';
         }
         return $models === [] ? 'interface{}' : 'models.' . $this->toPascalCase($models[0]);
+    }
+
+    #[Override]
+    protected function getQueryCall(string $method, string $arguments, string $lang = ''): string
+    {
+        return 'query.' . \ucfirst($method) . '(' . $arguments . ')';
+    }
+
+    #[Override]
+    protected function getQueryValueList(array $values, string $lang = ''): string
+    {
+        return '[]interface{}{' . \implode(', ', $values) . '}';
+    }
+
+    #[Override]
+    protected function getQueryListDelimiters(string $lang = ''): array
+    {
+        return ['[]string{', '}'];
+    }
+
+    #[Override]
+    protected function getQueryIndent(): string
+    {
+        return "\t";
+    }
+
+    #[Override]
+    protected function hasQueryTrailingComma(string $lang = ''): bool
+    {
+        return true;
     }
 }

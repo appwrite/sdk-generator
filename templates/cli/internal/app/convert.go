@@ -3,9 +3,12 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 // Conversions between what a flag can hold and what an SDK parameter declares.
@@ -87,6 +90,44 @@ func WriteFile(destination string, content *[]byte) error {
 	return os.WriteFile(destination, *content, 0o644)
 }
 
+// EmptyArray is the value a repeatable flag takes on its own to send an empty
+// array, which clears a list; omitting the flag sends nothing and keeps it.
+const EmptyArray = "[]"
+
+// StringSlice hands a repeatable flag's values to the SDK, turning a lone
+// EmptyArray into a non-nil empty slice so the API receives [] rather than a
+// one-entry list or null.
+func StringSlice(raws []string) []string {
+	if isEmptyArray(raws) {
+		return []string{}
+	}
+
+	return raws
+}
+
+func isEmptyArray(raws []string) bool {
+	return len(raws) == 1 && strings.TrimSpace(raws[0]) == EmptyArray
+}
+
+func DecodeFlag[T any](command *cobra.Command, name string, raw string) (T, error) {
+	var value T
+	if !command.Flags().Changed(name) {
+		return value, nil
+	}
+
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+
+	if err := decoder.Decode(&value); err != nil {
+		return value, fmt.Errorf("expected JSON for --%s, got %q: %w", name, raw, err)
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return value, fmt.Errorf("expected one JSON value for --%s, got %q", name, raw)
+	}
+
+	return value, nil
+}
+
 // DecodeSlice parses each value of a repeatable flag into T.
 //
 // Needed where the SDK declares a slice such as []interface{}, []float64, or
@@ -97,6 +138,9 @@ func WriteFile(destination string, content *[]byte) error {
 func DecodeSlice[T any](raws []string) ([]T, error) {
 	if len(raws) == 0 {
 		return nil, nil
+	}
+	if isEmptyArray(raws) {
+		return []T{}, nil
 	}
 
 	decoded := make([]T, 0, len(raws))

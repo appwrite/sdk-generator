@@ -6,16 +6,26 @@ import type { Analytics } from './analytics';
  * through `Analytics.createEvent`.
  *
  * ```ts
- * const tracking = new Tracking(new Analytics(client), '<PROPERTY_ID>');
+ * const tracking = new Tracking(new Analytics(client), '<PROPERTY_ID>', {
+ *     appVersion: '1.4.0',
+ *     environment: 'production',
+ * });
  * tracking.start();
  * ```
  *
  * All helpers respect `navigator.doNotTrack === '1'` by default; opt out with
- * `respectDoNotTrack: false` in the constructor options.
+ * `respectDoNotTrack: false` in the constructor options. Automated browsers
+ * (`navigator.webdriver`, PhantomJS, Nightmare, Cypress) never send events.
  *
  * Engagement time follows Plausible's model: rather than one total at unload,
  * a delta is emitted at every natural checkpoint of the visit (tab hidden, SPA
  * route change, unload). See `enableAutoEngagementTime` for details.
+ *
+ * Every event carries `appVersion` and `environment` when they are set in the
+ * constructor options; props passed to an event win over them. A null or
+ * empty prop is left out and never overrides them. An event holds at most 16
+ * props: past that, `appVersion` is kept first, then the event's own props,
+ * then `environment`. Browser, OS and device come from the user agent.
  *
  * Auto-emitted event names follow `snake_case` + lowercase (`pageview`,
  * `outbound_link`, `file_download`, `screen_view`, etc.). Any prop keys use
@@ -30,6 +40,7 @@ export type TrackingEventOptions = {
     referrer?: string;
     scrollDepth?: number; // 0-100 percentage
     engagementTime?: number; // seconds since the previous flush
+    interactive?: boolean; // false keeps telemetry from ending a bounce
 };
 
 export type TrackingOptions = {
@@ -38,6 +49,19 @@ export type TrackingOptions = {
      * is set to `'1'`. Set to false to always fire regardless of the DNT signal.
      */
     respectDoNotTrack?: boolean;
+    /**
+     * Rewrites every URL the tracker reads from the page before sending it:
+     * the page URL, `document.referrer` and the `href` of clicked links.
+     * Use it to keep query strings or fragments that carry secrets (sign-in
+     * links, password resets, invites) out of your analytics, for example
+     * `(url) => url.split(/[?#]/)[0]`. URLs passed explicitly to `track()` or
+     * `pageview()` are sent as given. Defaults to sending URLs unchanged.
+     */
+    transformUrl?: (url: string) => string;
+    /** Sent as the `appVersion` prop on every event. */
+    appVersion?: string;
+    /** Sent as the `environment` prop on every event, e.g. `production` or `staging`. */
+    environment?: string;
 };
 
 export type OutboundTrackingOptions = {
@@ -148,12 +172,21 @@ const MULTI_PART_SUFFIXES = new Set([
 
 const SCROLL_DEPTH_THROTTLE_MS = 200;
 
+const isBlank = (value: unknown): boolean =>
+    value === undefined ||
+    value === null ||
+    String(value) === '' ||
+    String(value) === 'null';
+
 type Cleanup = () => void;
 
 export class Tracking {
     private readonly analytics: Analytics;
     private readonly propertyId: string;
     private readonly respectDoNotTrack: boolean;
+    private readonly transformUrl: (url: string) => string;
+    private readonly appVersion?: string;
+    private readonly environment?: string;
 
     private pageviewCleanups: Cleanup[] = [];
     private outboundCleanup?: Cleanup;
@@ -182,6 +215,13 @@ export class Tracking {
         this.analytics = analytics;
         this.propertyId = propertyId;
         this.respectDoNotTrack = options.respectDoNotTrack !== false;
+        this.transformUrl = options.transformUrl ?? ((url) => url);
+        this.appVersion = isBlank(options.appVersion)
+            ? undefined
+            : options.appVersion;
+        this.environment = isBlank(options.environment)
+            ? undefined
+            : options.environment;
     }
 
     /**
@@ -206,6 +246,21 @@ export class Tracking {
             return;
         }
         try {
+            const own = new Map(
+                Object.entries(options.props ?? {}).flatMap(([key, value]) =>
+                    isBlank(value) ? [] : [[key, String(value)] as const],
+                ),
+            );
+            // The endpoint rejects an event with more than 16 props, so the lowest priority go last.
+            const props = new Map<string, string>();
+            const appVersion = own.get('appVersion') ?? this.appVersion;
+            if (appVersion !== undefined) {
+                props.set('appVersion', appVersion);
+            }
+            own.forEach((value, key) => props.set(key, value));
+            if (this.environment !== undefined && !props.has('environment')) {
+                props.set('environment', this.environment);
+            }
             // Missing required params throw synchronously rather than rejecting.
             this.analytics
                 .createEvent({
@@ -213,14 +268,15 @@ export class Tracking {
                     name,
                     url: options.url ?? this.currentPageUrl(),
                     referrer: options.referrer,
+                    screenWidth: this.viewportWidth(),
                     scrollDepth: options.scrollDepth,
                     engagementTime: options.engagementTime,
+                    interactive: options.interactive,
                     // The endpoint takes props as a flat alternating key/value list.
-                    props: options.props
-                        ? Object.entries(options.props).flatMap(
-                              ([key, value]) => [key, String(value)],
-                          )
-                        : undefined,
+                    props:
+                        props.size > 0
+                            ? [...props].slice(0, 16).flat()
+                            : undefined,
                 })
                 .catch((error) => {
                     console.warn('Tracking: failed to send event', error);
@@ -238,8 +294,8 @@ export class Tracking {
             url: url ?? this.currentPageUrl(),
             referrer:
                 referrer ??
-                (typeof document !== 'undefined'
-                    ? document.referrer
+                (typeof document !== 'undefined' && document.referrer
+                    ? this.transformUrl(document.referrer)
                     : undefined),
         });
     }
@@ -257,19 +313,24 @@ export class Tracking {
             return;
         }
 
-        this.currentPath = this.currentPageUrl();
+        // Routes are compared untransformed, so a transform that drops the
+        // query or fragment can't hide navigations that change only those
+        this.currentPath = this.rawPageUrl();
         this.pageview();
 
         const handleNavigation = (): void => {
-            const nextPath = this.currentPageUrl();
+            const nextPath = this.rawPageUrl();
             if (nextPath === this.currentPath) {
                 return;
             }
-            const previous = this.currentPath;
+            const previous =
+                this.currentPath === undefined
+                    ? undefined
+                    : this.transformUrl(this.currentPath);
             this.currentPath = nextPath;
             this.flushScrollDepth(previous);
             this.flushEngagement(previous);
-            this.pageview(nextPath);
+            this.pageview(this.transformUrl(nextPath));
             // flushEngagement no longer auto-restarts the timer (see its
             // implementation note re: bfcache). SPA navigation stays on the
             // same document, so restart engagement tracking for the new
@@ -355,7 +416,8 @@ export class Tracking {
     /**
      * Enable click-based outbound link tracking. Detects anchor clicks that
      * navigate to a different origin and fires an `outbound_link` event
-     * (with `hostname` and `href` props) before the browser navigates.
+     * before the browser navigates. The event is recorded on the current page;
+     * the destination goes in the `hostname` and `href` props.
      */
     public enableAutoOutboundTracking(
         options: OutboundTrackingOptions = {},
@@ -379,8 +441,10 @@ export class Tracking {
                 return;
             }
             this.track('outbound_link', {
-                url: target.href,
-                props: { hostname: target.hostname, href: target.href },
+                props: {
+                    hostname: target.hostname,
+                    href: this.transformUrl(target.href),
+                },
             });
         };
 
@@ -405,7 +469,8 @@ export class Tracking {
     /**
      * Enable click-based download tracking. Detects anchor clicks that point
      * at a file whose extension appears in the configured list and fires a
-     * `file_download` event with `filename`, `extension` and `href` props.
+     * `file_download` event on the current page, with `filename`, `extension`
+     * and `href` props.
      */
     public enableAutoDownloadTracking(
         options: DownloadTrackingOptions = {},
@@ -439,8 +504,11 @@ export class Tracking {
                 return;
             }
             this.track('file_download', {
-                url: url.href,
-                props: { filename, extension, href: url.href },
+                props: {
+                    filename,
+                    extension,
+                    href: this.transformUrl(url.href),
+                },
             });
         };
 
@@ -620,20 +688,42 @@ export class Tracking {
     }
 
     private canTrack(): boolean {
-        if (!this.respectDoNotTrack) {
-            return true;
-        }
         if (typeof navigator === 'undefined') {
             return true;
         }
-        return navigator.doNotTrack !== '1';
+        // Plausible's automation check: test runners and headless browsers are not visitors.
+        const scope = globalThis as Record<string, unknown>;
+        if (
+            navigator.webdriver ||
+            scope._phantom ||
+            scope.callPhantom ||
+            scope.__nightmare ||
+            scope.Cypress
+        ) {
+            return false;
+        }
+        return !this.respectDoNotTrack || navigator.doNotTrack !== '1';
     }
 
     private currentPageUrl(): string {
+        const url = this.rawPageUrl();
+        return url === '' ? '' : this.transformUrl(url);
+    }
+
+    private rawPageUrl(): string {
         if (typeof window === 'undefined' || !window.location) {
             return '';
         }
         return window.location.href;
+    }
+
+    // The endpoint buckets this as viewport width in CSS pixels, so it is
+    // `innerWidth` rather than `screen.width` scaled by devicePixelRatio.
+    private viewportWidth(): number | undefined {
+        if (typeof window === 'undefined' || !window.innerWidth) {
+            return undefined;
+        }
+        return window.innerWidth;
     }
 
     private findAnchor(target: EventTarget | null): HTMLAnchorElement | null {
@@ -713,6 +803,7 @@ export class Tracking {
         this.track('scroll_depth', {
             url,
             scrollDepth: this.maxScrollDepth,
+            interactive: false,
         });
         this.maxScrollDepth = 0;
     }
@@ -749,6 +840,7 @@ export class Tracking {
             this.track('engagement_time', {
                 url,
                 engagementTime: seconds,
+                interactive: false,
             });
         }
         // NOTE: intentionally do NOT call startEngagement() here. flushEngagement

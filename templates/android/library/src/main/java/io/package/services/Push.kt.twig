@@ -8,15 +8,20 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+{% if services['analytics'] is defined %}
+import android.os.SystemClock
+{% endif %}
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.hivemq.client.mqtt.datatypes.MqttQos
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient
 import {{ sdk.namespace | caseDot }}.Client
-import {{ sdk.namespace | caseDot }}.ResolvedTopic
 import {{ sdk.namespace | caseDot }}.Service
 import {{ sdk.namespace | caseDot }}.Topic
+{% if services['analytics'] is defined %}
+import {{ sdk.namespace | caseDot }}.Tracking
+{% endif %}
 import {{ sdk.namespace | caseDot }}.exceptions.{{ spec.info.title | caseUcfirst }}Exception
 import org.json.JSONArray
 import org.json.JSONException
@@ -31,20 +36,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val LOG_TAG = "{{ spec.info.title | caseUcfirst }}Push"
 
 /** A background notification the user tapped. */
-data class PushNotificationOpened(
+data class PushNotificationOpened @JvmOverloads constructor(
     /** The topic the message was published to. */
     val topic: String,
     /** The `data` sent with the message (e.g. `createPush`), parsed; empty when it had none. */
     val data: Map<String, Any?>,
+    /** The {{ spec.info.title | caseUcfirst }} Messaging message id, when the message was sent through Messaging. */
+    val messageId: String? = null,
 ) {
     internal companion object {
         fun of(tap: PushTap): PushNotificationOpened {
-            val data = try {
-                JSONObject(tap.payload).optJSONObject("data")?.toMap()
+            val json = try {
+                JSONObject(tap.payload)
             } catch (e: JSONException) {
                 null
             }
-            return PushNotificationOpened(tap.topic, data ?: emptyMap())
+            return PushNotificationOpened(tap.topic, json?.optJSONObject("data")?.toMap() ?: emptyMap(), (json?.opt("messageId") as? String)?.takeIf { it.isNotEmpty() })
         }
 
         private fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associateWith { jsonValue(get(it)) }
@@ -261,8 +268,9 @@ class Push(
      * Run background delivery in a foreground service (with a quiet ongoing
      * notification), for immediate delivery even after the process is killed and during Doze,
      * instead of only the scheduled runs. Saved, so it applies after restarts too; call it from
-     * the foreground (Android 12+ refuses to start the service from the background). Apps that
-     * never enable it can remove the service from their merged manifest. It only affects
+     * the foreground (Android 12+ refuses to start the service from the background). It needs the
+     * `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_REMOTE_MESSAGING` permissions declared in the
+     * app's manifest, and reports to [onError] without them. It only affects
      * `background = true` subscriptions; `background = false` ones still deliver only while the
      * app process is alive.
      */
@@ -279,7 +287,7 @@ class Push(
      * push.getInitialNotification()?.let { openSale(it.data["saleId"]) }
      * ```
      */
-    fun getInitialNotification(): PushNotificationOpened? = PushTaps.take()?.let { PushNotificationOpened.of(it) }
+    fun getInitialNotification(): PushNotificationOpened? = PushTaps.take()?.let { opened(it) }
 
     /**
      * Call [callback] on the main thread each time the user taps a background notification while
@@ -292,7 +300,47 @@ class Push(
      * ```
      */
     fun onNotificationOpened(callback: (PushNotificationOpened) -> Unit): () -> Unit =
-        PushTaps.listen { callback(PushNotificationOpened.of(it)) }
+        PushTaps.listen { callback(opened(it)) }
+{% if services['analytics'] is defined %}
+
+    @Volatile
+    private var tracking: Tracking? = null
+
+    /**
+     * Send push analytics through [tracking]: `push_received` for each message a background
+     * subscription gets with a notification to show while the app is running, and `push_opened`
+     * for each tap reported by [getInitialNotification] or [onNotificationOpened], both with the
+     * message's `messageId`.
+     */
+    fun setTracking(tracking: Tracking): Push {
+        this.tracking = tracking
+        return this
+    }
+
+    private fun opened(tap: PushTap): PushNotificationOpened {
+        val opened = PushNotificationOpened.of(tap)
+        val tracking = tracking
+        if (tracking != null && TrackedPush.first("opened\n${tap.topic}\n${opened.messageId ?: JSONObject(opened.data)}")) {
+            tracking.pushOpened(opened.messageId)
+        }
+        return opened
+    }
+
+    // Checked on delivery, since PushSubscription.update can toggle background later.
+    private fun received(id: String, message: PushMessage) {
+        val tracking = tracking ?: return
+        if (subscriptions[id]?.background != true || !PushBackground.notificationContent(message).visible) {
+            return
+        }
+        val messageId = runCatching { JSONObject(message.data).opt("messageId") as? String }.getOrNull()?.takeIf { it.isNotEmpty() }
+        if (TrackedPush.first("received\n${message.topic}\n${messageId ?: message.data}")) {
+            tracking.pushReceived(messageId)
+        }
+    }
+{% else %}
+
+    private fun opened(tap: PushTap): PushNotificationOpened = PushNotificationOpened.of(tap)
+{% endif %}
 
     /**
      * Subscribe to the signed-in user's own topic, `users/<userId>` — "messages for me"
@@ -338,7 +386,7 @@ class Push(
 
     /**
      * Subscribe to a single topic built with [{{ sdk.namespace | caseDot }}.Topic], e.g.
-     * `push.subscribe(Topic.path(listOf("user", userId)).any()) { message -> ... }`.
+     * `push.subscribe(Topic.path(listOf("user", userId))) { message -> ... }`.
      * Returns a [PushSubscription] handle; see the `List<String>` overload for the options.
      */
     @JvmOverloads
@@ -353,27 +401,11 @@ class Push(
         subscribe(listOf(topic.toString()), background, title, retry, notifyInForeground, callback)
 
     /**
-     * Subscribe to a single topic ended with `all()`, e.g.
-     * `push.subscribe(Topic.path(listOf("user", userId)).all()) { message -> ... }`.
-     * Returns a [PushSubscription] handle; see the `List<String>` overload for the options.
-     */
-    @JvmOverloads
-    fun subscribe(
-        topic: ResolvedTopic,
-        background: Boolean = false,
-        title: String? = null,
-        retry: Boolean = true,
-        notifyInForeground: Boolean = false,
-        callback: (PushMessage) -> Unit,
-    ): PushSubscription =
-        subscribe(listOf(topic.toString()), background, title, retry, notifyInForeground, callback)
-
-    /**
      * Subscribe to a list mixing raw strings and topics built with [{{ sdk.namespace | caseDot }}.Topic], e.g.
-     * `push.subscribe(listOf("news", Topic.path(listOf("chat")).any())) { message -> ... }`.
-     * Each element must be a `String`, `Topic` or `ResolvedTopic` (Kotlin has no common type for
-     * them, so this is checked at runtime). Returns a [PushSubscription] handle; see the
-     * `List<String>` overload for the options.
+     * `push.subscribe(listOf("news", Topic.path(listOf("chat", chatId)))) { message -> ... }`.
+     * Each element must be a `String` or `Topic` (Kotlin has no common type for them, so this is
+     * checked at runtime). Returns a [PushSubscription] handle; see the `List<String>` overload
+     * for the options.
      */
     @JvmOverloads
     @JvmName("subscribeTopics")
@@ -386,8 +418,8 @@ class Push(
         callback: (PushMessage) -> Unit,
     ): PushSubscription {
         val filters = topics.mapIndexed { index, topic ->
-            require(topic is String || topic is Topic || topic is ResolvedTopic) {
-                "topics[$index] must be a String, Topic or ResolvedTopic, got ${topic::class.simpleName}"
+            require(topic is String || topic is Topic) {
+                "topics[$index] must be a String or Topic, got ${topic::class.simpleName}"
             }
             topic.toString()
         }
@@ -397,8 +429,8 @@ class Push(
     /**
      * Subscribe to one or more topics. Returns a [PushSubscription] handle.
      *
-     * Topics are MQTT filters: pass raw strings, or build them with [{{ sdk.namespace | caseDot }}.Topic]
-     * through the `Topic` overloads, e.g. `push.subscribe(Topic.path(listOf("user")).any()) { ... }`.
+     * Pass raw strings, or build them with [{{ sdk.namespace | caseDot }}.Topic]
+     * through the `Topic` overloads, e.g. `push.subscribe(Topic.path(listOf("user", userId))) { ... }`.
      *
      * For a foreground subscription this blocks until the broker has acknowledged every
      * SUBSCRIBE (SUBACK): the broker only starts routing a topic once its subscription is
@@ -432,7 +464,15 @@ class Push(
         for (topic in topics) {
             val id = UUID.randomUUID().toString()
             ids.add(id)
+{% if services['analytics'] is defined %}
+            val tracked: (PushMessage) -> Unit = { message ->
+                received(id, message)
+                callback(message)
+            }
+            subscriptions[id] = Sub(topic, tracked, background, title, retry, notifyInForeground)
+{% else %}
             subscriptions[id] = Sub(topic, callback, background, title, retry, notifyInForeground)
+{% endif %}
         }
 
         // If any SUBSCRIBE fails, roll this call's registrations back and return to a
@@ -828,10 +868,14 @@ class Push(
         const val EXTRA_PAYLOAD = PushBackground.EXTRA_PAYLOAD
 
         /**
-         * What background delivery can rely on: exact alarms, battery-optimisation exemption and
-         * foreground mode. When [PushBackgroundStatus.bestEffort] is true, wake-ups are inexact and
-         * messages can arrive late while the app is closed; explain why before asking with
-         * [requestExactAlarms] or [requestIgnoreBatteryOptimizations].
+         * What background delivery can rely on: exact alarms, battery-optimisation exemption,
+         * foreground mode and restricted background usage. When [PushBackgroundStatus.bestEffort]
+         * is true, messages can arrive late while the app is closed; explain why before asking with
+         * [requestExactAlarms] or [requestIgnoreBatteryOptimizations]. When
+         * [PushBackgroundStatus.backgroundRestricted] is true, neither exact alarms nor foreground
+         * mode lift it: ask the user to choose Unrestricted in the app's battery settings
+         * (Settings > Apps > your app > Battery), or for the battery-optimisation exemption, which
+         * also lets the SDK's alarms and jobs run.
          */
         @JvmStatic
         fun backgroundStatus(context: Context): PushBackgroundStatus = PushBackground.backgroundStatus(context)
@@ -931,6 +975,21 @@ internal fun resolvePushUserId(client: Client): String {
 // Asks once per process for POST_NOTIFICATIONS (Android 13+) when background delivery starts, from
 // the app's visible activity, or from the next one to resume when none is. An activity Push is
 // created with counts as visible, since it resumed before the lifecycle callbacks were registered.
+{% if services['analytics'] is defined %}
+// Recently tracked push events, process-wide: a tap reaches every onNotificationOpened listener and
+// a message every overlapping subscription, so each counts once.
+private object TrackedPush {
+    private val tracked = mutableMapOf<String, Long>()
+
+    @Synchronized
+    fun first(key: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        tracked.values.removeAll { now - it > 10_000 }
+        return tracked.putIfAbsent(key, now) == null
+    }
+}
+
+{% endif %}
 private object NotificationPermissionPrompt {
     private const val REQUEST_CODE = 9412
 

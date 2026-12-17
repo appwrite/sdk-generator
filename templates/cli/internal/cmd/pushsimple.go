@@ -13,10 +13,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Buckets, teams, webhooks and messaging topics are the flat resources: one
-// config entry maps to one remote object, with nothing to upload and nothing to
-// poll. All four follow the same five steps, so they are described as data and
-// driven by one function.
+// Buckets, teams, webhooks, messaging topics and analytics properties are the
+// flat resources: one config entry maps to one remote object, with nothing to
+// upload and nothing to poll. All follow the same five steps, so they are
+// described as data and driven by one function.
 //
 // The remote is fetched twice per resource, once by approveChanges and once by
 // the push. The request sequence is compared request-for-request in tests, so
@@ -160,6 +160,32 @@ func simpleResources() []simpleResource {
 			},
 			Announce: true,
 		},
+		{
+			resourceIdentity: analyticsIdentity,
+			Short:            "Push analytics properties in the current project.",
+			PromptNoun:       "analytics properties",
+			// `init analytics` does not exist, so the hint names pull alone.
+			Hint: fmt.Sprintf(
+				"Use '%s pull analytics' to synchronize existing ones.",
+				app.ExecutableName),
+			Keys: config.AnalyticsKeys,
+			// PATCH: the API changes only the fields sent, so a field the
+			// config leaves out keeps its value on the server.
+			UpdateMethod: "PATCH",
+			CreateFields: []requestField{
+				{"$id", "propertyId"},
+				{"name", "name"},
+				{"domain", "domain"},
+				{"enabled", "enabled"},
+				{"allowedOrigins", "allowedOrigins"},
+			},
+			UpdateFields: []requestField{
+				{"name", "name"},
+				{"domain", "domain"},
+				{"enabled", "enabled"},
+				{"allowedOrigins", "allowedOrigins"},
+			},
+		},
 	}
 }
 
@@ -242,14 +268,18 @@ func runPushSimple(command *cobra.Command, resource simpleResource) error {
 		pushed++
 	}
 
-	// A failed push is reported and counted, never returned: the command exits
-	// zero here, and a partial push has already changed the project.
+	// Failures are counted rather than returned as they happen: a partial push
+	// has already changed the project, so the rest still go through.
 	pushTally{Pushed: pushed, Failed: len(failures)}.report(out, resource.Label)
 
 	if app.Flags().Verbose {
 		for _, failure := range failures {
 			output.Failure(out, "%s", failure)
 		}
+	}
+
+	if len(failures) > 0 {
+		return pushFailed(len(failures), resource.Singular, resource.Label)
 	}
 
 	return nil

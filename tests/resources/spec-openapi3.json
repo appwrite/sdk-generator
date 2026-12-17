@@ -24,6 +24,171 @@
     }
   ],
   "paths": {
+    "/mock/tests/general/zzexamples": {
+      "post": {
+        "summary": "Optional string example fixture",
+        "description": "Exercise optional example omission and explicit values.",
+        "operationId": "generalZzexamples",
+        "tags": [
+          "general"
+        ],
+        "x-appwrite": {
+          "platforms": [
+            "client",
+            "server",
+            "console"
+          ]
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "zzrequired"
+                ],
+                "properties": {
+                  "zzrequired": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "example": "required-value"
+                  },
+                  "zzmissing": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "zzempty": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": ""
+                  },
+                  "zzzero": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "example": "0"
+                  },
+                  "zzvalue": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "example": "kept-value"
+                  },
+                  "zzcount": {
+                      "description": "Example fixture value.",
+                    "type": "integer",
+                    "example": 0
+                  },
+                  "zzenabled": {
+                      "description": "Example fixture value.",
+                    "type": "boolean",
+                    "example": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/any"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mock/tests/general/zzmultipart": {
+      "post": {
+        "summary": "Optional string example fixture",
+        "description": "Exercise optional example omission and explicit values.",
+        "operationId": "generalZzmultipart",
+        "tags": [
+          "general"
+        ],
+        "x-appwrite": {
+          "platforms": [
+            "client",
+            "server",
+            "console"
+          ]
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "zzrequired"
+                ],
+                "properties": {
+                  "zzfile": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "File example."
+                  },
+                  "zzrequired": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "example": "required-value"
+                  },
+                  "zzmissing": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "zzempty": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": ""
+                  },
+                  "zzzero": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "example": "0"
+                  },
+                  "zzvalue": {
+                      "description": "Example fixture value.",
+                    "type": "string",
+                    "example": "kept-value"
+                  },
+                  "zzcount": {
+                      "description": "Example fixture value.",
+                    "type": "integer",
+                    "example": 0
+                  },
+                  "zzenabled": {
+                      "description": "Example fixture value.",
+                    "type": "boolean",
+                    "example": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/any"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "\/ping": {
       "get": {
         "summary": "Ping",
@@ -659,6 +824,57 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "\/mock\/tests\/general\/excluded-security": {
+      "post": {
+        "summary": "Create Excluded Security Fixture",
+        "operationId": "generalCreateZzexcludedsecurityfixture",
+        "tags": [
+          "general"
+        ],
+        "description": "Fixture-only general method used to verify exclusion of methods that require a security scheme.",
+        "x-appwrite": {
+          "demo": "general\/excluded-security.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server",
+            "console"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          },
+          "methods": [
+            {
+              "name": "createZzexcludedsecurityfixture",
+              "namespace": "general",
+              "platforms": [
+                "client",
+                "server",
+                "console"
+              ],
+              "auth": {
+                "Project": []
+              }
+            }
+          ]
+        },
+        "security": [
+          {
+            "Project": [],
+            "Zzexcludedscheme": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
           }
         }
       }
@@ -1389,6 +1605,7 @@
           "packaging": false,
           "auth": {
             "Project": [],
+            "Environment": [],
             "ImpersonateUserId": []
           }
         },
@@ -1402,6 +1619,7 @@
             "Project": [],
             "Key": [],
             "JWT": [],
+            "Environment": [],
             "ImpersonateUserId": []
           }
         ],
@@ -1531,7 +1749,11 @@
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "example": [
+                "{\"method\":\"equal\",\"attribute\":\"$id\",\"values\":[\"one\",\"two\"]}",
+                "{\"method\":\"or\",\"values\":[{\"method\":\"notBetween\",\"attribute\":\"size\",\"values\":[200,299]},{\"method\":\"isNull\",\"attribute\":\"deletedAt\",\"values\":[]}]}"
+              ]
             }
           }
         ]
@@ -1669,6 +1891,28 @@
                       },
                       {
                         "type": "string"
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "description": "Mock kind encoded as a oneOf of string enums.",
+                    "example": "alpha",
+                    "title": "MockKind",
+                    "type": "string",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "alpha"
+                        ],
+                        "title": "alpha"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "beta"
+                        ],
+                        "title": "beta"
                       }
                     ]
                   }
@@ -1884,6 +2128,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Mock",
+            "content": {
+              "application\/json": {
+                "schema": {
+                  "$ref": "#\/components\/schemas\/mock"
+                }
+              }
+            }
+          },
           "500": {
             "description": "File"
           }
@@ -1919,6 +2173,21 @@
                     "description": "Sample string param",
                     "default": "",
                     "example": "[OPTIONAL]"
+                  },
+                  "nullableInteger": {
+                    "type": "integer",
+                    "format": "int32",
+                    "description": "Optional nullable integer param",
+                    "default": null,
+                    "example": 1,
+                    "nullable": true
+                  },
+                  "repeat": {
+                    "type": "boolean",
+                    "description": "Optional param named after a reserved keyword",
+                    "default": null,
+                    "example": false,
+                    "nullable": true
                   }
                 },
                 "required": [
@@ -2169,6 +2438,74 @@
             "schema": {
               "type": "string",
               "nullable": true
+            }
+          }
+        ]
+      }
+    },
+    "\/mock\/tests\/general\/query": {
+      "get": {
+        "summary": "Query Param",
+        "operationId": "generalGetQuery",
+        "tags": [
+          "general"
+        ],
+        "description": "",
+        "x-appwrite": {
+          "demo": "general\/get-query.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          }
+        },
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mock",
+            "content": {
+              "application\/json": {
+                "schema": {
+                  "$ref": "#\/components\/schemas\/mock"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "value",
+            "description": "Query value.",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "a&b"
+            }
+          },
+          {
+            "name": "values",
+            "description": "Query values.",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         ]
@@ -2687,6 +3024,255 @@
         ]
       }
     },
+    "\/mock\/tests\/general\/preset": {
+      "get": {
+        "summary": "Get Preset",
+        "operationId": "generalGetPreset",
+        "tags": [
+          "general"
+        ],
+        "description": "Return a preset that omits the fields its spec defaults cover.",
+        "x-appwrite": {
+          "demo": "general\/get-preset.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          }
+        },
+        "parameters": [
+            {
+                "name": "quality",
+                "description": "Preset quality. Its default is not the first value.",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "title": "PresetQuality",
+                    "example": "medium",
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "low"
+                            ],
+                            "title": "low"
+                        },
+                        {
+                            "type": "string",
+                            "enum": [
+                                "medium"
+                            ],
+                            "title": "medium"
+                        },
+                        {
+                            "type": "string",
+                            "enum": [
+                                "high"
+                            ],
+                            "title": "high"
+                        }
+                    ],
+                    "default": "medium"
+                },
+                "in": "query"
+            }
+        ],
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preset",
+            "content": {
+              "application\/json": {
+                "schema": {"$ref": "#\/components\/schemas\/preset"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "\/mock\/tests\/general\/preset\/settings": {
+      "get": {
+        "summary": "Get Preset Settings",
+        "operationId": "generalGetPresetSettings",
+        "tags": [
+          "general"
+        ],
+        "description": "Return preset settings that omit a required map field.",
+        "x-appwrite": {
+          "demo": "general\/get-preset-settings.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          }
+        },
+        "parameters": [],
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preset",
+            "content": {
+              "application\/json": {
+                "schema": {"$ref": "#\/components\/schemas\/presetSettings"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "\/mock\/tests\/general\/preset\/profile": {
+      "get": {
+        "summary": "Get Preset Profile",
+        "operationId": "generalGetPresetProfile",
+        "tags": [
+          "general"
+        ],
+        "description": "Return a preset profile that omits its required preferences model.",
+        "x-appwrite": {
+          "demo": "general\/get-preset-profile.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          }
+        },
+        "parameters": [],
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preset",
+            "content": {
+              "application\/json": {
+                "schema": {"$ref": "#\/components\/schemas\/presetProfile"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "\/mock\/tests\/general\/presets": {
+      "get": {
+        "summary": "List Presets",
+        "operationId": "generalListPresets",
+        "tags": [
+          "general"
+        ],
+        "description": "Return presets whose items omit the fields their spec defaults cover.",
+        "x-appwrite": {
+          "demo": "general\/list-presets.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          }
+        },
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preset list",
+            "content": {
+              "application\/json": {
+                "schema": {"$ref": "#\/components\/schemas\/presetList"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "\/mock\/tests\/general\/presets\/empty": {
+      "get": {
+        "summary": "List Empty Presets",
+        "operationId": "generalListEmptyPresets",
+        "tags": [
+          "general"
+        ],
+        "description": "Return a preset list that omits its required presets collection.",
+        "x-appwrite": {
+          "demo": "general\/list-empty-presets.md",
+          "rate-limit": 0,
+          "rate-time": 3600,
+          "rate-key": "url:{url},ip:{ip}",
+          "scope": "public",
+          "platforms": [
+            "client",
+            "server"
+          ],
+          "packaging": false,
+          "auth": {
+            "Project": []
+          }
+        },
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preset list",
+            "content": {
+              "application\/json": {
+                "schema": {"$ref": "#\/components\/schemas\/presetList"}
+              }
+            }
+          }
+        }
+      }
+    },
     "\/mock\/tests\/union": {
       "get": {
         "summary": "Get Union",
@@ -2731,6 +3317,7 @@
                     "propertyName": "type",
                     "mapping": {
                       "mock": "#\/components\/schemas\/unionMock",
+                      "shared": "#\/components\/schemas\/unionMock",
                       "stub": "#\/components\/schemas\/unionStub"
                     },
                     "x-mapping": {
@@ -3298,6 +3885,16 @@
               {"type": "string", "enum": ["cancelled"], "title": "cancelled"}
             ]
           },
+          "kind": {
+            "description": "Mock kind encoded as a oneOf of string enums.",
+            "example": "alpha",
+            "title": "MockKind",
+            "type": "string",
+            "oneOf": [
+              {"type": "string", "enum": ["alpha"], "title": "alpha"},
+              {"type": "string", "enum": ["beta"], "title": "beta"}
+            ]
+          },
           "localizedStatus": {
             "title": "LocalizedStatus",
             "type": "string",
@@ -3335,11 +3932,58 @@
               "type": "object",
               "additionalProperties": true
             }
+          },
+          "repeat": {
+            "type": "boolean",
+            "description": "Optional field named after a reserved keyword.",
+            "example": false,
+            "nullable": true
           }
         },
         "required": [
           "result"
         ]
+      },
+      "preset": {
+        "description": "Preset",
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "description": "Preset name.", "example": "guest", "default": "guest"},
+          "count": {"type": "integer", "description": "Preset count.", "example": 25, "default": 25},
+          "enabled": {"type": "boolean", "description": "Whether the preset is enabled.", "example": true, "default": true},
+          "tier": {"title": "PresetTier", "type": "string", "description": "Preset tier.", "example": "free", "enum": ["free", "pro"], "default": "free"},
+          "verified": {"type": "boolean", "description": "Whether the preset is verified. Null when it has never been checked.", "example": true, "nullable": true},
+          "scopes": {"type": "array", "description": "Preset scopes.", "items": {"type": "string", "oneOf": [{"type": "string", "enum": ["read"], "title": "read"}, {"type": "string", "enum": ["write"], "title": "write"}]}, "example": ["read"]},
+          "tags": {"type": "array", "description": "Preset tags.", "items": {"type": "string"}, "example": ["vip"], "default": []},
+          "settings": {"type": "object", "additionalProperties": true, "description": "Preset settings.", "example": {"theme": "dark"}, "default": {}},
+          "metadata": {"type": "object", "additionalProperties": true, "description": "Preset metadata. Absent until it is set.", "example": {"source": "import"}}
+        },
+        "required": ["name", "count", "enabled", "tier", "tags", "settings"]
+      },
+      "presetSettings": {
+        "description": "Preset Settings",
+        "type": "object",
+        "properties": {
+          "options": {"type": "object", "additionalProperties": true, "description": "Preset options as a key-value object.", "example": {"mode": "fast"}, "default": {}}
+        },
+        "required": ["options"]
+      },
+      "presetProfile": {
+        "description": "Preset Profile",
+        "type": "object",
+        "properties": {
+          "prefs": {"$ref": "#/components/schemas/preferences", "description": "Preset preferences."}
+        },
+        "required": ["prefs"]
+      },
+      "presetList": {
+        "description": "Preset list",
+        "type": "object",
+        "properties": {
+          "total": {"type": "integer", "description": "Total number of presets.", "example": 2},
+          "presets": {"type": "array", "description": "List of presets.", "items": {"$ref": "#\/components\/schemas\/preset"}}
+        },
+        "required": ["total", "presets"]
       },
       "zznullablescalars": {
         "description": "Nullable scalar response fields",
@@ -3370,6 +4014,20 @@
         "required": [
           "type",
           "result"
+        ]
+      },
+      "environment": {
+        "description": "Environment",
+        "type": "object",
+        "properties": {
+          "$id": {
+            "type": "string",
+            "description": "Environment ID.",
+            "example": "staging"
+          }
+        },
+        "required": [
+          "$id"
         ]
       },
       "player": {
@@ -3652,6 +4310,12 @@
         "description": "The user session to authenticate with",
         "in": "header"
       },
+      "Zzexcludedscheme": {
+        "type": "apiKey",
+        "name": "X-Appwrite-Zzexcludedscheme",
+        "description": "Fixture-only header required by a method the SDKs exclude.",
+        "in": "header"
+      },
       "Zzserveronlyheader": {
         "type": "apiKey",
         "name": "X-Appwrite-Zzserveronlyheader",
@@ -3671,6 +4335,12 @@
         "x-appwrite": {
           "demo": "en"
         }
+      },
+      "Environment": {
+        "type": "apiKey",
+        "name": "X-Appwrite-Environment",
+        "description": "The ID of the project environment to act in, alongside the project ID.",
+        "in": "header"
       },
       "Mode": {
         "type": "apiKey",

@@ -13,7 +13,6 @@ use Utopia\OpenAPI\Specification;
 use stdClass;
 use Override;
 use Appwrite\SDK\Language;
-use Exception;
 use Twig\TwigFilter;
 
 class Python extends Language
@@ -29,9 +28,6 @@ class Python extends Language
         'pipPackage' => 'packageName',
     ];
 
-    /**
-     * @return $this
-     */
     public function setPipPackage(string $name): self
     {
         $this->setParam('pipPackage', $name);
@@ -403,7 +399,7 @@ class Python extends Language
         $type = $this->getSchemaType($param);
         $example = $this->getSchemaExample($param);
 
-        $hasExample = !empty($example) || $example === 0 || $example === false;
+        $hasExample = $example !== null && $example !== '';
 
         if (!$hasExample) {
             return match ($type) {
@@ -411,17 +407,21 @@ class Python extends Language
                 self::TYPE_FILE => 'InputFile.from_path(\'file.png\')',
                 self::TYPE_INTEGER, self::TYPE_NUMBER , self::TYPE_BOOLEAN => 'None',
                 self::TYPE_OBJECT => '{}',
-                self::TYPE_STRING => "''",
+                self::TYPE_STRING => $this->shouldOmitExample($param) ? 'None' : "''",
             };
         }
 
         return match ($type) {
-            self::TYPE_ARRAY => $this->isPermissionString($example) ? $this->getPermissionExample($example) : $example,
+            self::TYPE_ARRAY => match (true) {
+                $this->isPermissionString($example) => $this->getPermissionExample($example),
+                $this->isQueryString($example) => $this->getQueryExample($example, '    '),
+                default => $example,
+            },
             self::TYPE_FILE, self::TYPE_INTEGER, self::TYPE_NUMBER => $example,
             self::TYPE_BOOLEAN => ($example) ? 'True' : 'False',
             self::TYPE_OBJECT => ($example === '{}')
             ? '{}'
-            : (($formatted = json_encode(json_decode((string) $example, true), JSON_PRETTY_PRINT))
+            : (($formatted = json_encode(json_decode((string) $example, true), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES))
                 ? preg_replace('/\n/', "\n    ", str_replace(['true', 'false'], ['True', 'False'], $formatted))
                 : $example),
             self::TYPE_STRING => "'{$example}'",
@@ -550,7 +550,11 @@ class Python extends Language
         }
 
         $arguments = [];
-        foreach ($model->properties as $property) {
+        foreach ($model->properties as $name => $property) {
+            if ($this->shouldOmitExample($property, \in_array($name, $model->required, true))) {
+                continue;
+            }
+
             $arguments[] = $this->getModelFieldName($property, $model->properties)
                 . ' = ' . $this->getRequestModelPropertyExample($property, $spec, $serviceName);
         }
@@ -697,9 +701,48 @@ class Python extends Language
             return $value ? 'True' : 'False';
         }
 
-        $json = json_encode($value, JSON_PRESERVE_ZERO_FRACTION);
+        $json = json_encode($value, JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES);
 
         return \is_string($json) ? $json : 'None';
+    }
+
+    /**
+     * A map field's `{}` default decodes to an empty PHP array, which would render as a list.
+     */
+    #[Override]
+    public function getModelDefault(Schema $property, bool $required): mixed
+    {
+        $default = parent::getModelDefault($property, $required);
+
+        return $default === [] && !($property instanceof ArraySchema) ? new stdClass() : $default;
+    }
+
+    protected function toPythonLiteral(mixed $value): string
+    {
+        if (\is_object($value)) {
+            $value = \get_object_vars($value);
+            $isObject = true;
+        }
+
+        if (\is_array($value)) {
+            if (!($isObject ?? false) && \array_is_list($value)) {
+                return '[' . \implode(', ', \array_map($this->toPythonLiteral(...), $value)) . ']';
+            }
+
+            $items = [];
+            foreach ($value as $key => $item) {
+                $items[] = $this->toPythonLiteral((string) $key) . ': ' . $this->toPythonLiteral($item);
+            }
+
+            return '{' . \implode(', ', $items) . '}';
+        }
+
+        return match (true) {
+            $value === null => 'None',
+            \is_bool($value) => $value ? 'True' : 'False',
+            \is_string($value) => "'" . \str_replace(['\\"', "'"], ['"', "\\'"], \substr(\json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 1, -1)) . "'",
+            default => \json_encode($value, JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
+        };
     }
 
     /**
@@ -744,6 +787,30 @@ class Python extends Language
      * form unconditionally leaves generated code broken across lines for no reason.
      * The line length is set in `templates/python/pyproject.toml.twig`.
      */
+    /**
+     * An `if` over clauses joined by `and`, wrapped the way Black wraps it once
+     * the line is too long: each clause on its own line inside parentheses.
+     *
+     * @param list<string> $clauses
+     */
+    protected function formatCondition(array $clauses, int $indent): string
+    {
+        $padding = \str_repeat(' ', $indent);
+        $line = $padding . 'if ' . \implode(' and ', $clauses) . ':';
+        if (\strlen($line) <= self::LINE_LENGTH) {
+            return $line;
+        }
+
+        $inner = $padding . '    ';
+        $lines = [$padding . 'if (', $inner . \array_shift($clauses)];
+        foreach ($clauses as $clause) {
+            $lines[] = $inner . 'and ' . $clause;
+        }
+        $lines[] = $padding . '):';
+
+        return \implode("\n", $lines);
+    }
+
     protected function formatCall(string $statement): string
     {
         $lines = \explode("\n", $statement);
@@ -843,9 +910,32 @@ class Python extends Language
         return $split;
     }
 
+    /**
+     * Prose for the body of a `"""` docstring, with continuation lines indented.
+     *
+     * A docstring is an ordinary string literal: a backslash starts an escape
+     * (`\N{...}` fails to compile, one before the closing quotes escapes them)
+     * and `"""` ends it, so a description containing either would continue as
+     * code. Backslashes are doubled and the third quote of a run becomes
+     * `\x22`, which reads the same whether or not Twig HTML-escapes the output.
+     */
     protected function formatDocstring(string $description, int $indent): string
     {
-        $lines = \explode("\n", \str_replace("\r\n", "\n", \trim($description)));
+        $source = \trim($description);
+        $description = '';
+        $quotes = 0;
+        for ($position = 0, $length = \strlen($source); $position < $length; $position++) {
+            $character = $source[$position];
+            if ($character === '"' && $quotes === 2) {
+                $character = '\x22';
+            } elseif ($character === '\\') {
+                $character = '\\\\';
+            }
+            $quotes = $character === '"' ? $quotes + 1 : 0;
+            $description .= $character;
+        }
+
+        $lines = \explode("\n", \str_replace("\r\n", "\n", $description));
         foreach ($lines as $index => $line) {
             $line = \rtrim($line);
             if ($index > 0 && $line !== '') {
@@ -943,7 +1033,9 @@ class Python extends Language
             new TwigFilter('getModelPropertyType', fn(Schema $value, string $ownerName, Specification $spec): string => $this->getModelPropertyType($value, $spec)),
             new TwigFilter('formatDocstring', fn(string $description, int $indent): string => $this->formatDocstring($description, $indent)),
             new TwigFilter('formatModelFieldType', fn(string $type): string => $this->formatModelFieldType($type)),
+            new TwigFilter('pythonLiteral', fn(mixed $value): string => $this->toPythonLiteral($value)),
             new TwigFilter('formatCall', fn(string $statement): string => $this->formatCall($statement)),
+            new TwigFilter('formatCondition', fn(array $clauses, int $indent): string => $this->formatCondition($clauses, $indent)),
             new TwigFilter('modelPropertyNullable', fn(Schema $value): bool => !($value instanceof ArraySchema) && $value->nullable),
             new TwigFilter('getModelFieldName', fn(Schema $value, array $properties): string => $this->getModelFieldName($value, $properties)),
             new TwigFilter('getResponseType', fn(Operation $method, string $serviceName = ''): string => $this->getResponseType($method, $serviceName)),
@@ -1005,5 +1097,26 @@ class Python extends Language
             new TwigFilter('responseModelExample', fn(string $model, Specification $spec): string => $this->toPythonValue($this->getResponseModelExample($model, $spec))),
             new TwigFilter('additionalPropertiesExpectations', fn(string $model, Specification $spec, string $target): string => $this->getAdditionalPropertiesExpectations($model, $spec, $target))
         ];
+    }
+
+    #[Override]
+    protected function getQueryCall(string $method, string $arguments, string $lang = ''): string
+    {
+        $name = \strtolower((string) \preg_replace('/(?<!^)[A-Z]/', '_$0', $method));
+
+        // `and` and `or` are keywords, so the helpers are named `and_queries` and `or_queries`.
+        return 'Query.' . (\in_array($name, ['and', 'or'], true) ? $name . '_queries' : $name) . '(' . $arguments . ')';
+    }
+
+    #[Override]
+    protected function getQueryValue(mixed $value, string $lang = ''): string
+    {
+        return \is_bool($value) ? ($value ? 'True' : 'False') : parent::getQueryValue($value, $lang);
+    }
+
+    #[Override]
+    protected function getQueryString(string $value, string $lang = ''): string
+    {
+        return "'" . \addcslashes($value, "'\\") . "'";
     }
 }

@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"errors"
+
 	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/app"
 	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/prompt"
 	"github.com/spf13/cobra"
@@ -76,6 +78,7 @@ func pushActions(logs bool) []pushAction {
 		{Value: "teams", Label: "Teams (Auth)", Run: simple("team")},
 		{Value: "webhooks", Label: "Webhooks (Project)", Run: simple("webhook")},
 		{Value: "messages", Label: "Topics (Messaging)", Run: simple("topic")},
+		{Value: "analytics", Label: "Properties (Analytics)", Run: simple("analytics")},
 		{Value: "functions", Label: "Functions (Deployment)", Run: deployableNamed("function")},
 		{Value: "sites", Label: "Sites (Deployment)", Run: deployableNamed("site")},
 		{
@@ -100,7 +103,7 @@ func pushActions(logs bool) []pushAction {
 // and that shows up here rather than in a user's terminal.
 var promptOrder = []string{
 	"settings", "functions", "tables", "buckets",
-	"teams", "webhooks", "messages", "collections",
+	"teams", "webhooks", "messages", "analytics", "collections",
 }
 
 func newPushAllCommand() *cobra.Command {
@@ -122,6 +125,7 @@ func newPushAllCommand() *cobra.Command {
 	}
 
 	negatableBool(command.Flags(), &logs, "logs", "Stream deployment build logs")
+	addPruneFlag(command)
 
 	return command
 }
@@ -155,6 +159,11 @@ func runPushActions(command *cobra.Command, actions []pushAction, everything boo
 		// decide whether to ask which functions or sites to push.
 		app.Flags().All = true
 
+		// A resource that failed to push does not stop the others, as it does
+		// not within one resource; the first such failure is returned at the
+		// end so the exit status still reports it.
+		var failed error
+
 		// Collections are skipped: they are the legacy databases API,
 		// and pushing both writes two representations of the same
 		// data to one project.
@@ -163,11 +172,23 @@ func runPushActions(command *cobra.Command, actions []pushAction, everything boo
 				continue
 			}
 			if err := action.Run(command); err != nil {
+				if skipsConsoleOnly(command, action.Value, "push", err) ||
+					skipsInEnvironment(command, action.Value, err) {
+					continue
+				}
+				if errors.Is(err, errPushFailed) {
+					if failed == nil {
+						failed = err
+					}
+
+					continue
+				}
+
 				return err
 			}
 		}
 
-		return nil
+		return failed
 	}
 
 	byValue := make(map[string]pushAction, len(actions))

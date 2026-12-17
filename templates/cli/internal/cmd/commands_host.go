@@ -14,4 +14,6 @@ func registerHostCommands(root *cobra.Command) {
 	root.AddCommand(newInitCommand())
 	root.AddCommand(newPullCommand())
 	root.AddCommand(newPushCommand())
+	root.AddCommand(newTerminalCommand())
+	root.AddCommand(newZeroCommand())
 }

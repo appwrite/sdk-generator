@@ -13,9 +13,9 @@
             if (!is_array($response)) {
                 throw new \UnexpectedValueException('Expected array response when hydrating a response model.');
             }
-{% for modelName, conditions in responseDiscriminator %}
-            if ({% for field, expectedValue in conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
-                return \{{ namespace | caseNamespace }}\Models\{{ modelName | caseUcfirst }}::from($response);
+{% for case in method | responseCases %}
+            if ({% for field, expectedValue in case.conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
+                return \{{ namespace | caseNamespace }}\Models\{{ case.model | caseUcfirst }}::from($response);
             }
 {% endfor %}
             throw new \UnexpectedValueException('Unable to match response to any expected response model.');
@@ -58,22 +58,15 @@
             $postedName = ${{ parameter.name | caseCamel }}->getFilename();
             if ($size <= Client::CHUNK_SIZE) {
                 $apiParams['{{ parameter.name | caseCamel }}'] = Part::body('{{ parameter.name | caseCamel }}', ${{ parameter.name | caseCamel }}->getData(), $postedName, $mimeType);
-                $response = $this->client->call(Client::METHOD_{{ method.method.value | caseUpper }}, $apiPath, [
-    {% for param in (method | parameters('header')) %}
-                    '{{ param.name }}' => ${{ param.name | caseCamel }},
-    {% endfor %}
-    {% for key, header in (method | methodHeaders) %}
-                    '{{ key }}' => '{{ header }}',
-    {% endfor %}
-                    ], $apiParams);
+                $response = $this->client->call(Client::METHOD_{{ method.method.value | caseUpper }}, $apiPath, $apiHeaders, $apiParams);
 {% if responseModels | length > 0 %}
 {% if responseModels | length > 1 and hasResponseDiscriminator %}
                 if (!is_array($response)) {
                     throw new \UnexpectedValueException('Expected array response when hydrating a response model.');
                 }
-{% for modelName, conditions in responseDiscriminator %}
-                if ({% for field, expectedValue in conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
-                    return \{{ namespace | caseNamespace }}\Models\{{ modelName | caseUcfirst }}::from($response);
+{% for case in method | responseCases %}
+                if ({% for field, expectedValue in case.conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
+                    return \{{ namespace | caseNamespace }}\Models\{{ case.model | caseUcfirst }}::from($response);
                 }
 {% endfor %}
                 throw new \UnexpectedValueException('Unable to match response to any expected response model.');
@@ -95,22 +88,15 @@
             //send single file if size is less than or equal to 5MB
             if ($size <= Client::CHUNK_SIZE) {
                 $apiParams['{{ parameter.name }}'] = Part::file('{{ parameter.name }}', ${{ parameter.name | caseCamel }}->getPath(), $postedName, $mimeType);
-                $response = $this->client->call(Client::METHOD_{{ method.method.value | caseUpper }}, $apiPath, [
-    {% for param in (method | parameters('header')) %}
-                    '{{ param.name }}' => ${{ param.name | caseCamel }},
-    {% endfor %}
-    {% for key, header in (method | methodHeaders) %}
-                    '{{ key }}' => '{{ header }}',
-    {% endfor %}
-                    ], $apiParams);
+                $response = $this->client->call(Client::METHOD_{{ method.method.value | caseUpper }}, $apiPath, $apiHeaders, $apiParams);
 {% if responseModels | length > 0 %}
 {% if responseModels | length > 1 and hasResponseDiscriminator %}
                 if (!is_array($response)) {
                     throw new \UnexpectedValueException('Expected array response when hydrating a response model.');
                 }
-{% for modelName, conditions in responseDiscriminator %}
-                if ({% for field, expectedValue in conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
-                    return \{{ namespace | caseNamespace }}\Models\{{ modelName | caseUcfirst }}::from($response);
+{% for case in method | responseCases %}
+                if ({% for field, expectedValue in case.conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
+                    return \{{ namespace | caseNamespace }}\Models\{{ case.model | caseUcfirst }}::from($response);
                 }
 {% endfor %}
                 throw new \UnexpectedValueException('Unable to match response to any expected response model.');
@@ -133,14 +119,14 @@
         $response = null;
 {% if uploadIdParameter.required %}
         try {
-            $response = $this->client->call(Client::METHOD_GET, $apiPath . '/' . ${{ uploadIdParameter.name }});
+            $response = $this->client->call(Client::METHOD_GET, $apiPath . '/' . self::encodePath(${{ uploadIdParameter.name }}));
             $counter = $response['chunksUploaded'] ?? 0;
         } catch (\Exception) {
         }
 {% else %}
         if (!empty(${{ uploadIdParameter.name }})) {
             try {
-                $response = $this->client->call(Client::METHOD_GET, $apiPath . '/' . ${{ uploadIdParameter.name }});
+                $response = $this->client->call(Client::METHOD_GET, $apiPath . '/' . self::encodePath(${{ uploadIdParameter.name }}));
                 $counter = $response['chunksUploaded'] ?? 0;
             } catch (\Exception) {
             }
@@ -193,9 +179,9 @@
             if (!is_array($response)) {
                 throw new \UnexpectedValueException('Expected array response when hydrating a response model.');
             }
-{% for modelName, conditions in responseDiscriminator %}
-            if ({% for field, expectedValue in conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
-                return \{{ namespace | caseNamespace }}\Models\{{ modelName | caseUcfirst }}::from($response);
+{% for case in method | responseCases %}
+            if ({% for field, expectedValue in case.conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
+                return \{{ namespace | caseNamespace }}\Models\{{ case.model | caseUcfirst }}::from($response);
             }
 {% endfor %}
             throw new \UnexpectedValueException('Unable to match response to any expected response model.');
@@ -291,9 +277,9 @@
         if (!is_array($response)) {
             throw new \UnexpectedValueException('Expected array response when hydrating a response model.');
         }
-{% for modelName, conditions in responseDiscriminator %}
-        if ({% for field, expectedValue in conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
-            return \{{ namespace | caseNamespace }}\Models\{{ modelName | caseUcfirst }}::from($response);
+{% for case in method | responseCases %}
+        if ({% for field, expectedValue in case.conditions %}($response['{{ field }}'] ?? null) === '{{ expectedValue }}'{% if not loop.last %} && {% endif %}{% endfor %}) {
+            return \{{ namespace | caseNamespace }}\Models\{{ case.model | caseUcfirst }}::from($response);
         }
 {% endfor %}
         throw new \UnexpectedValueException('Unable to match response to any expected response model.');

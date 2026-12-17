@@ -38,14 +38,40 @@ use Twig\Extension\DebugExtension;
 use Twig\Loader\FilesystemLoader;
 use Twig\TemplateWrapper;
 use Twig\TwigFilter;
-use MatthiasMullie\Minify;
 use Twig_Error_Loader;
-use Twig_Error_Runtime;
 use Twig_Error_Syntax;
 
 class SDK
 {
     private const string MULTIPART_MEDIA_TYPE = 'multipart/form-data';
+
+    /**
+     * What a name or value from the spec may contain, by role. Templates print
+     * these as identifiers (a model property is a field name in TypeScript,
+     * Kotlin and Swift) or between quotes (paths, header names, enum values,
+     * the endpoint) without escaping, so a quote, backslash, `$`, backtick or
+     * line break in one would be code in the generated SDK.
+     */
+    private const array SAFE = [
+        'name' => '/^[A-Za-z0-9_-]+$/',
+        'field' => '/^\$?[A-Za-z0-9_-]+$/',
+        'path' => '/^\/[A-Za-z0-9_\/{}.~:@!()+,;=-]*$/',
+        'url' => '/^https?:\/\/[^\s"\'`\\\\$\p{Cc}\x{2028}\x{2029}]+$/u',
+        'title' => '/^[A-Za-z0-9 _-]+$/',
+        'version' => '/^[A-Za-z0-9.+_-]*$/',
+        'media' => '/^(?:[A-Za-z0-9!#&*+.^_|~-]+\/[A-Za-z0-9!#&*+.^_|~-]+(?: *; *[A-Za-z0-9!#&*+.^_|~-]+=[A-Za-z0-9!#&*+.^_|~-]+)*)?$/',
+    ];
+
+    /** Characters an enum value may not contain, for the same reason. */
+    private const string UNSAFE_ENUM_VALUE = '/["\'`\\\\$]|[\p{Cc}\x{2028}\x{2029}]/u';
+
+    /**
+     * Enum names are cased into type names, but some templates also print them
+     * raw inside line comments, so they may not hold a line break. The spec
+     * uses titles such as `teams.read` and `Côte d'Ivoire`, so nothing else
+     * is refused.
+     */
+    private const string UNSAFE_ENUM_NAME = '/[\p{Cc}\x{2028}\x{2029}]/u';
 
     protected ?Environment $twig = null;
 
@@ -103,6 +129,7 @@ class SDK
      */
     public function __construct(protected Language $language, protected Specification $spec)
     {
+        $this->validate();
         $this->indexSchemas();
         $this->twig = new Environment(new FilesystemLoader(__DIR__ . '/../../templates'), [
             'debug' => true
@@ -124,21 +151,20 @@ class SDK
 
         $this->twig->addExtension(new DebugExtension());
 
-        $this->twig->addFilter(new TwigFilter('caseLower', fn($value) => strtolower((string)$value)));
-        $this->twig->addFilter(new TwigFilter('caseUpper', fn($value) => strtoupper((string)$value)));
+        $this->twig->addFilter(new TwigFilter('caseLower', fn($value): string => strtolower((string)$value)));
+        $this->twig->addFilter(new TwigFilter('caseUpper', fn($value): string => strtoupper((string)$value)));
         $this->twig->addFilter(new TwigFilter('caseUcfirst', fn(?string $value): string => ucfirst($this->helperCamelCase($value))));
         $this->twig->addFilter(new TwigFilter('caseUcwords', fn($value): string => ucwords((string) $value, " -_")));
         $this->twig->addFilter(new TwigFilter('caseLcfirst', fn($value): string => lcfirst((string)$value)));
         $this->twig->addFilter(new TwigFilter('caseCamel', fn(?string $value): string => $this->helperCamelCase($value)));
-        $this->twig->addFilter(new TwigFilter('removeDash', fn($value): string|array => str_replace('-', '', $value)));
-        $this->twig->addFilter(new TwigFilter('caseDash', fn($value) => str_replace([' ', '_'], '-', strtolower((string) preg_replace('/([a-zA-Z])(?=[A-Z])/', '$1-', (string) $value)))));
+        $this->twig->addFilter(new TwigFilter('caseDash', fn($value): string => str_replace([' ', '_'], '-', strtolower((string) preg_replace('/([a-zA-Z])(?=[A-Z])/', '$1-', (string) $value)))));
         $this->twig->addFilter(new TwigFilter('caseKebab', function ($value): string {
             $value = preg_replace('/(?<!^)([A-Z][a-z]|(?<=[a-z])[^a-z\s_]|(?<=[A-Z])\d)/', '-$1', (string) $value);
             $value = str_replace(['_', ' '], '-', strtolower((string) $value));
             return trim((string) preg_replace('/-+/', '-', $value), '-');
         }));
-        $this->twig->addFilter(new TwigFilter('caseSlash', fn($value) => str_replace([' ', '_', '.'], '/', strtolower((string) preg_replace('/([a-zA-Z])(?=[A-Z])/', '$1/', (string) $value)))));
-        $this->twig->addFilter(new TwigFilter('caseDot', fn($value) => str_replace([' ', '_'], '.', strtolower((string) preg_replace('/([a-zA-Z])(?=[A-Z])/', '$1.', (string) $value)))));
+        $this->twig->addFilter(new TwigFilter('caseSlash', fn($value): string => str_replace([' ', '_', '.'], '/', strtolower((string) preg_replace('/([a-zA-Z])(?=[A-Z])/', '$1/', (string) $value)))));
+        $this->twig->addFilter(new TwigFilter('caseDot', fn($value): string => str_replace([' ', '_'], '.', strtolower((string) preg_replace('/([a-zA-Z])(?=[A-Z])/', '$1.', (string) $value)))));
         $this->twig->addFilter(new TwigFilter('caseSnake', function ($value): string {
             preg_match_all('!([A-Za-z][A-Z0-9]*(?=$|[A-Z][a-z0-9])|[A-Za-z][a-z0-9]+)!', (string) $value, $matches);
             $ret = $matches[0];
@@ -152,6 +178,7 @@ class SDK
         $this->twig->addFilter(new TwigFilter('caseJson', fn($value) => (is_array($value)) ? json_encode($value) : $value, ['is_safe' => ['html']]));
         $this->twig->addFilter(new TwigFilter('typeName', fn(Schema|Parameter $value, ?Specification $spec = null): string => $this->language->getTypeName($value, $spec ?? $this->spec), ['is_safe' => ['html']]));
         $this->twig->addFilter(new TwigFilter('getValidResponseModels', fn(Operation $value): array => $this->getValidResponseModels($value)));
+        $this->twig->addFilter(new TwigFilter('omitExample', fn(Schema|Parameter $value): bool => $this->language->shouldOmitExample($value)));
         $this->twig->addFilter(new TwigFilter('paramExample', fn(Schema|Parameter $value): string => $this->language->isOpenStringEnum($value)
             ? $this->language->getSuggestedEnumExample($value)
             : $this->language->getParamExample($value), ['is_safe' => ['html']]));
@@ -165,9 +192,11 @@ class SDK
         $this->twig->addFilter(new TwigFilter('schemaType', fn(Schema|Parameter $value): string => $this->getSchemaType($value)));
         $this->twig->addFilter(new TwigFilter('schemaModel', fn(Schema|Parameter $value): string => $this->getSchemaModel($value)));
         $this->twig->addFilter(new TwigFilter('schemaModels', fn(Schema|Parameter $value): array => $this->getSchemaModels($value)));
+        $this->twig->addFilter(new TwigFilter('schemaSecret', fn(Schema|Parameter $value): bool => $this->isSecret($this->getSchema($value))));
         $this->twig->addFilter(new TwigFilter('schemaRequired', fn(Schema|Parameter $value): bool => $value instanceof Parameter ? $value->required : isset($this->requiredSchemas[\spl_object_id($value)])));
         $this->twig->addFilter(new TwigFilter('schemaExample', fn(Schema|Parameter $value): mixed => $this->getSchema($value)->example));
         $this->twig->addFilter(new TwigFilter('schemaDefault', fn(Schema|Parameter $value): mixed => $this->getSchema($value)->default));
+        $this->twig->addFilter(new TwigFilter('modelDefault', fn(Schema $value): mixed => $this->language->getModelDefault($value, isset($this->requiredSchemas[\spl_object_id($value)]))));
         $this->twig->addFilter(new TwigFilter('enumName', fn(Schema|Parameter $value): string => $this->getEnumName($value)));
         $this->twig->addFilter(new TwigFilter('enumKeys', fn(Schema|Parameter $value): array => $this->language->resolveEnumKeys($value)));
         $this->twig->addFilter(new TwigFilter('operations', fn(Tag $tag): array => $this->getFilteredMethods($this->getMethods($tag->name), $tag->name)));
@@ -180,6 +209,7 @@ class SDK
         $this->twig->addFilter(new TwigFilter('extension', fn(Schema|Parameter $value, string $key, mixed $default = null): mixed => $this->getSchema($value)->extensions[$key] ?? $default));
         $this->twig->addFilter(new TwigFilter('methodHeaders', fn(Operation $operation): array => $this->getMethodHeaders($operation)));
         $this->twig->addFilter(new TwigFilter('responseDiscriminator', fn(Operation $operation): array => $this->getResponseDiscriminator($operation)));
+        $this->twig->addFilter(new TwigFilter('responseCases', fn(Operation $operation): array => $this->getResponseCases($operation)));
         $this->twig->addFilter(new TwigFilter('securitySchemes', fn(Operation $operation): array => $this->getOperationAuthSchemes($operation)));
         $this->twig->addFilter(new TwigFilter('locationSchemes', fn(Operation $operation): array => $this->getOperationAuthSchemes($operation, true)));
         $this->twig->addFilter(new TwigFilter('securityHeaders', fn(Operation $operation): array => $this->getOperationSecuritySchemes($operation, ParameterLocation::HEADER, false)));
@@ -206,8 +236,19 @@ class SDK
             $value = str_replace('$', '\\$', $value);   // Escape dollar signs
             return $value;
         }, ['is_safe' => ['html']]));
+        // Spec prose printed into a doc comment must not end it. Block comments
+        // end at `*/` (and nest at `/*` in Kotlin and Swift); line comments end
+        // at a line break, which is not always `\n` (Swift, Dart and Python also
+        // break at `\r`, C# at U+0085, U+2028 and U+2029). Every break becomes
+        // `\n`, so a template that prefixes each `\n` keeps every line commented.
+        $this->twig->addFilter(new TwigFilter('escapeComment', fn($value): string => str_replace(
+            ['*/', '/*', "\r\n", "\r", "\u{85}", "\u{2028}", "\u{2029}"],
+            ['*\\/', '/\\*', "\n", "\n", "\n", "\n", "\n"],
+            (string) $value,
+        )));
         $this->twig->addFilter(new TwigFilter('html', fn($value) => $value, ['is_safe' => ['html']]));
         $this->twig->addFilter(new TwigFilter('escapeKeyword', fn(string $value): string => $language->escapeKeyword($value), ['is_safe' => ['html']]));
+        $this->twig->addFilter(new TwigFilter('identifier', fn(string $value): string => $language->toIdentifier($value)));
         $this->twig->addFilter(new TwigFilter('caseHTML', fn($value) => $value, ['is_safe' => ['html']]));
         $this->twig->addFilter(new TwigFilter('removeDollarSign', fn($value): string|array => str_replace('$', '', $value)));
         $this->twig->addFilter(new TwigFilter('unescape', fn($value): string => html_entity_decode((string) $value)));
@@ -226,6 +267,7 @@ class SDK
             return $parts[0] . '.' . $toSnake($parts[1]);
         }));
         $this->twig->addFilter(new TwigFilter('hasPermissionParam', fn(array $value): bool => $this->language->hasPermissionParam($value)));
+        $this->twig->addFilter(new TwigFilter('hasQueryParam', fn(array $value): bool => $this->language->hasQueryParam($value)));
         $this->twig->addFilter(new TwigFilter('stripMarkdown', function ($value): string|array|null {
             if ($value === null) {
                 return '';
@@ -782,6 +824,7 @@ class SDK
                     if ($enumSchema->enum !== []) {
                         $schemas[] = new StringSchema(
                             title: $this->getEnumName($parameter),
+                            default: $this->enumDefault($parameter, $enumSchema->enum),
                             enum: $enumSchema->enum,
                             enumKeys: $this->language->resolveEnumKeys($parameter),
                             open: $this->language->isOpenStringEnum($parameter),
@@ -831,6 +874,7 @@ class SDK
                 if ($enumSchema->enum !== []) {
                     $enums[] = new StringSchema(
                         title: $this->getEnumName($property),
+                        default: $this->enumDefault($property, $enumSchema->enum),
                         enum: $enumSchema->enum,
                         enumKeys: $this->language->resolveEnumKeys($property),
                         open: $this->language->isOpenStringEnum($property),
@@ -841,18 +885,38 @@ class SDK
         return $this->mergeEnums($enums);
     }
 
+    /**
+     * The spec default of an enum param or property, when it is one of the enum's values.
+     *
+     * @param list<mixed> $values
+     */
+    protected function enumDefault(Schema|Parameter $value, array $values): ?string
+    {
+        $schema = $value instanceof Parameter ? $value->schema : $value;
+        $default = $schema?->default;
+
+        return \is_string($default) && \in_array($default, $values, true) ? $default : null;
+    }
+
     /** @param list<Schema> $schemas @return list<StringSchema> */
     protected function mergeEnums(array $schemas): array
     {
         $values = [];
         $keys = [];
         $open = [];
+        $defaults = [];
         foreach ($schemas as $schema) {
             $name = $this->getEnumName($schema);
             if ($name === '') {
                 continue;
             }
             $open[$name] = ($open[$name] ?? true) && $this->language->isOpenStringEnum($schema);
+            // An enum shared by several params keeps a default only when they all agree on it.
+            if (!\array_key_exists($name, $defaults)) {
+                $defaults[$name] = $schema->default;
+            } elseif ($defaults[$name] !== $schema->default) {
+                $defaults[$name] = null;
+            }
             foreach ($schema->enum as $index => $value) {
                 if (!\in_array($value, $values[$name] ?? [], true)) {
                     $values[$name][] = $value;
@@ -871,6 +935,7 @@ class SDK
             );
             $enums[] = new StringSchema(
                 title: $name,
+                default: $defaults[$name] ?? null,
                 enum: $enumValues,
                 enumKeys: $this->language->resolveEnumKeys($merged),
                 open: $open[$name],
@@ -992,6 +1057,7 @@ class SDK
             'responseEnums' => $filteredResponseEnums,
             'allEnums' => $filteredAllEnums,
             'definitions' => $filteredDefinitions,
+            'secretFields' => $this->getSecretFields($filteredDefinitions),
             'requestModels' => $filteredRequestModels,
             'globalHeaders' => $this->getGlobalHeaders(),
             'defaultHeaders' => array_merge(
@@ -1022,22 +1088,23 @@ class SDK
             if (!\in_array($file['scope'], ['copy', 'download'], true)) {
                 $template = $this->twig->load($file['template']); /* @var $template TemplateWrapper */
             }
-            $destination    = $target . '/' . $file['destination'];
+            $destination    = $file['destination'];
             $block          = $file['block'] ?? null;
             $minify         = $file['minify'] ?? false;
 
             switch ($file['scope']) {
                 case 'default':
-                    $this->render($template, $destination, $block, $params, $minify);
+                    $this->render($template, $target, $destination, $block, $params, $minify);
                     break;
                 case 'copy':
+                    $destination = $target . '/' . $destination;
                     if (!file_exists(dirname($destination))) {
                         mkdir(dirname($destination), 0777, true);
                     }
                     copy(realpath(__DIR__ . '/../../templates/' . $file['template']), $destination);
                     break;
                 case 'download':
-                    $this->download($file['template'], $destination, $params);
+                    $this->download($file['template'], $target, $destination, $params);
                     break;
                 case 'service':
                     foreach ($filteredServices as $key => $service) {
@@ -1057,7 +1124,7 @@ class SDK
                             continue;
                         }
 
-                        $this->render($template, $destination, $block, $params, $minify);
+                        $this->render($template, $target, $destination, $block, $params, $minify);
                     }
                     break;
                 case 'definition':
@@ -1069,7 +1136,7 @@ class SDK
                             continue;
                         }
 
-                        $this->render($template, $destination, $block, $params, $minify);
+                        $this->render($template, $target, $destination, $block, $params, $minify);
                     }
                     break;
                 case 'requestModel':
@@ -1081,7 +1148,7 @@ class SDK
                             continue;
                         }
 
-                        $this->render($template, $destination, $block, $params, $minify);
+                        $this->render($template, $target, $destination, $block, $params, $minify);
                     }
                     break;
                 case 'method':
@@ -1103,7 +1170,7 @@ class SDK
                                 continue;
                             }
 
-                            $this->render($template, $destination, $block, $params, $minify);
+                            $this->render($template, $target, $destination, $block, $params, $minify);
                         }
                     }
                     break;
@@ -1111,11 +1178,16 @@ class SDK
                     foreach ($filteredAllEnums as $enum) {
                         $params['enum'] = $enum;
 
-                        $this->render($template, $destination, $block, $params, $minify);
+                        $this->render($template, $target, $destination, $block, $params, $minify);
                     }
                     break;
             }
         }
+
+        // Every file in an SDK repository is generator output, reviewed where its template
+        // changes. Hansi still reviews a release, but one too large to show does not lose the
+        // approval.
+        \copy(__DIR__ . '/../../templates/hansi.json', $target . '/.hansi.json');
 
         $this->language->postGenerate($target);
     }
@@ -1126,7 +1198,7 @@ class SDK
      * @param array $rules Array containing exclusion rules with format:
      *                     [
      *                         'services' => [['name' => 'serviceName'], ['feature' => 'featureName']],
-     *                         'methods' => [['name' => 'methodName'], ['type' => 'methodType']],
+     *                         'methods' => [['name' => 'methodName'], ['type' => 'methodType'], ['security' => 'schemeName']],
      *                         'definitions' => [['name' => 'definitionName']]
      *                     ]
      */
@@ -1182,7 +1254,12 @@ class SDK
             }
         }
 
-        return isset($excludeIndex['types'][$this->language->getMethodType($method, $this->spec) ?: '']);
+        if (isset($excludeIndex['types'][$this->language->getMethodType($method, $this->spec) ?: ''])) {
+            return true;
+        }
+
+        // A method that requires a scheme this SDK cannot supply can never succeed.
+        return \array_intersect_key($excludeIndex['securities'], \array_flip($method->requiredSecuritySchemeNames())) !== [];
     }
 
     protected function getExcludedDefinitions(): array
@@ -1201,6 +1278,7 @@ class SDK
             'features' => [],
             'methods' => [],
             'types' => [],
+            'securities' => [],
             'definitions' => [],
         ];
 
@@ -1223,6 +1301,10 @@ class SDK
 
             if (isset($method['type'])) {
                 $this->excludeIndex['types'][$method['type']] = true;
+            }
+
+            if (isset($method['security'])) {
+                $this->excludeIndex['securities'][$method['security']] = true;
             }
         }
 
@@ -1404,10 +1486,9 @@ class SDK
      * @throws Twig_Error_Loader
      * @throws Twig_Error_Syntax
      */
-    protected function render(TemplateWrapper $template, string $destination, ?string $block, array $params = [], bool $minify = false): void
+    protected function render(TemplateWrapper $template, string $target, string $destination, ?string $block, array $params = [], bool $minify = false): void
     {
-        $destination    = $this->twig->createTemplate($destination);
-        $destination    = $destination->render($params);
+        $destination    = $this->resolveDestination($target, $destination, $params);
         $output         = (empty($block)) ? $template->render($params) : $template->renderBlock($block, $params);
 
         if (!file_exists(dirname($destination))) {
@@ -1442,9 +1523,9 @@ class SDK
      *
      * @throws Exception
      */
-    protected function download(string $url, string $destination, array $params = []): void
+    protected function download(string $url, string $target, string $destination, array $params = []): void
     {
-        $destination = $this->twig->createTemplate($destination)->render($params);
+        $destination = $this->resolveDestination($target, $destination, $params);
 
         if (!file_exists(dirname($destination))) {
             mkdir(dirname($destination), 0777, true);
@@ -1461,6 +1542,27 @@ class SDK
         if ($result === false) {
             throw new Exception('Can\'t save file: ' . $destination);
         }
+    }
+
+    /**
+     * Render a `getFiles()` destination and place it under the target.
+     *
+     * Destinations interpolate names taken from the spec (services, methods,
+     * models, enums, the title), and some filters keep `/` and `.`, so a spec
+     * naming a service `../../x` would write outside the SDK. Such a path is
+     * refused rather than rewritten: the spec is wrong, not the file.
+     *
+     * @throws Exception
+     */
+    protected function resolveDestination(string $target, string $destination, array $params): string
+    {
+        $path = $this->twig->createTemplate($destination)->render($params);
+
+        if (\str_contains($path, "\0") || \in_array('..', \explode('/', \str_replace('\\', '/', $path)), true)) {
+            throw new Exception('Refusing to write outside the SDK directory: ' . $path);
+        }
+
+        return $target . '/' . $path;
     }
 
     protected function helperCamelCase(?string $str): string
@@ -1598,6 +1700,59 @@ class SDK
         return $value instanceof Parameter ? ($value->schema ?? new AnySchema()) : $value;
     }
 
+    /**
+     * A secret: a string, or a list of strings, the spec marks `format: password`.
+     * Clients keep these values out of their output unless asked.
+     */
+    protected function isSecret(Schema $schema): bool
+    {
+        if ($schema instanceof ArraySchema) {
+            $schema = $schema->items;
+        }
+
+        return $schema instanceof StringSchema && $schema->format === 'password';
+    }
+
+    /**
+     * The names of the response model properties that hold a secret, sorted, for
+     * clients that redact by field name alone. A name that is an ordinary string
+     * on another model (`code` on `MFAChallengeSecret` and on `Country`) is left
+     * out: matched by name, it would hide every one of them.
+     *
+     * @param array<string, Schema> $definitions
+     * @return list<string>
+     */
+    protected function getSecretFields(array $definitions): array
+    {
+        $secret = [];
+        $plain = [];
+        foreach ($definitions as $definition) {
+            if (!$definition instanceof ObjectSchema) {
+                continue;
+            }
+            foreach ($definition->properties as $name => $property) {
+                if ($this->isSecret($property)) {
+                    $secret[$name] = true;
+                } elseif ($this->isString($property)) {
+                    $plain[$name] = true;
+                }
+            }
+        }
+        $fields = \array_keys(\array_diff_key($secret, $plain));
+        \sort($fields);
+
+        return $fields;
+    }
+
+    protected function isString(Schema $schema): bool
+    {
+        if ($schema instanceof ArraySchema) {
+            $schema = $schema->items;
+        }
+
+        return $schema instanceof StringSchema;
+    }
+
     protected function getSchemaType(Schema|Parameter $value): string
     {
         $schema = $this->getSchema($value);
@@ -1673,6 +1828,7 @@ class SDK
 
     protected function getEnumName(Schema|Parameter $value): string
     {
+        $original = $this->getSchema($value);
         $enumSchema = $this->language->getEnumSchema($value);
         if ($enumSchema->enum === []) {
             return '';
@@ -1680,12 +1836,135 @@ class SDK
         return (string) (($enumSchema instanceof StringSchema ? $enumSchema->enumName : null)
             ?? $enumSchema->title
             ?? $this->schemaEnumNames[\spl_object_id($enumSchema)]
+            ?? $this->schemaEnumNames[\spl_object_id($original)]
             ?? ($value instanceof Parameter ? $value->name : ''));
     }
 
     protected function normalizeSchemaReference(string $reference): string
     {
         return \str_replace(['#/components/schemas/', '#/definitions/'], '', $reference);
+    }
+
+    /**
+     * Refuse a spec whose names or values would not stay names and values in
+     * the generated source. See SAFE.
+     *
+     * @throws UnexpectedValueException
+     */
+    protected function validate(): void
+    {
+        $this->assertSafe('title', 'title', $this->spec->info->title);
+        $this->assertSafe('version', 'version', $this->spec->info->version);
+        foreach ($this->spec->servers as $server) {
+            $this->assertSafe('url', 'server URL', $server->url);
+        }
+        foreach ($this->spec->tags as $tag) {
+            $this->assertSafe('name', 'tag', $tag->name);
+        }
+        foreach ($this->spec->securitySchemes as $key => $scheme) {
+            $this->assertSafe('name', 'security scheme', (string) $key);
+            if ($scheme->name !== null) {
+                $this->assertSafe('name', 'security scheme name', $scheme->name);
+            }
+        }
+        foreach ($this->spec->schemas as $name => $schema) {
+            $this->assertSafe('name', 'schema', (string) $name);
+            $this->validateSchema($schema);
+        }
+        foreach ($this->spec->paths as $path => $item) {
+            $this->assertSafe('path', 'path', (string) $path);
+            foreach ($item->parameters as $parameter) {
+                $this->validateParameter($parameter);
+            }
+            foreach ($item->operations as $operation) {
+                $this->assertSafe('name', 'operation ID', $operation->id);
+                foreach ($operation->tags as $tag) {
+                    $this->assertSafe('name', 'tag', $tag);
+                }
+                foreach ($operation->parameters as $parameter) {
+                    $this->validateParameter($parameter);
+                }
+                $media = [$operation->requestBody?->content ?? []];
+                foreach ($operation->responses as $response) {
+                    $media[] = $response->content;
+                }
+                foreach ($media as $content) {
+                    foreach ($content as $name => $type) {
+                        $this->assertSafe('media', 'media type', (string) $name);
+                        if ($type->schema !== null) {
+                            $this->validateSchema($type->schema);
+                        }
+                    }
+                }
+                $aliases = $operation->extensions[Extension::APPWRITE->value][Appwrite::METHODS->value] ?? [];
+                foreach (\is_array($aliases) ? $aliases : [] as $alias) {
+                    foreach (['name', 'namespace'] as $key) {
+                        if (\is_array($alias) && isset($alias[$key])) {
+                            $this->assertSafe('name', 'method ' . $key, (string) $alias[$key]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    protected function validateParameter(Parameter $parameter): void
+    {
+        $this->assertSafe($parameter->location === ParameterLocation::HEADER ? 'name' : 'field', 'parameter', $parameter->name);
+        if ($parameter->schema instanceof Schema) {
+            $this->validateSchema($parameter->schema);
+        }
+    }
+
+    protected function validateSchema(Schema $schema): void
+    {
+        foreach ($schema->enum as $value) {
+            if (\is_string($value) && \preg_match(self::UNSAFE_ENUM_VALUE, $value)) {
+                throw new UnexpectedValueException('Spec enum value is not safe to generate: ' . \json_encode($value));
+            }
+        }
+        if ($schema->enum !== []) {
+            foreach ([$schema instanceof StringSchema ? $schema->enumName : null, $schema->title] as $enumName) {
+                if ($enumName !== null && \preg_match(self::UNSAFE_ENUM_NAME, $enumName)) {
+                    throw new UnexpectedValueException('Spec enum name is not safe to generate: ' . \json_encode($enumName));
+                }
+            }
+        }
+        if ($schema instanceof ObjectSchema) {
+            $identifiers = [];
+            $payload = $schema->additionalProperties ? $this->language->getPropertyIdentifier('data') : null;
+            if ($payload !== null) {
+                $identifiers[$payload] = 'additionalProperties';
+            }
+            foreach ($schema->properties as $name => $property) {
+                $this->assertSafe('field', 'property', (string) $name);
+                $identifier = $this->language->getPropertyIdentifier((string) $name);
+                if ($identifier !== null && isset($identifiers[$identifier])) {
+                    throw new UnexpectedValueException('Spec property is not safe to generate: ' . \json_encode((string) $name) . ' has the same identifier as ' . \json_encode($identifiers[$identifier]));
+                }
+                if ($identifier !== null) {
+                    $identifiers[$identifier] = (string) $name;
+                }
+                $this->validateSchema($property);
+            }
+            if ($schema->additionalProperties instanceof Schema) {
+                $this->validateSchema($schema->additionalProperties);
+            }
+        } elseif ($schema instanceof ArraySchema) {
+            $this->validateSchema($schema->items);
+        } elseif ($schema instanceof CompositeSchema) {
+            foreach ($schema->schemas as $branch) {
+                $this->validateSchema($branch);
+            }
+        }
+    }
+
+    /** @throws UnexpectedValueException */
+    protected function assertSafe(string $role, string $what, string $value): void
+    {
+        if (!\preg_match(self::SAFE[$role], $value)) {
+            throw new UnexpectedValueException('Spec ' . $what . ' is not safe to generate: ' . \json_encode($value));
+        }
     }
 
     protected function indexSchemas(): void
@@ -1789,7 +2068,7 @@ class SDK
             }
         }
         if ($produces === []) {
-            $produces = ['application/json'];
+            return ['application/json'];
         }
         return $produces;
     }
@@ -1885,7 +2164,7 @@ class SDK
      * Standard single-property discriminator cases. Compound selection is
      * represented by constrained unions, not vendor extensions.
      *
-     * @return array<string, array<string, string>>
+     * @return list<array{model: string, conditions: array<string, string>}>
      */
     protected function getDiscriminatorCases(Discriminator $discriminator): array
     {
@@ -1896,7 +2175,7 @@ class SDK
             if ($name === '') {
                 continue;
             }
-            $cases[$name] = [$discriminator->propertyName => (string) $value];
+            $cases[] = ['model' => $name, 'conditions' => [$discriminator->propertyName => (string) $value]];
         }
 
         return $cases;
@@ -1924,7 +2203,7 @@ class SDK
                 if (\count($existing) !== \count($conditions)) {
                     continue;
                 }
-                $disjoint = array_any($conditions, fn($value, $property): bool => \array_key_exists((string) $property, $existing) && $existing[$property] !== $value);
+                $disjoint = array_any($conditions, fn(string $value, $property): bool => \array_key_exists((string) $property, $existing) && $existing[$property] !== $value);
                 if (!$disjoint) {
                     throw new UnexpectedValueException('Conditional response cases overlap at equal specificity.');
                 }
@@ -1934,7 +2213,8 @@ class SDK
         return $cases;
     }
 
-    protected function getResponseDiscriminator(Operation $operation): array
+    /** @return list<array{model: string, conditions: array<string, string>}> */
+    protected function getResponseCases(Operation $operation): array
     {
         foreach ($operation->responses as $response) {
             foreach ($response->content as $mediaType) {
@@ -1942,21 +2222,35 @@ class SDK
                 if (!$schema instanceof CompositeSchema) {
                     continue;
                 }
-                $mapping = $this->getConditionalCases($schema);
-                if ($mapping === [] && $schema->discriminator instanceof Discriminator) {
-                    $mapping = $this->getDiscriminatorCases($schema->discriminator);
+                $cases = [];
+                foreach ($this->getConditionalCases($schema) as $model => $conditions) {
+                    $cases[] = ['model' => $model, 'conditions' => $conditions];
                 }
-                if ($mapping === []) {
+                if ($cases === [] && $schema->discriminator instanceof Discriminator) {
+                    $cases = $this->getDiscriminatorCases($schema->discriminator);
+                }
+                if ($cases === []) {
                     continue;
                 }
 
                 // Most specific first, so a two-condition case is tested before
                 // the one-condition case that would otherwise shadow it.
-                \uksort($mapping, static fn(string $left, string $right): int => \count($mapping[$right]) <=> \count($mapping[$left]));
+                \usort($cases, static fn(array $left, array $right): int => \count($right['conditions']) <=> \count($left['conditions']));
 
-                return $mapping;
+                return $cases;
             }
         }
         return [];
+    }
+
+    /** @return array<string, array<string, string>> */
+    protected function getResponseDiscriminator(Operation $operation): array
+    {
+        $mapping = [];
+        foreach ($this->getResponseCases($operation) as $case) {
+            $mapping[$case['model']] = $case['conditions'];
+        }
+
+        return $mapping;
     }
 }

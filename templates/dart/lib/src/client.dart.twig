@@ -1,5 +1,6 @@
 import 'enums.dart';
 import 'client_stub.dart'
+    if (dart.library.js_interop) 'client_browser.dart'
     if (dart.library.html) 'client_browser.dart'
     if (dart.library.io) 'client_io.dart';
 import 'response.dart';
@@ -41,7 +42,7 @@ abstract class Client {
   /// Set {{headerKey | caseUcfirst}}
 {% if header.description %}
   ///
-  /// {{header.description}}
+  /// {{ header.description | escapeComment | replace({'\n': '\n  /// '}) }}
 {% endif %}
   Client set{{headerKey | caseUcfirst}}(String value);
 
@@ -54,7 +55,7 @@ abstract class Client {
 
 {% for clientMethodName, clientMethods in clientMethods %}
 {% for clientMethod in clientMethods %}
-  /// {{ clientMethod.description | replace({'\n': '\n  /// '}) | raw }}
+  /// {{ clientMethod.description | escapeComment | replace({'\n': '\n  /// '}) | raw }}
   Future<String> {{ clientMethodName | caseCamel }}();
 
 {% endfor %}
@@ -69,6 +70,9 @@ abstract class Client {
     ResponseType? responseType,
     HttpMethod method = HttpMethod.post,
   });
+
+  /// Flatten builders and nested query-string lists for request params.
+  dynamic flatten(dynamic value);
 
   /// Send the API request.
   Future<Response> call(

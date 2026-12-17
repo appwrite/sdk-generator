@@ -8,7 +8,11 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
+
+# Nothing here writes to the repository; dependency installs run with this token.
+permissions:
+  contents: read
 
 jobs:
   tests:
@@ -26,20 +30,20 @@ jobs:
           CLIWasmBrowser,
           DartBeta,
           DartStable,
+          DartWasm,
           DotNet60,
           DotNet80,
           DotNet90,
           FlutterStable,
           FlutterBeta,
           FlutterWeb,
+          FlutterWebWasm,
           Go113,
           Go118,
           KotlinJava17,
           Node26,
-          Node18,
           Node20,
           PHP85,
-          Python39,
           Python310,
           Python311,
           Python312,
@@ -47,7 +51,8 @@ jobs:
           Ruby27,
           Ruby30,
           Ruby31,
-          Rust183,
+          Ruby40,
+          Rust188,
           AppleSwift61,
           Swift61,
           # TODO: Re-enable Unity2021 after the CI Unity license is restored.
@@ -61,20 +66,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Docker Setup Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # docker-container driver isolates the mock-server build and flakes
           # when many matrix jobs hit Packagist/GitHub at once.
           driver: docker
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php-version }}
           extensions: curl
+
+      # Gradle runs share one dependency cache, so a run downloads only what changed instead of hitting Maven Central's rate limit.
+      - name: Cache Gradle
+        if: contains(fromJSON('["Android5Java17", "Android16Java17", "FlutterStable", "KotlinJava17", "ReactNativeAndroid"]'), matrix.sdk)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle-home/caches
+            .gradle-home/wrapper
+          key: gradle-${{ matrix.sdk }}-${{ hashFiles('templates/android/**/*.gradle*', 'templates/kotlin/**/*.gradle*', 'templates/flutter/**/*.gradle*', 'templates/react-native/**/*.gradle*', 'tests/e2e/languages/**/*.gradle*') }}
+          restore-keys: gradle-${{ matrix.sdk }}-
 
       - name: Before Install
         run: |
@@ -88,7 +105,12 @@ jobs:
           composer install
 
       - name: Run Tests
-        run: composer test tests/e2e/${{ matrix.sdk }}Test.php
+        run: composer test -- tests/e2e/RuntimeTest.php --filter '@${{ matrix.sdk }}' --fail-on-empty-test-suite
+
+      # Gradle runs as root in the container; the cache is saved by the runner user.
+      - name: Make the Gradle cache readable
+        if: always() && contains(fromJSON('["Android5Java17", "Android16Java17", "FlutterStable", "KotlinJava17", "ReactNativeAndroid"]'), matrix.sdk)
+        run: sudo chmod -R a+rX .gradle-home || true
 
   generation:
     name: Checks / Generation
@@ -97,9 +119,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
@@ -110,6 +134,9 @@ jobs:
       - name: Run Tests
         run: composer test -- --testsuite Generation
 
+      - name: Harness
+        run: composer test -- tests/e2e/DriverTest.php tests/e2e/JsonTest.php
+
   lint:
     name: Checks / Lint
     runs-on: ubuntu-latest
@@ -117,9 +144,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
@@ -137,9 +166,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup PHP with PECL extension
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
@@ -157,6 +188,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
@@ -172,6 +205,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Make script executable
         run: chmod +x ./.github/scripts/max-line-length.sh

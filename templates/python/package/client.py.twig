@@ -6,9 +6,11 @@ import sys
 import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
+from urllib.parse import quote
 from .input_file import InputFile
 from .exception import {{spec.info.title | caseUcfirst}}Exception
 from .encoders.value_class_encoder import ValueClassEncoder
+from .query import Query
 
 
 class Client:
@@ -53,7 +55,7 @@ class Client:
 
     def set_{{headerKey | caseSnake}}(self, value):
 {% if header.description %}
-        """{{header.description}}"""
+        """{{ header.description | formatDocstring(8) }}"""
 
 {% endif %}
         {%~ if (headerKey != 'Project') %}
@@ -69,6 +71,8 @@ class Client:
 
         if params is None:
             params = {}
+
+        params = {key: Query._flatten(value) for key, value in params.items()}
 
         data = {}
         files = {}
@@ -111,10 +115,17 @@ class Client:
                 files=files,
                 headers=headers,
                 verify=(not self._self_signed),
-                allow_redirects=False if response_type == 'location' else True,
+                # A redirect would carry the API key to wherever it points, possibly another host.
+                allow_redirects=False,
             )
 
             response.raise_for_status()
+
+            if response_type != 'location' and 300 <= response.status_code < 400:
+                location = response.headers.get('Location', '')
+                raise {{spec.info.title | caseUcfirst}}Exception(
+                    f'Redirect to {location} not followed', response.status_code, None, response.text
+                )
 
             warnings = response.headers.get('x-{{ spec.info.title | lower }}-warning')
             if warnings:
@@ -133,6 +144,8 @@ class Client:
                 return response.json()
 
             return response._content
+        except {{spec.info.title | caseUcfirst}}Exception:
+            raise
         except Exception as e:
             if response != None:
                 content_type = response.headers['Content-Type']
@@ -180,8 +193,10 @@ class Client:
         counter = 0
 
         if upload_id:
+            if upload_id in ('.', '..'):
+                raise {{spec.info.title | caseUcfirst}}Exception('Path parameter cannot be "." or ".."')
             try:
-                result = self.call('get', path + '/' + upload_id, headers)
+                result = self.call('get', path + '/' + quote(upload_id, safe="!*'()"), headers)
                 counter = result['chunksUploaded']
             except:
                 pass
@@ -297,13 +312,10 @@ class Client:
 
     def flatten(self, data, prefix='', stringify=False):
         output = {}
-        i = 0
+        entries = data.items() if isinstance(data, dict) else enumerate(data)
 
-        for key in data:
-            value = data[key] if isinstance(data, dict) else key
-            finalKey = prefix + '[' + key + ']' if prefix else key
-            finalKey = prefix + '[' + str(i) + ']' if isinstance(data, list) else finalKey
-            i += 1
+        for key, value in entries:
+            finalKey = f'{prefix}[{key}]' if prefix or isinstance(data, list) else key
 
             if isinstance(value, list) or isinstance(value, dict):
                 output = {**output, **self.flatten(value, finalKey, stringify)}

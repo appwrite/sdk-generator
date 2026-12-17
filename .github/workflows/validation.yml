@@ -6,10 +6,14 @@ concurrency:
 
 on: [pull_request]
 
+# Nothing here writes to the repository; dependency installs run with this token.
+permissions:
+  contents: read
+
 jobs:
   generate-and-build:
     name: ${{ matrix.sdk }} (${{ matrix.platform }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ (matrix.sdk == 'apple' || matrix.sdk == 'swift') && 'ubuntu-24.04' || 'ubuntu-latest' }}
     env:
       FLUTTER_VERSION: '3.38.10'
       KTLINT_VERSION: '1.8.0'
@@ -85,10 +89,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
@@ -117,7 +122,7 @@ jobs:
       # Language-specific setup
       - name: Setup Node.js
         if: matrix.sdk == 'web' || matrix.sdk == 'node' || matrix.sdk == 'react-native' || matrix.sdk == 'cli'
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -149,7 +154,7 @@ jobs:
 
       - name: Setup Java
         if: matrix.sdk == 'android' || matrix.sdk == 'kotlin'
-        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -166,41 +171,49 @@ jobs:
 
       - name: Setup Python
         if: matrix.sdk == 'python'
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: '3.15'
 
       - name: Setup Ruby
         if: matrix.sdk == 'ruby'
-        uses: ruby/setup-ruby@a30dfa457ad68707b8b910ac3a244714b61c0626 # v1.320.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: '3.1'
+          ruby-version: '3.4.13'
 
       - name: Setup Dart
         if: matrix.sdk == 'dart'
-        uses: dart-lang/setup-dart@65eb853c7ba17dde3be364c3d2858773e7144260 # v1.7.2
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: 'stable'
 
       - name: Setup Go
-        if: matrix.sdk == 'go' || matrix.sdk == 'cli' || matrix.sdk == 'dart' || matrix.sdk == 'flutter'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: matrix.sdk == 'go' || matrix.sdk == 'cli'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.6'
+          go-version: '1.27.5'
 
       - name: Install OSV Scanner
         if: matrix.sdk == 'dart' || matrix.sdk == 'flutter'
-        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@${{ env.OSV_SCANNER_VERSION }}
+        # The release binary, checked against its published SHA-256: building from source
+        # verifies every module against sum.golang.org, which keeps failing mid-download.
+        run: |
+          base="https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors -O "$base/osv-scanner_linux_amd64" -O "$base/osv-scanner_SHA256SUMS"
+          grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -
+          sudo install -m 0755 osv-scanner_linux_amd64 /usr/local/bin/osv-scanner
+          osv-scanner --version
 
       - name: Setup .NET
         if: matrix.sdk == 'dotnet' || matrix.sdk == 'unity'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
 
       - name: Setup Rust
         if: matrix.sdk == 'rust'
-        uses: dtolnay/rust-toolchain@bd41891a8e7f4b8649f6d684415e1a6155fe4e22 # 1.83.0
+        uses: dtolnay/rust-toolchain@360a4e93673de6630fac2478bc9e35244b01a759 # 1.88.0
         with:
           components: rustfmt
 
@@ -210,7 +223,7 @@ jobs:
 
       - name: Setup Rust for cargo-audit
         if: matrix.sdk == 'rust'
-        run: rustup toolchain install 1.85.0 --profile minimal --no-self-update
+        run: rustup toolchain install 1.88.0 --profile minimal --no-self-update
 
       - name: Cache cargo-audit
         if: matrix.sdk == 'rust'
@@ -228,11 +241,16 @@ jobs:
           case "${{ matrix.sdk }}" in
             web)
               npm ci
-              npm audit
+              "$GITHUB_WORKSPACE/.github/scripts/npm-audit.sh"
               npm run format:check
               npm run lint
               npm run analyse
               npm run build
+              npm run build:cdn
+              # The e2e spec has no analytics service, so Tracking is checked against this SDK.
+              mkdir -p "$GITHUB_WORKSPACE/tests/e2e/sdks"
+              cp -r . "$GITHUB_WORKSPACE/tests/e2e/sdks/web"
+              node "$GITHUB_WORKSPACE/tests/e2e/languages/web/tracking.node.js"
               ;;
             cli)
               go mod tidy
@@ -249,17 +267,25 @@ jobs:
               ;;
             react-native)
               npm ci --omit=peer
-              npm audit --omit=peer
+              "$GITHUB_WORKSPACE/.github/scripts/npm-audit.sh" --omit=peer
               npm run format:check
               npm run lint
               npm run analyse
               npm run build
+              # The e2e spec has no analytics service, so Tracking is checked against this SDK.
+              mkdir -p "$GITHUB_WORKSPACE/tests/e2e/sdks"
+              cp -r . "$GITHUB_WORKSPACE/tests/e2e/sdks/react-native"
+              cd "$GITHUB_WORKSPACE/tests/e2e/languages/react-native/push"
+              npm install
+              ENTRY=tracking.node.js npm run build
+              NODE_PATH="$GITHUB_WORKSPACE/tests/e2e/sdks/react-native/node_modules" node dist/tracking.node.bundle.cjs
               ;;
             flutter)
               flutter pub get
               osv-scanner scan source --lockfile=pubspec.lock
               dart analyze --no-fatal-warnings
               flutter test
+              ../../scripts/validate-dart-examples.sh .
               ;;
             apple|swift)
               if [ ! -f .swift-format ]; then
@@ -315,10 +341,15 @@ jobs:
               gem install rubocop --version "${RUBOCOP_VERSION}"
               rubocop --version
               rubocop
+              warnings=$(find lib -name '*.rb' -exec ruby -wc {} \; 2>&1 >/dev/null)
+              if [ -n "$warnings" ]; then
+                echo "$warnings"
+                exit 1
+              fi
               ;;
             node)
               npm ci
-              npm audit
+              "$GITHUB_WORKSPACE/.github/scripts/npm-audit.sh"
               npm run format:check
               npm run lint
               npm run analyse
@@ -329,6 +360,7 @@ jobs:
               dart pub get
               osv-scanner scan source --lockfile=pubspec.lock
               dart analyze --no-fatal-warnings
+              ../../scripts/validate-dart-examples.sh .
               ;;
             go)
               go mod tidy || true
@@ -338,7 +370,7 @@ jobs:
                 echo "$unformatted"
                 exit 1
               fi
-              go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+              go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
               govulncheck ./...
               go build ./...
               go test ./...
@@ -360,16 +392,17 @@ jobs:
                 exit 1
               fi
               dotnet format whitespace --folder --verify-no-changes
+              dotnet test ../../tests/e2e/languages/unity/CookieTransport/CookieTransport.csproj -p:UnitySdkPath="$PWD"
               ;;
             rust)
               cargo generate-lockfile
               if ! command -v cargo-audit >/dev/null; then
-                cargo +1.85.0 install cargo-audit --version 0.22.1 --locked
+                cargo +1.88.0 install cargo-audit --version 0.22.1 --locked
               fi
               cargo audit
-              cargo +1.83.0 fmt --check --all
-              cargo +1.83.0 build --release
-              cargo +1.83.0 test --lib
+              cargo +1.88.0 fmt --check --all
+              cargo +1.88.0 build --release
+              cargo +1.88.0 test --lib
               ;;
             zed-extension)
               cargo +1.86.0 fmt --check
@@ -389,6 +422,21 @@ jobs:
           ./appwrite --help | grep -q "USAGE"
           ./appwrite --help | grep -q "GET STARTED"
           SHELL=bash ./appwrite completion bash >/dev/null
+
+      - name: Check generated Python types
+        if: matrix.sdk == 'cli'
+        working-directory: examples/cli/internal/typegen/testdata
+        run: |
+          environment="$RUNNER_TEMP/typegen-python"
+          python3 -m venv "$environment"
+          "$environment/bin/pip" install --quiet black==26.10.1 mypy==2.4.0 pydantic==2.14.1
+          "$environment/bin/black" --check python.*.py
+          for baseline in python.*.py; do
+            directory="$environment/baselines/$baseline"
+            mkdir -p "$directory"
+            cp "$baseline" "$directory/appwrite_types.py"
+            (cd "$directory" && "$environment/bin/mypy" --strict appwrite_types.py && "$environment/bin/python" -W error -c 'import appwrite_types')
+          done
 
       # The CLI ships as a native binary behind an npm launcher, so it has no
       # dist/ entry points to check -- what can break is the launcher itself
@@ -487,17 +535,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: curl
 
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: '3.15'
 
       - name: Install Composer Dependencies
         run: composer install

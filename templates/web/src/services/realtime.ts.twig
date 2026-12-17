@@ -1,13 +1,14 @@
 import { {{ spec.info.title | caseUcfirst}}Exception, Client, JSONbig } from '../client';
 import { Channel, ActionableChannel, ResolvedChannel } from '../channel';
-import { Query } from '../query';
+import { normalizeQueries, type QueryInput } from '../query';
 import { ID } from '../id';
 {% if language.name == 'ReactNative' %}
 import { Platform } from 'react-native';
 {% endif %}
+
 export type RealtimeSubscriptionUpdate = {
     channels?: (string | Channel<any> | ActionableChannel | ResolvedChannel)[];
-    queries?: (string | Query)[];
+    queries?: QueryInput;
 };
 
 export type RealtimeSubscription = {
@@ -211,11 +212,11 @@ export class Realtime {
         }
 
         // URL carries only the project; channels/queries are sent via the subscribe message.
-{% if language.name != 'ReactNative' %}
-        let queryParams = `project=${projectId}`;
-{% else %}
+{%~ if language.name == 'ReactNative' and globalHeaders.Environment is not defined %}
         const queryParams = `project=${projectId}`;
-{% endif %}
+{%~ else %}
+        let queryParams = `project=${projectId}`;
+{%~ endif %}
 
         const jwt = this.client.config.jwt;
 {% if language.name != 'ReactNative' %}
@@ -223,6 +224,14 @@ export class Realtime {
             queryParams += `&jwt=${encodeURIComponent(jwt)}`;
         }
 {% endif %}
+{%~ if globalHeaders.Environment is defined %}
+
+        const environment = this.client.config.environment;
+        if (environment) {
+            queryParams += `&environment=${encodeURIComponent(environment)}`;
+        }
+{%~ endif %}
+
         const endpoint =
             this.client.config.endpointRealtime !== ''
                 ? this.client.config.endpointRealtime
@@ -271,6 +280,7 @@ export class Realtime {
 {% else %}
                 const socket = (this.socket = new WebSocket(url));
 {% endif %}
+
                 socket.addEventListener('open', () => {
                     if (connectionId !== this.connectionId) {
                         return;
@@ -342,7 +352,11 @@ export class Realtime {
                     this.onErrorCallbacks.forEach((callback) =>
                         callback(error),
                     );
-                    reject(error);
+                    // Not a rejection: the close event that follows reconnects, and
+                    // handleResponseConnected sends every active subscription again.
+                    // Rejecting would fail subscribe() for a subscription that stays
+                    // live, leaving the caller no handle to close it.
+                    resolve();
                 });
             } catch (error) {
                 reject(error);
@@ -526,7 +540,7 @@ export class Realtime {
     public async subscribe(
         channel: string | Channel<any> | ActionableChannel | ResolvedChannel,
         callback: (event: RealtimeResponseEvent<any>) => void,
-        queries?: (string | Query)[],
+        queries?: QueryInput,
     ): Promise<RealtimeSubscription>;
 
     /**
@@ -541,7 +555,7 @@ export class Realtime {
             string | Channel<any> | ActionableChannel | ResolvedChannel
         )[],
         callback: (event: RealtimeResponseEvent<any>) => void,
-        queries?: (string | Query)[],
+        queries?: QueryInput,
     ): Promise<RealtimeSubscription>;
 
     /**
@@ -554,7 +568,7 @@ export class Realtime {
     public async subscribe<T>(
         channel: string | Channel<any> | ActionableChannel | ResolvedChannel,
         callback: (event: RealtimeResponseEvent<T>) => void,
-        queries?: (string | Query)[],
+        queries?: QueryInput,
     ): Promise<RealtimeSubscription>;
 
     /**
@@ -569,7 +583,7 @@ export class Realtime {
             string | Channel<any> | ActionableChannel | ResolvedChannel
         )[],
         callback: (event: RealtimeResponseEvent<T>) => void,
-        queries?: (string | Query)[],
+        queries?: QueryInput,
     ): Promise<RealtimeSubscription>;
 
     public async subscribe<T = any>(
@@ -580,7 +594,7 @@ export class Realtime {
             | ResolvedChannel
             | (string | Channel<any> | ActionableChannel | ResolvedChannel)[],
         callback: (event: RealtimeResponseEvent<T>) => void,
-        queries: (string | Query)[] = [],
+        queries: QueryInput = [],
     ): Promise<RealtimeSubscription> {
         const channelArray = Array.isArray(channelsOrChannel)
             ? channelsOrChannel
@@ -592,21 +606,7 @@ export class Realtime {
         );
         const channels = new Set(channelStrings);
 
-        // Convert queries to array of strings
-        // Ensure each query is a separate string in the array
-        const queryStrings: string[] = [];
-        for (const q of queries ?? []) {
-            if (Array.isArray(q)) {
-                // Handle nested arrays: [[q1, q2]] -> [q1, q2]
-                for (const inner of q) {
-                    queryStrings.push(
-                        typeof inner === 'string' ? inner : inner.toString(),
-                    );
-                }
-            } else {
-                queryStrings.push(typeof q === 'string' ? q : q.toString());
-            }
-        }
+        const queryStrings = normalizeQueries(queries);
 
         const subscriptionId = this.generateUniqueSubscriptionId();
 
@@ -657,23 +657,7 @@ export class Realtime {
             }
 
             if (changes.queries !== undefined) {
-                const nextQueries: string[] = [];
-                for (const q of changes.queries) {
-                    if (Array.isArray(q)) {
-                        for (const inner of q) {
-                            nextQueries.push(
-                                typeof inner === 'string'
-                                    ? inner
-                                    : (inner as Query).toString(),
-                            );
-                        }
-                    } else {
-                        nextQueries.push(
-                            typeof q === 'string' ? q : q.toString(),
-                        );
-                    }
-                }
-                subscription.queries = nextQueries;
+                subscription.queries = normalizeQueries(changes.queries);
             }
 
             this.enqueuePendingSubscribe(subscriptionId);
@@ -807,7 +791,16 @@ export class Realtime {
                 const cookie = JSONbig.parse(
                     window.localStorage.getItem('cookieFallback') ?? '{}',
                 );
+{%~ if globalHeaders.Environment is defined %}
+                // An environment's session is named by its project and environment IDs.
+                const { project, environment } = this.client.config;
+                const name = environment
+                    ? `a_session_${project}_env_${environment}`
+                    : `a_session_${project}`;
+                session = cookie?.[name];
+{%~ else %}
                 session = cookie?.[`a_session_${this.client.config.project}`];
+{%~ endif %}
             } catch (error) {
                 console.error('Failed to parse cookie fallback:', error);
             }

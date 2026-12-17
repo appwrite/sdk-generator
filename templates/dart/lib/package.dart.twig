@@ -27,6 +27,7 @@ export 'src/input_file.dart';
 export 'src/upload_progress.dart';
 
 part 'query.dart';
+part 'query/builder.dart';
 part 'permission.dart';
 part 'role.dart';
 part 'id.dart';
@@ -35,3 +36,10 @@ part 'operator.dart';
 {% for service in services %}
 part 'services/{{service.name | caseSnake}}.dart';
 {% endfor %}
+
+String _encodePath(String value) {
+  if (value == '.' || value == '..') {
+    throw {{spec.info.title | caseUcfirst}}Exception('Path parameter cannot be "." or ".."');
+  }
+  return Uri.encodeComponent(value);
+}

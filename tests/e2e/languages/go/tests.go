@@ -1,14 +1,18 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/repoowner/reponame/appwrite"
 	"github.com/repoowner/reponame/client"
 	"github.com/repoowner/reponame/file"
 	"github.com/repoowner/reponame/id"
+	"github.com/repoowner/reponame/models"
 	"github.com/repoowner/reponame/operator"
 	"github.com/repoowner/reponame/permission"
 	"github.com/repoowner/reponame/query"
@@ -109,11 +113,28 @@ func testBarService(client client.Client, stringInArray []string) {
 func testGeneralService(client client.Client, stringInArray []string) {
 	general := appwrite.NewGeneral(client)
 	// General Service
-	response, err := general.Redirect()
-	if err != nil {
-		fmt.Printf("general.Redirect => error %v", err)
+	// A redirect is reported as an error, not followed with the API key.
+	_, err := general.Redirect()
+	redirect, ok := err.(interface {
+		GetStatusCode() int
+		GetMessage() string
+	})
+	if !ok {
+		panic(fmt.Sprintf("general.Redirect was followed or failed otherwise: %v", err))
 	}
-	fmt.Printf("%s\n", (*response).(map[string]interface{})["result"].(string))
+	fmt.Printf("%d:%s\n", redirect.GetStatusCode(), redirect.GetMessage())
+
+	// The client keeps no cookies, so the one set-cookie sets is not sent back.
+	setCookie, err := general.SetCookie()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(setCookie.Result)
+	if _, err := general.GetCookie(); err != nil {
+		fmt.Println(err)
+	} else {
+		panic("A cookie from an earlier response was sent")
+	}
 
 	for _, ids := range [][2]string{{"", "0"}, {"0", ""}} {
 		if _, err := general.ValidatePath(ids[1], ids[0]); err != nil {
@@ -135,6 +156,20 @@ func testGeneralService(client client.Client, stringInArray []string) {
 		fmt.Printf("general.GetPath => error %v", err)
 	}
 	fmt.Printf("%s\n", pathResponse.Result)
+	for _, id := range []string{"../grant?special=id#x y%", "unique()"} {
+		pathResponse, err = general.GetPath(id)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(pathResponse.Result)
+	}
+	for _, id := range []string{".", ".."} {
+		if _, err := general.GetPath(id); err != nil {
+			fmt.Println(err)
+		} else {
+			panic("Dot path segment was accepted")
+		}
+	}
 
 	zone, err := appwrite.NewPlaintext(client).GetZone()
 	if err != nil {
@@ -159,6 +194,12 @@ func testGeneralService(client client.Client, stringInArray []string) {
 		panic(err)
 	}
 	fmt.Println(*imported)
+
+	union, err := general.GetUnion(general.WithGetUnionType("shared"))
+	if err != nil {
+		panic(fmt.Sprintf("general.GetUnion failed: %v", err))
+	}
+	fmt.Println(union.(*models.UnionMock).Result)
 
 	message := "conversation without a required file"
 	optional, err := general.OptionalUpload(message)
@@ -193,31 +234,59 @@ func testGeneralService(client client.Client, stringInArray []string) {
 	// Extended General Responses
 	testGeneralDownload(client)
 
+	preset, err := general.GetPreset()
+	if err != nil {
+		fmt.Printf("general.GetPreset => error %v\n", err)
+	} else {
+		fmt.Printf("preset: name=%s, count=%d, enabled=%t\n", preset.Name, preset.Count, preset.Enabled)
+	}
+
+	presets, err := general.ListPresets()
+	if err != nil {
+		fmt.Printf("general.ListPresets => error %v\n", err)
+	} else {
+		for _, item := range presets.Presets {
+			fmt.Printf("preset: name=%s, count=%d, enabled=%t\n", item.Name, item.Count, item.Enabled)
+		}
+	}
+	emptyPresets, err := general.ListEmptyPresets()
+	if err != nil {
+		fmt.Printf("general.ListEmptyPresets => error %v\n", err)
+	} else {
+		fmt.Printf("empty presets: %d\n", len(emptyPresets.Presets))
+	}
+	if preset != nil {
+		verified := "null"
+		if preset.Verified != nil {
+			verified = strconv.FormatBool(*preset.Verified)
+		}
+		fmt.Printf("preset verified: %s\n", verified)
+		fmt.Printf("preset scopes: %s\n", strings.Join(preset.Scopes, ","))
+	}
+
 	// Exception Responses
 	_, err = general.Error400()
 	if err != nil {
 		fmt.Printf("%s\n", err.Error())
-		fmt.Printf("%s\n", `{"message":"Mock 400 error","code":400}`) // TODO: Temporary workaround until AppwriteError can be properly instantiated and returned.
+		printResponse(err)
 	}
 
 	_, err = general.Error500()
 	if err != nil {
 		fmt.Printf("%s\n", err.Error())
-		fmt.Printf("%s\n", `{"message":"Mock 500 error","code":500}`) // TODO: Temporary workaround until AppwriteError can be properly instantiated and returned.
+		printResponse(err)
 	}
 
 	_, err = general.Error502()
 	if err != nil {
 		fmt.Printf("%s\n", err.Error())
-		fmt.Printf("%s\n", "This is a text error") // TODO: Temporary workaround until AppwriteError can be properly instantiated and returned.
+		printResponse(err)
 	}
-
-	fmt.Println("Invalid endpoint URL: htp://cloud.appwrite.io/v1") // TODO: Temporary workaround until AppwriteError can be properly instantiated and returned.
 
 	general.Empty()
 
 	// Test Queries
-	testQueries()
+	testQueries(client)
 
 	// Test Permission Helpers
 	testPermissionHelpers()
@@ -289,10 +358,11 @@ func testGenericUpload(client client.Client) {
 	fmt.Printf("%s\n", profile.Prefs["result"])
 }
 
-func testQueries() {
+func testQueries(client client.Client) {
 	fmt.Println(query.Equal("released", true))
 	fmt.Println(query.Equal("title", []interface{}{"Spiderman", "Dr. Strange"}))
 	fmt.Println(query.NotEqual("title", "Spiderman"))
+	fmt.Println(query.NotEqual("statusCode", []int{200, 201}))
 	fmt.Println(query.LessThan("releasedYear", 1990))
 	fmt.Println(query.GreaterThan("releasedYear", 1990))
 	fmt.Println(query.Search("name", "john"))
@@ -373,6 +443,52 @@ func testQueries() {
 		query.Equal("name", "Alice"),
 		query.GreaterThan("age", 18),
 	}))
+	fmt.Println(query.Relationship("comments", []string{
+		query.Equal("approved", true),
+		query.Limit(2),
+	}))
+	general := appwrite.NewGeneral(client)
+	queries := []string{
+		query.Count("*", "total"),
+		query.Join("orders", "$id", "customerId", "=", ""),
+		query.GroupBy([]interface{}{"status"}),
+		query.Distinct(),
+		query.Covers("location", []interface{}{1, 2}),
+		query.CountDistinct("year", "uniqueYears"),
+		query.Sum("price", "total"),
+		query.Avg("price", "avgPrice"),
+		query.Min("price", "lowest"),
+		query.Max("price", "highest"),
+		query.Stddev("price", "sd"),
+		query.StddevPop("price", "sdp"),
+		query.StddevSamp("price", "sds"),
+		query.Variance("price", "var"),
+		query.VarPop("price", "vp"),
+		query.VarSamp("price", "vs"),
+		query.BitAnd("flags", "band"),
+		query.BitOr("flags", "bor"),
+		query.BitXor("flags", "bxor"),
+		query.Having([]string{query.GreaterThan("total", 1)}),
+		query.LeftJoin("orders", "$id", "customerId", "=", "ord"),
+		query.RightJoin("orders", "$id", "customerId", "=", ""),
+		query.FullOuterJoin("orders", "$id", "customerId", "=", ""),
+		query.CrossJoin("orders", "ord"),
+		query.On("$id", "customerId", ""),
+		query.LeftJoinOn("orders", "ord", []string{
+			query.On("$id", "customerId", ""),
+			query.Equal("ord.status", "paid"),
+		}),
+		query.NotCovers("location", []interface{}{1, 2}),
+		query.SpatialEquals("location", []interface{}{1, 2}),
+		query.NotSpatialEquals("location", []interface{}{1, 2}),
+	}
+	queries = append(queries, query.Page(2, 10)...)
+	queries = append(queries, query.NewBuilder().Limit(1).Build()...)
+	queryTransport, err := general.ListRows(general.WithListRowsQueries(queries))
+	if err != nil {
+		fmt.Printf("general.ListRows => error %v", err)
+	}
+	fmt.Println(queryTransport.Result)
 }
 
 func testPermissionHelpers() {
@@ -396,11 +512,6 @@ func testIdHelpers() {
 func testTopicHelpers() {
 	fmt.Println(topic.Path([]string{"user", "123", "notification"}))
 	fmt.Println(topic.Path([]string{"org", "42", "user", "123"}).Path([]string{"notification"}))
-	fmt.Println(topic.Path([]string{"user"}).Any().Path([]string{"notification"}))
-	fmt.Println(topic.Path([]string{"chat"}).Any().Any().Path([]string{"message"}))
-	fmt.Println(topic.Path([]string{"org"}).Any().Path([]string{"logs"}).All())
-	fmt.Println(topic.Any().Path([]string{"notification"}))
-	fmt.Println(topic.All())
 	cases := []struct {
 		name   string
 		levels []string
@@ -410,6 +521,7 @@ func testTopicHelpers() {
 		{"slash", []string{"user/123"}},
 		{"plus", []string{"user", "a+b"}},
 		{"hash", []string{"user", "#"}},
+		{"nul", []string{"user", "a\x00b"}},
 	}
 	for _, c := range cases {
 		if topicPanics(c.levels) {
@@ -456,4 +568,11 @@ func testOperatorHelpers() {
 	fmt.Println(operator.DateAddDays(7))
 	fmt.Println(operator.DateSubDays(3))
 	fmt.Println(operator.DateSetNow())
+}
+
+func printResponse(err error) {
+	var appwriteError *client.AppwriteError
+	if errors.As(err, &appwriteError) {
+		fmt.Println(appwriteError.GetResponse())
+	}
 }

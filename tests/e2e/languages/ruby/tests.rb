@@ -4,7 +4,6 @@ include Appwrite
 include Appwrite::Enums
 
 client = Client.new
-client.set_self_signed(true)
 client.add_header('Origin', 'http://localhost')
 client.set_project('console')
 
@@ -53,8 +52,13 @@ puts response.result
 
 # General
 
-response = general.redirect()
-puts response["result"]
+# A redirect is reported as an error, not followed with the API key.
+begin
+    general.redirect()
+    raise 'A redirect was followed'
+rescue Appwrite::Exception => error
+    puts "#{error.code}:#{error.message}"
+end
 
 [['', '0'], ['0', '']].each do |id, plain|
     begin
@@ -66,6 +70,20 @@ puts response["result"]
 end
 puts general.validate_path(id: '0', plain: '0').result
 
+# The mock routes are registered at the encoded paths, so each call only reaches its route
+# if the ID is escaped as one segment.
+puts general.get_path(path_id: 'grant/special&id').result
+puts general.get_path(path_id: '../grant?special=id#x y%').result
+puts general.get_path(path_id: 'unique()').result
+['.', '..'].each do |id|
+    begin
+        general.get_path(path_id: id)
+        raise 'Dot path segment was accepted'
+    rescue Appwrite::Exception => error
+        puts error.message
+    end
+end
+
 zone = Plaintext.new(client).get_zone
 raise "Expected zone text as String, got #{zone.class}" unless zone.is_a?(String)
 print zone, "\n"
@@ -73,6 +91,8 @@ puts general.get_mixed.result
 plaintext = Plaintext.new(client)
 print plaintext.import_zone(records: 'www 3600 IN A 192.0.2.1'), "\n"
 print plaintext.import_zone(records: 'www 3600 IN A 192.0.2.1', zone: InputFile.from_path('./tests/resources/file.png')), "\n"
+
+puts general.get_union(type: 'shared').result
 
 message = 'conversation without a required file'
 puts general.optional_upload(message: message).result
@@ -139,6 +159,15 @@ response = general.create_players(players: [
 ])
 puts response.result
 
+preset = general.get_preset()
+puts "preset: name=#{preset.name}, count=#{preset.count}, enabled=#{preset.enabled}"
+general.list_presets().presets.each do |item|
+    puts "preset: name=#{item.name}, count=#{item.count}, enabled=#{item.enabled}"
+end
+puts "empty presets: #{general.list_empty_presets().presets.length}"
+puts "preset verified: #{preset.verified.nil? ? 'null' : preset.verified}"
+puts "preset scopes: #{(preset.scopes || []).join(',')}"
+
 begin
     general.error400()
 rescue Exception => error
@@ -181,6 +210,7 @@ puts url
 puts Query.equal('released', [true])
 puts Query.equal('title', ['Spiderman', 'Dr. Strange'])
 puts Query.not_equal('title', 'Spiderman')
+puts Query.not_equal('statusCode', [200, 201])
 puts Query.less_than('releasedYear', 1990)
 puts Query.greater_than('releasedYear', 1990)
 puts Query.search('name', 'john')
@@ -255,6 +285,47 @@ puts Query.elem_match("friends", [
   Query.equal("name", "Alice"),
   Query.greater_than("age", 18)
 ])
+puts Query.relationship("comments", [
+  Query.equal("approved", true),
+  Query.limit(2)
+])
+query_transport = general.list_rows(queries: [
+  Query.count('*', 'total'),
+  Query.join('orders', '$id', 'customerId'),
+  Query.group_by(['status']),
+  Query.distinct(),
+  Query.covers('location', [1, 2]),
+  Query.count_distinct('year', 'uniqueYears'),
+  Query.sum('price', 'total'),
+  Query.avg('price', 'avgPrice'),
+  Query.min('price', 'lowest'),
+  Query.max('price', 'highest'),
+  Query.stddev('price', 'sd'),
+  Query.stddev_pop('price', 'sdp'),
+  Query.stddev_samp('price', 'sds'),
+  Query.variance('price', 'var'),
+  Query.var_pop('price', 'vp'),
+  Query.var_samp('price', 'vs'),
+  Query.bit_and('flags', 'band'),
+  Query.bit_or('flags', 'bor'),
+  Query.bit_xor('flags', 'bxor'),
+  Query.having([Query.greater_than('total', 1)]),
+  Query.left_join('orders', '$id', 'customerId', '=', 'ord'),
+  Query.right_join('orders', '$id', 'customerId'),
+  Query.full_outer_join('orders', '$id', 'customerId'),
+  Query.cross_join('orders', 'ord'),
+  Query.on('$id', 'customerId'),
+  Query.left_join('orders', 'ord', [
+    Query.on('$id', 'customerId'),
+    Query.equal('ord.status', 'paid'),
+  ]),
+  Query.not_covers('location', [1, 2]),
+  Query.spatial_equals('location', [1, 2]),
+  Query.not_spatial_equals('location', [1, 2]),
+  *Query.page(2, 10),
+  Query.builder.limit(1),
+])
+puts query_transport.result
 
 # Permission & Role helper tests
 puts Permission.read(Role.any())
@@ -275,23 +346,28 @@ puts ID.custom('custom_id')
 # Topic helper tests
 puts Topic.path(['user', '123', 'notification'])
 puts Topic.path(['org', '42', 'user', '123']).path(['notification'])
-puts Topic.path(['user']).any.path(['notification'])
-puts Topic.path(['chat']).any.any.path(['message'])
-puts Topic.path(['org']).any.path(['logs']).all
-puts Topic.any.path(['notification'])
-puts Topic.all
 [
     ['empty path', []],
     ['empty level', ['user', '']],
     ['slash', ['user/123']],
     ['plus', ['user', 'a+b']],
-    ['hash', ['user', '#']]
+    ['hash', ['user', '#']],
+    ['nul', ['user', "a\0b"]]
 ].each do |name, levels|
     begin
         Topic.path(levels)
         puts "Topic #{name}:failed"
     rescue ArgumentError
         puts "Topic #{name}:passed"
+    end
+end
+
+[['page', 1.5, 10], ['per page', 1, 2.5]].each do |name, page, per_page|
+    begin
+        Query.page(page, per_page)
+        puts "Query #{name} fraction:failed"
+    rescue ArgumentError
+        puts "Query #{name} fraction:passed"
     end
 end
 

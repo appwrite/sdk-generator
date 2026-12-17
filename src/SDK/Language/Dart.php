@@ -13,6 +13,8 @@ use Twig\TwigFilter;
 
 class Dart extends Language
 {
+    private const array ENUM_MEMBERS = ['hashCode', 'index', 'noSuchMethod', 'runtimeType', 'toJson', 'toString', 'value', 'values'];
+
     /**
      * @var array
      */
@@ -21,9 +23,6 @@ class Dart extends Language
         'packageName' => 'packageName',
     ];
 
-    /**
-     * @return $this
-     */
     public function setPackageName(string $name): self
     {
         $this->setParam('packageName', $name);
@@ -153,6 +152,45 @@ class Dart extends Language
         return $prefix . parent::escapeKeyword($value);
     }
 
+    #[Override]
+    public function getPropertyIdentifier(string $name): ?string
+    {
+        return $this->escapeKeyword($name);
+    }
+
+    #[Override]
+    public function resolveEnumKeys(Schema|Parameter $value): array
+    {
+        $keys = parent::resolveEnumKeys($value);
+        $reserved = $this->isOpenStringEnum($value) ? [] : self::ENUM_MEMBERS;
+        $used = [];
+        $pending = [];
+        foreach ($keys as $index => $key) {
+            $identifier = $this->escapeKeyword($this->toCamelCase($key));
+            if (\in_array($identifier, $reserved, true) || isset($used[$identifier])) {
+                $pending[] = $index;
+                continue;
+            }
+            $used[$identifier] = true;
+        }
+
+        foreach ($pending as $index) {
+            $identifier = $this->escapeKeyword($this->toCamelCase($keys[$index]));
+            $base = \in_array($identifier, $reserved, true) ? 'x' . \ucfirst($identifier) : $identifier;
+            $candidate = $base;
+            $suffix = 2;
+            while (isset($used[$candidate])) {
+                $candidate = $base . $suffix;
+                $suffix++;
+            }
+
+            $keys[$index] = $candidate;
+            $used[$candidate] = true;
+        }
+
+        return $keys;
+    }
+
     public function getStringQuote(): string
     {
         return "'";
@@ -197,7 +235,7 @@ class Dart extends Language
         $type       = $this->getSchemaType($param);
         $example    = $this->getSchemaExample($param);
 
-        $hasExample = !empty($example) || $example === 0 || $example === false;
+        $hasExample = $example !== null && $example !== '';
 
         if (!$hasExample) {
             return match ($type) {
@@ -206,18 +244,22 @@ class Dart extends Language
                 self::TYPE_BOOLEAN => 'false',
                 self::TYPE_FILE => 'InputFile(path: \'./path-to-files/image.jpg\', filename: \'image.jpg\')',
                 self::TYPE_INTEGER, self::TYPE_NUMBER => '0',
-                self::TYPE_STRING => "''",
+                self::TYPE_STRING => $this->shouldOmitExample($param) ? 'null' : "''",
             };
         }
 
         return match ($type) {
-            self::TYPE_ARRAY => $this->isPermissionString($example) ? $this->getPermissionExample($example) : $this->escapeInterpolation((string) $example),
+            self::TYPE_ARRAY => match (true) {
+                $this->isPermissionString($example) => $this->getPermissionExample($example),
+                $this->isQueryString($example) => $this->getQueryExample($example, '    '),
+                default => $this->escapeInterpolation((string) $example),
+            },
             self::TYPE_FILE, self::TYPE_INTEGER, self::TYPE_NUMBER => $example,
             self::TYPE_BOOLEAN => ($example) ? 'true' : 'false',
             self::TYPE_OBJECT => ($decoded = json_decode((string) $example, true)) !== null
             ? (empty($decoded) && $example === '{}'
                 ? '{}'
-                : $this->escapeInterpolation((string) preg_replace('/\n/', "\n    ", json_encode($decoded, JSON_PRETTY_PRINT))))
+                : $this->escapeInterpolation((string) preg_replace('/\n/', "\n    ", json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES))))
             : $this->escapeInterpolation((string) $example),
             self::TYPE_STRING => "'" . $this->escapeInterpolation((string) $example) . "'",
         };
@@ -340,6 +382,11 @@ class Dart extends Language
                 'scope'         => 'default',
                 'destination'   => '/lib/query.dart',
                 'template'      => 'dart/lib/query.dart.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/lib/query/builder.dart',
+                'template'      => 'dart/lib/query/builder.dart.twig',
             ],
             [
                 'scope'         => 'default',
@@ -520,12 +567,63 @@ class Dart extends Language
         return str_replace('$', '\\$', $encoded);
     }
 
+    protected function getDartLiteral(mixed $value): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        if (is_string($value)) {
+            return $this->getDartStringLiteral($value);
+        }
+
+        if (is_array($value) && array_is_list($value)) {
+            return '[' . implode(', ', array_map($this->getDartLiteral(...), $value)) . ']';
+        }
+
+        if (is_array($value)) {
+            return $this->getDartMap($value);
+        }
+
+        return json_encode($value, JSON_THROW_ON_ERROR);
+    }
+
+    protected function getDartDefault(Schema $property): string
+    {
+        $value = $this->getModelDefault($this->getSchema($property), true);
+
+        if (is_array($value) && $this->getSchemaType($property) === self::TYPE_OBJECT) {
+            return $this->getDartMap($value);
+        }
+
+        return $this->getDartLiteral($value);
+    }
+
+    protected function getDartMap(array $value): string
+    {
+        if ($value === []) {
+            return '<String, dynamic>{}';
+        }
+
+        $pairs = [];
+        foreach ($value as $key => $item) {
+            $pairs[] = $this->getDartStringLiteral((string) $key) . ': ' . $this->getDartLiteral($item);
+        }
+
+        return '{' . implode(', ', $pairs) . '}';
+    }
+
     #[Override]
     public function getFilters(): array
     {
         return [
             new TwigFilter('caseEnumKey', fn(string $value): string => $this->toCamelCase($value)),
             new TwigFilter('dartString', fn(?string $value): string => $this->getDartStringLiteral($value ?? ''), ['is_safe' => ['html']]),
+            new TwigFilter('dartDefault', fn(Schema $property): string => $this->getDartDefault($property), ['is_safe' => ['html']]),
             new TwigFilter('trimLines', fn(string $value): string => preg_replace('/[ \t]+$/m', '', $value) ?? $value),
             new TwigFilter('enumExample', function (Schema|Parameter $param): string {
                 $schema = $this->getSchema($param);
@@ -543,13 +641,13 @@ class Dart extends Language
                 $resolveKey = function ($value) use ($enumValues, $enumKeys): string {
                     $index = array_search($value, $enumValues, true);
                     if ($index !== false && isset($enumKeys[$index]) && $enumKeys[$index] !== '') {
-                        return $this->toCamelCase($enumKeys[$index]);
+                        return $this->escapeKeyword($this->toCamelCase($enumKeys[$index]));
                     }
                     if ($index !== false && isset($enumValues[$index])) {
-                        return $this->toCamelCase($enumValues[$index]);
+                        return $this->escapeKeyword($this->toCamelCase($enumValues[$index]));
                     }
                     $fallback = $enumKeys[0] ?? $enumValues[0] ?? $value;
-                    return $this->toCamelCase((string)$fallback);
+                    return $this->escapeKeyword($this->toCamelCase((string)$fallback));
                 };
 
                 if ($isArray) {
@@ -577,5 +675,17 @@ class Dart extends Language
             }),
             new TwigFilter('modelToMapValue', fn(Schema $property, string $name, bool $required): string => $this->getModelToMapValue($property, $name, $required), ['is_safe' => ['html']]),
         ];
+    }
+
+    #[Override]
+    protected function getQueryString(string $value, string $lang = ''): string
+    {
+        return "'" . \addcslashes($value, "'\\$") . "'";
+    }
+
+    #[Override]
+    protected function hasQueryTrailingComma(string $lang = ''): bool
+    {
+        return true;
     }
 }

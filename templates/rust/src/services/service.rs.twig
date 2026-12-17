@@ -17,7 +17,7 @@ use reqwest::Method;
 
 use std::collections::HashMap;
 
-{% if service.description %}{{ service.description | rustdocComment }}
+{% if service.description %}{{ service.description | escapeComment | rustdocComment }}
 {% endif %}#[derive(Debug, Clone)]
 pub struct {{ service.name | caseUcfirst }} {
     client: Client,
@@ -63,7 +63,7 @@ impl {{ service.name | caseUcfirst }} {
 {% endif %}
 {% endfor %}
 
-    {{ method.description | rustdocComment(4) }}
+    {{ method.description | escapeComment | rustdocComment(4) }}
 {% if (method | parameters('all')) | length > 6 %}
     #[allow(clippy::too_many_arguments)]
 {% endif %}
@@ -80,7 +80,9 @@ impl {{ service.name | caseUcfirst }} {
         let {{ uploadIdParameter.name | caseSnake | overrideIdentifier }}_str = {{ uploadIdParameter.name | caseSnake | overrideIdentifier }}.map(|v| v.into());
 {% endif %}
 {% endif %}
-        let {% if (method | parameters('query')) is not empty or (method | parameters('body')) is not empty %}mut {% endif %}params = HashMap::new();
+{% set insertsParams = (method | parameters('query')) is not empty %}
+{% for parameter in (method | parameters('body')) %}{% if (parameter | schemaType) != 'file' %}{% set insertsParams = true %}{% endif %}{% endfor %}
+        let {% if insertsParams %}mut {% endif %}params = HashMap::new();
 {% for parameter in (method | parameters('query')) %}
 {% if parameter.required and not (parameter | schemaNullable) %}
 {% if uploadIdParameter and parameter.name == uploadIdParameter.name %}
@@ -153,13 +155,13 @@ impl {{ service.name | caseUcfirst }} {
 {% set pathReplaces = [] %}
 {% for parameter in (method | parameters('path')) %}
 {% if (parameter | configKey(method)) %}
-{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &self.client.get_headers().get("x-appwrite-' ~ ((parameter | configKey(method)) | caseLower) ~ '").cloned().unwrap_or_default())']) %}
+{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &Client::encode_path(&self.client.get_headers().get("x-appwrite-' ~ ((parameter | configKey(method)) | caseLower) ~ '").cloned().unwrap_or_default()))']) %}
 {% elseif parameter.required and (parameter | schemaNullable) and (parameter | inputType) == 'impl Into<String>' %}
-{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", ' ~ (parameter.name | caseSnake | overrideIdentifier) ~ '.unwrap_or("null"))']) %}
+{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &Client::encode_path(' ~ (parameter.name | caseSnake | overrideIdentifier) ~ '.unwrap_or("null")))']) %}
 {% elseif parameter.required and not (parameter | schemaNullable) and (parameter | inputType) == 'impl Into<String>' %}
-{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &' ~ (parameter.name | caseSnake | overrideIdentifier) ~ ')']) %}
+{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &Client::encode_path(&' ~ (parameter.name | caseSnake | overrideIdentifier) ~ '))']) %}
 {% else %}
-{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &' ~ (parameter | paramValue(parameter.name | caseSnake | overrideIdentifier)) ~ '.to_string())']) %}
+{% set pathReplaces = pathReplaces | merge(['.replace("{' ~ parameter.name ~ '}", &Client::encode_path(&' ~ (parameter | paramValue(parameter.name | caseSnake | overrideIdentifier)) ~ '.to_string()))']) %}
 {% endif %}
 {% endfor %}
 {{ pathReplaces | rustfmtPath(8, method.path) }}
@@ -181,10 +183,12 @@ impl {{ service.name | caseUcfirst }} {
 {% endif %}
 {% endfor %}
 {% if hasFileParam %}
-{% set uploadCall = (method | textResponse) ? 'upload_text' : 'upload' %}
+{# Chunked uploads resume through POST with Content-Range; an upload with any other method has no resumable form, so it goes in one request. #}
+{% set singleRequest = (method.method.value | upper) != 'POST' %}
+{% set uploadCall = (method | textResponse) ? 'upload_text' : (singleRequest ? 'single_upload' : 'upload') %}
 {% set requestCall = (method | textResponse) ? 'call_text' : 'call' %}
 {% set uploadArgs = [ 'Method::' ~ (method.method.value | upper), '&path', hasHeaders ? 'Some(api_headers)' : 'None', 'params', '"' ~ fileParamKey ~ '"', fileParamName ] %}
-{% if not (method | textResponse) %}
+{% if not (method | textResponse) and not singleRequest %}
 {% set uploadArgs = uploadArgs | merge([ uploadIdParam ? (uploadIDRequired ? 'Some(' ~ uploadIdParam ~ '_str)' : uploadIdParam ~ '_str') : 'None' ]) %}
 {% endif %}
 {% if not fileRequired %}

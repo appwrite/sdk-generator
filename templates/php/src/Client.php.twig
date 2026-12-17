@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace {{ namespace | caseNamespace }};
 
+use {{ namespace | caseNamespace }}\Query\Builder as QueryBuilder;
 {% if globalHeaders | hasBearerAuth %}
 use Ahc\Jwt\JWT;
 {% endif %}
@@ -94,16 +95,11 @@ class Client
     protected ?int $connectTimeout = null;
 
     /**
-     * Reused Utopia HTTP client (follows redirects).
+     * Reused Utopia HTTP client. It does not follow redirects: one would carry
+     * the API key to wherever it points, possibly another host.
      *
      */
     protected ?HttpClient $httpClient = null;
-
-    /**
-     * Reused Utopia HTTP client that does not follow redirects.
-     *
-     */
-    protected ?HttpClient $httpClientNoRedirect = null;
 
     /**
      * PSR-7 request factory.
@@ -128,7 +124,7 @@ class Client
      * Set {{headerKey | caseUcfirst}}
      *
 {% if header.description %}
-     * {{header.description}}
+     * {{header.description | escapeComment}}
      *
 {% endif %}
      *
@@ -284,6 +280,13 @@ class Client
         }
 {% endif %}
         $headers = array_merge($this->headers, $headers);
+        foreach ($headers as $name => $value) {
+            // A line break ends the header and starts one of the caller's choosing.
+            if (\strpbrk($name . ':' . \implode(',', (array) $value), "\r\n\0") !== false) {
+                throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception('Header contains a line break: ' . \strtr($name, "\r\n\0", '   '));
+            }
+        }
+        $params = \array_map(self::flatten(...), $params);
         $contentType = strtolower((string) ($headers['content-type'] ?? ''));
         if ($contentType === '') {
             unset($headers['content-type']);
@@ -318,7 +321,7 @@ class Client
                 ),
             };
 
-            $response = $this->getHttpClient($responseType !== 'location')->sendRequest($request);
+            $response = $this->getHttpClient()->sendRequest($request);
         } catch (ClientExceptionInterface|\JsonException $e) {
             throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception($e->getMessage(), (int) $e->getCode());
         }
@@ -326,6 +329,11 @@ class Client
         $responseStatus = $response->getStatusCode();
         $responseContentType = $response->getHeaderLine('content-type');
         $responseBody = (string) $response->getBody();
+
+        if ($responseType !== 'location' && $responseStatus >= 300 && $responseStatus < 400) {
+            $location = $response->getHeaderLine('location');
+            throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception('Redirect to ' . $location . ' not followed', $responseStatus, '', $responseBody);
+        }
 
         $warnings = $response->getHeaderLine('x-{{spec.info.title | caseLower}}-warning');
         if ($warnings) {
@@ -356,7 +364,7 @@ class Client
      * Flatten params array to PHP multiple format
      *
      */
-    protected function flatten(array $data, string $prefix = ''): array
+    protected function flattenForm(array $data, string $prefix = ''): array
     {
         $output = [];
 
@@ -364,7 +372,7 @@ class Client
             $finalKey = $prefix ? "{$prefix}[{$key}]" : $key;
 
             if (is_array($value)) {
-                $output = array_merge($output, $this->flatten($value, $finalKey));
+                $output = array_merge($output, $this->flattenForm($value, $finalKey));
             } else {
                 $output[$finalKey] = $value;
             }
@@ -390,6 +398,43 @@ class Client
         return $data;
     }
 
+    public static function flatten(mixed $value): mixed
+    {
+        if ($value instanceof QueryBuilder) {
+            return $value->build();
+        }
+        if ($value instanceof Query) {
+            return $value->__toString();
+        }
+        if ($value instanceof \JsonSerializable) {
+            return $value->jsonSerialize();
+        }
+        if (!\is_array($value) || !\array_is_list($value)) {
+            return $value;
+        }
+
+        $out = [];
+        $changed = false;
+        foreach ($value as $item) {
+            $flat = self::flatten($item);
+            if ($item instanceof QueryBuilder || $item instanceof Query) {
+                if (\is_array($flat)) {
+                    array_push($out, ...$flat);
+                } else {
+                    $out[] = $flat;
+                }
+                $changed = true;
+                continue;
+            }
+            if ($flat !== $item) {
+                $changed = true;
+            }
+            $out[] = $flat;
+        }
+
+        return $changed ? $out : $value;
+    }
+
     /**
      * Convert flattened params into Utopia multipart parts.
      *
@@ -400,7 +445,7 @@ class Client
     {
         $parts = [];
 
-        foreach ($this->flatten($data) as $name => $value) {
+        foreach ($this->flattenForm($data) as $name => $value) {
             $name = (string) $name;
 
             if ($value instanceof Part) {
@@ -429,33 +474,28 @@ class Client
         return $parts;
     }
 
-    protected function getHttpClient(bool $followRedirects): ClientInterface
+    protected function getHttpClient(): ClientInterface
     {
         if ($this->transport instanceof ClientInterface) {
             return $this->transport;
         }
 
-        if ($followRedirects) {
-            return $this->httpClient ??= $this->createHttpClient(true);
-        }
-
-        return $this->httpClientNoRedirect ??= $this->createHttpClient(false);
+        return $this->httpClient ??= $this->createHttpClient();
     }
 
     protected function resetHttpClient(): void
     {
         $this->httpClient = null;
-        $this->httpClientNoRedirect = null;
     }
 
-    protected function createHttpClient(bool $followRedirects): HttpClient
+    protected function createHttpClient(): HttpClient
     {
         $adapter = new CurlAdapter(options: [
             CURLOPT_TIMEOUT_MS => 0,
             CURLOPT_USERAGENT => php_uname('s') . '-' . php_uname('r') . ':{{ language.name | caseLower }}-' . phpversion(),
         ])->withConnectionReuse();
 
-        $client = new HttpClient($adapter)->withFollowRedirects($followRedirects);
+        $client = new HttpClient($adapter)->withFollowRedirects(false);
 
         if ($this->selfSigned) {
             $client = $client->withSslVerification(false);

@@ -394,3 +394,158 @@ func TestMigrateLegacySessionIgnoresAPartialOrModernFile(t *testing.T) {
 		})
 	}
 }
+
+func TestGlobalPathFollowsXDGConfigHome(t *testing.T) {
+	cases := []struct {
+		name    string
+		legacy  bool
+		missing bool
+		xdg     func(home string) string
+		want    func(home, xdg string) string
+	}{
+		{
+			name:   "existing home directory wins over XDG",
+			legacy: true,
+			xdg:    func(home string) string { return filepath.Join(home, "xdg") },
+			want:   func(home, _ string) string { return filepath.Join(home, ".appwrite", "prefs.json") },
+		},
+		{
+			name: "absolute XDG_CONFIG_HOME",
+			xdg:  func(home string) string { return filepath.Join(home, "xdg") },
+			want: func(_, xdg string) string { return filepath.Join(xdg, "appwrite", "prefs.json") },
+		},
+		{
+			name:    "missing XDG_CONFIG_HOME directory",
+			missing: true,
+			xdg:     func(home string) string { return filepath.Join(home, "xdg") },
+			want:    func(_, xdg string) string { return filepath.Join(xdg, "appwrite", "prefs.json") },
+		},
+		{
+			name: "unset XDG_CONFIG_HOME",
+			xdg:  func(string) string { return "" },
+			want: func(home, _ string) string { return filepath.Join(home, ".appwrite", "prefs.json") },
+		},
+		{
+			name: "relative XDG_CONFIG_HOME",
+			xdg:  func(string) string { return filepath.Join("relative", "config") },
+			want: func(home, _ string) string { return filepath.Join(home, ".appwrite", "prefs.json") },
+		},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			xdg := test.xdg(home)
+			t.Setenv("XDG_CONFIG_HOME", xdg)
+
+			if filepath.IsAbs(xdg) && !test.missing {
+				if err := os.MkdirAll(xdg, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.legacy {
+				if err := os.MkdirAll(filepath.Join(home, ".appwrite"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			got, err := GlobalPath("appwrite")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := test.want(home, xdg); got != want {
+				t.Errorf("GlobalPath = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestGlobalWriteCreatesTheXDGDirectory(t *testing.T) {
+	home := t.TempDir()
+	xdg := filepath.Join(t.TempDir(), "config")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+
+	path, err := GlobalPath("appwrite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadGlobal(path).Write(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(xdg, "appwrite", "prefs.json")); err != nil {
+		t.Errorf("prefs.json was not written under XDG_CONFIG_HOME: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".appwrite")); !os.IsNotExist(err) {
+		t.Errorf("the home directory was created alongside XDG_CONFIG_HOME: %v", err)
+	}
+}
+
+// The console suggests the same region for a new project, so both place a user
+// alike. Country decides: Canada stays in Toronto and the US in a US region.
+func TestSuggestRegion(t *testing.T) {
+	live := []string{"fra", "nyc", "sfo", "sgp", "syd", "tor"}
+	if got := ClosestRegion("--", "--", "", live); got != "" {
+		t.Errorf("ClosestRegion with nothing to place the user = %q, want none", got)
+	}
+	if got := ClosestRegion("SG", "", "", live); got != "sgp" {
+		t.Errorf("ClosestRegion(SG) = %q, want sgp", got)
+	}
+	cases := []struct {
+		country, continent, timeZone string
+		available                    []string
+		want                         string
+	}{
+		{"US", "", "America/New_York", nil, ""},
+		{"CA", "", "", live, "tor"},
+		{"CA", "", "America/New_York", live, "tor"},
+		{"ca", "", "America/Vancouver", live, "tor"},
+		{"US", "", "", live, "nyc"},
+		{"US", "", "America/Chicago", live, "nyc"},
+		{"US", "", "America/Toronto", live, "nyc"},
+		{"us", "", "America/Los_Angeles", live, "sfo"},
+		{"US", "", "America/Denver", live, "sfo"},
+		{"US", "", "Pacific/Honolulu", live, "sfo"},
+		{"DE", "", "", live, "fra"},
+		{"SG", "", "", live, "sgp"},
+		{"AU", "", "", live, "syd"},
+		{"FR", "", "", live, "fra"},
+		{"NG", "", "", live, "fra"},
+		{"AE", "", "", live, "fra"},
+		{"IN", "", "", live, "sgp"},
+		{"JP", "", "", live, "sgp"},
+		{"BR", "", "", live, "nyc"},
+		{"NZ", "", "", live, "syd"},
+		{"MX", "", "America/Mexico_City", live, "sfo"},
+		{"MX", "", "America/Cancun", live, "nyc"},
+		{"GB", "", "", append(live, "lon"), "lon"},
+		{"GB", "", "", live, "fra"},
+		{"CA", "", "", []string{"nyc", "fra"}, "nyc"},
+		{"IN", "", "", []string{"fra", "nyc"}, "fra"},
+		{"", "EU", "", live, "fra"},
+		{"", "AS", "", live, "sgp"},
+		{"", "NA", "", live, "nyc"},
+		{"", "OC", "", live, "syd"},
+		{"--", "--", "Europe/Paris", live, "fra"},
+		{"", "", "America/Toronto", live, "tor"},
+		{"", "", "America/Los_Angeles", live, "sfo"},
+		{"", "", "Asia/Tokyo", live, "sgp"},
+		{"", "", "Australia/Sydney", live, "syd"},
+		{"", "", "Asia/Dubai", live, "fra"},
+		{"", "", "", []string{"syd", "sgp"}, "sgp"},
+		{"", "", "", []string{"ams"}, "ams"},
+		{"IN", "NA", "America/New_York", live, "sgp"},
+		{"CA", "NA", "America/Los_Angeles", live, "tor"},
+	}
+
+	for _, test := range cases {
+		if got := SuggestRegion(test.country, test.continent, test.timeZone, test.available); got != test.want {
+			t.Errorf("SuggestRegion(%q, %q, %q, %v) = %q, want %q",
+				test.country, test.continent, test.timeZone, test.available, got, test.want)
+		}
+	}
+}

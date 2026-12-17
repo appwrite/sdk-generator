@@ -42,6 +42,7 @@ class CLI extends Go
         // silently break every installer if they did not.
         'npmPackage' => 'appwrite-cli',
         'sdkImportPath' => self::SDK_MODULE,
+        'sdkPath' => '',
         // ASCII art above the main help screen. Templates escape it for their
         // target syntax rather than sharing one encoded representation.
         'logo' => '',
@@ -94,6 +95,16 @@ class CLI extends Go
     public function setNPMPackage(string $name): self
     {
         $this->setParam('npmPackage', $name);
+
+        return $this;
+    }
+
+    /**
+     * Local directory go.mod replaces the published Go SDK with. Empty keeps the published module.
+     */
+    public function setSdkPath(string $path): self
+    {
+        $this->setParam('sdkPath', $path);
 
         return $this;
     }
@@ -261,13 +272,22 @@ class CLI extends Go
             $sdkType = parent::getTypeName($parameter);
             $expression = $variable;
 
-            if ($this->isCliGraphQLInput($parameter, $method, $service)) {
+            if ($sdkType === 'interface{}' && $this->isCliGraphQLInput($parameter, $method, $service)) {
                 $expression = $variable . 'Value';
                 $decodes[] = [
                     'var' => $expression,
                     'source' => $variable,
                     'helper' => 'GraphQLRequest',
                 ];
+            } elseif (str_starts_with($sdkType, 'models.') && $flagType === 'string') {
+                $expression = $variable . 'Decoded';
+                $decodes[] = [
+                    'var' => $expression,
+                    'source' => 'cmd, "' . $this->getCliOptionName($parameter->name) . '", ' . $variable,
+                    'helper' => 'DecodeFlag[' . $sdkType . ']',
+                ];
+            } elseif ($flagType === '[]string' && $sdkType === '[]string') {
+                $expression = 'app.StringSlice(' . $variable . ')';
             } elseif ($flagType !== $sdkType) {
                 [$expression, $decode] = $this->convertToSdkType(
                     $variable,
@@ -302,6 +322,20 @@ class CLI extends Go
             'required' => $required,
             'optional' => $optional,
         ];
+    }
+
+    /**
+     * @param array<Operation> $methods
+     */
+    protected function usesCliModels(Tag $service, array $methods): bool
+    {
+        return array_any(
+            $methods,
+            fn (Operation $method): bool => array_any(
+                $this->getGoCallPlan($method, $service)['decodes'],
+                fn (array $decode): bool => str_contains($decode['helper'], 'models.'),
+            ),
+        );
     }
 
     /**
@@ -366,6 +400,7 @@ class CLI extends Go
     {
         return array_merge(parent::getFilters(), [
             new TwigFilter('hasCliQueryParam', fn(array $methods): bool => $this->hasCliQueryParam($methods)),
+            new TwigFilter('cliUsesModels', fn(Tag $service, array $methods): bool => $this->usesCliModels($service, $methods)),
             new TwigFilter('cliServiceScope', fn(?string $resourceHeader): ?array => $this->getCliServiceScope($resourceHeader)),
             new TwigFilter('cliQueryConfig', fn(Operation $method): array => $this->getCliQueryConfig($method)),
             new TwigFilter('cliTopLevelAliases', fn(Tag $service, array $methods): array => $this->getCliTopLevelAliases($service, $methods)),
@@ -480,6 +515,11 @@ class CLI extends Go
                 'scope'         => 'copy',
                 'destination'   => 'internal/config/write.go',
                 'template'      => 'cli/internal/config/write.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/config/region.go',
+                'template'      => 'cli/internal/config/region.go',
             ],
             [
                 'scope'         => 'copy',
@@ -621,6 +661,219 @@ class CLI extends Go
                 'destination'   => 'internal/cmd/commands_host_stub.go',
                 'template'      => 'cli/internal/cmd/commands_host_stub.go',
             ],
+            // `appwrite terminal`: the terminal interface. internal/terminal is the
+            // interface and its own REST client; internal/cmd/terminal.go wires it
+            // to the CLI's login.
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/terminal.go',
+                'template'      => 'cli/internal/cmd/terminal.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/terminal_test.go',
+                'template'      => 'cli/internal/cmd/terminal_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/api.go',
+                'template'      => 'cli/internal/terminal/appwrite/api.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/client.go',
+                'template'      => 'cli/internal/terminal/appwrite/client.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/client_test.go',
+                'template'      => 'cli/internal/terminal/appwrite/client_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/doc.go',
+                'template'      => 'cli/internal/terminal/appwrite/doc.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/filter.go',
+                'template'      => 'cli/internal/terminal/appwrite/filter.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/kinds.go',
+                'template'      => 'cli/internal/terminal/appwrite/kinds.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/appwrite/usage.go',
+                'template'      => 'cli/internal/terminal/appwrite/usage.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/client/client.go',
+                'template'      => 'cli/internal/terminal/client/client.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/client/client_test.go',
+                'template'      => 'cli/internal/terminal/client/client_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/actions.go',
+                'template'      => 'cli/internal/terminal/tui/actions.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/commands.go',
+                'template'      => 'cli/internal/terminal/tui/commands.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/dashboard.go',
+                'template'      => 'cli/internal/terminal/tui/dashboard.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/dialog.go',
+                'template'      => 'cli/internal/terminal/tui/dialog.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/editor.go',
+                'template'      => 'cli/internal/terminal/tui/editor.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/fake_test.go',
+                'template'      => 'cli/internal/terminal/tui/fake_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/filter.go',
+                'template'      => 'cli/internal/terminal/tui/filter.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/format.go',
+                'template'      => 'cli/internal/terminal/tui/format.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/fuzz_test.go',
+                'template'      => 'cli/internal/terminal/tui/fuzz_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/home.go',
+                'template'      => 'cli/internal/terminal/tui/home.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/item.go',
+                'template'      => 'cli/internal/terminal/tui/item.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/json.go',
+                'template'      => 'cli/internal/terminal/tui/json.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/keys/keys.go',
+                'template'      => 'cli/internal/terminal/tui/keys/keys.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/keys/keys_test.go',
+                'template'      => 'cli/internal/terminal/tui/keys/keys_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/kinds.go',
+                'template'      => 'cli/internal/terminal/tui/kinds.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/list.go',
+                'template'      => 'cli/internal/terminal/tui/list.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/model.go',
+                'template'      => 'cli/internal/terminal/tui/model.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/notes.go',
+                'template'      => 'cli/internal/terminal/tui/notes.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/perf_test.go',
+                'template'      => 'cli/internal/terminal/tui/perf_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/root.go',
+                'template'      => 'cli/internal/terminal/tui/root.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/spark.go',
+                'template'      => 'cli/internal/terminal/tui/spark.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/styles/clean.go',
+                'template'      => 'cli/internal/terminal/tui/styles/clean.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/styles/clean_test.go',
+                'template'      => 'cli/internal/terminal/tui/styles/clean_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/styles/fuzz_test.go',
+                'template'      => 'cli/internal/terminal/tui/styles/fuzz_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/styles/ground.go',
+                'template'      => 'cli/internal/terminal/tui/styles/ground.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/styles/styles.go',
+                'template'      => 'cli/internal/terminal/tui/styles/styles.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/table.go',
+                'template'      => 'cli/internal/terminal/tui/table.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/tui.go',
+                'template'      => 'cli/internal/terminal/tui/tui.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/tui_test.go',
+                'template'      => 'cli/internal/terminal/tui/tui_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/usage.go',
+                'template'      => 'cli/internal/terminal/tui/usage.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/terminal/tui/width.go',
+                'template'      => 'cli/internal/terminal/tui/width.go',
+            ],
             [
                 'scope'         => 'default',
                 'destination'   => 'internal/cmd/endpoint.go',
@@ -715,6 +968,11 @@ class CLI extends Go
                 'scope'         => 'copy',
                 'destination'   => 'internal/app/convert.go',
                 'template'      => 'cli/internal/app/convert.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/app/convert_test.go',
+                'template'      => 'cli/internal/app/convert_test.go',
             ],
             [
                 'scope'         => 'default',
@@ -812,6 +1070,11 @@ class CLI extends Go
                 'template'      => 'cli/internal/cmd/fanout_test.go',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/environment_test.go',
+                'template'      => 'cli/internal/cmd/environment_test.go',
+            ],
+            [
                 'scope'         => 'copy',
                 'destination'   => 'internal/cmd/pullpushkeys_test.go',
                 'template'      => 'cli/internal/cmd/pullpushkeys_test.go',
@@ -850,6 +1113,11 @@ class CLI extends Go
                 'scope'         => 'default',
                 'destination'   => 'internal/cmd/pushselect_test.go',
                 'template'      => 'cli/internal/cmd/pushselect_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/analytics_test.go',
+                'template'      => 'cli/internal/cmd/analytics_test.go',
             ],
             [
                 'scope'         => 'copy',
@@ -905,6 +1173,11 @@ class CLI extends Go
                 'scope'         => 'copy',
                 'destination'   => 'internal/client/concurrency_test.go',
                 'template'      => 'cli/internal/client/concurrency_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/client/reason_test.go',
+                'template'      => 'cli/internal/client/reason_test.go',
             ],
             [
                 'scope'         => 'default',
@@ -1058,6 +1331,11 @@ class CLI extends Go
             ],
             [
                 'scope'         => 'default',
+                'destination'   => 'internal/cmd/zero.go',
+                'template'      => 'cli/internal/cmd/zero.go',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '.goreleaser.yaml',
                 'template'      => 'cli/.goreleaser.yaml.twig',
             ],
@@ -1107,6 +1385,11 @@ class CLI extends Go
                 'template'      => 'cli/internal/cmd/initscaffold_test.go',
             ],
             [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/initsite_test.go',
+                'template'      => 'cli/internal/cmd/initsite_test.go',
+            ],
+            [
                 'scope'         => 'default',
                 'destination'   => 'internal/cmd/initfunction.go',
                 'template'      => 'cli/internal/cmd/initfunction.go',
@@ -1125,6 +1408,126 @@ class CLI extends Go
                 'scope'         => 'default',
                 'destination'   => 'internal/cmd/initskill.go',
                 'template'      => 'cli/internal/cmd/initskill.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/initpush.go',
+                'template'      => 'cli/internal/cmd/initpush.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/initpushdetect.go',
+                'template'      => 'cli/internal/cmd/initpushdetect.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/initpush_test.go',
+                'template'      => 'cli/internal/cmd/initpush_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/apns.go',
+                'template'      => 'cli/internal/apns/apns.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/apns_test.go',
+                'template'      => 'cli/internal/apns/apns_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/apnstest/apnstest.go',
+                'template'      => 'cli/internal/apns/apnstest/apnstest.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/appwrite/adapter.go',
+                'template'      => 'cli/internal/apns/appwrite/adapter.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/appwrite/adapter_test.go',
+                'template'      => 'cli/internal/apns/appwrite/adapter_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/appwrite/appid.go',
+                'template'      => 'cli/internal/apns/appwrite/appid.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/appwrite/auth.go',
+                'template'      => 'cli/internal/apns/appwrite/auth.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/appwrite/jar.go',
+                'template'      => 'cli/internal/apns/appwrite/jar.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/appwrite/portal.go',
+                'template'      => 'cli/internal/apns/appwrite/portal.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/appwrite/srp.go',
+                'template'      => 'cli/internal/apns/appwrite/srp.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/appwrite/srp_test.go',
+                'template'      => 'cli/internal/apns/appwrite/srp_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/expo/adapter.go',
+                'template'      => 'cli/internal/apns/expo/adapter.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/expo/adapter_test.go',
+                'template'      => 'cli/internal/apns/expo/adapter_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/expo/helper/helper.js',
+                'template'      => 'cli/internal/apns/expo/helper/helper.js',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/expo/helper/package.json',
+                'template'      => 'cli/internal/apns/expo/helper/package.json',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/expo/helper/package-lock.json',
+                'template'      => 'cli/internal/apns/expo/helper/package-lock.json',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/expo/runtime.go',
+                'template'      => 'cli/internal/apns/expo/runtime.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/expo/runtime_test.go',
+                'template'      => 'cli/internal/apns/expo/runtime_test.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/fastlane/adapter.go',
+                'template'      => 'cli/internal/apns/fastlane/adapter.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/apns/fastlane/adapter_test.go',
+                'template'      => 'cli/internal/apns/fastlane/adapter_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/apns/fastlane/helper/Fastfile',
+                'template'      => 'cli/internal/apns/fastlane/helper/Fastfile',
             ],
             [
                 'scope'         => 'default',
@@ -1193,6 +1596,11 @@ class CLI extends Go
             ],
             [
                 'scope'         => 'default',
+                'destination'   => 'internal/cmd/zero_test.go',
+                'template'      => 'cli/internal/cmd/zero_test.go',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => 'internal/cmd/organization.go',
                 'template'      => 'cli/internal/cmd/organization.go',
             ],
@@ -1205,6 +1613,11 @@ class CLI extends Go
                 'scope'         => 'default',
                 'destination'   => 'internal/cmd/pullfunction.go',
                 'template'      => 'cli/internal/cmd/pullfunction.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/pullfunction_test.go',
+                'template'      => 'cli/internal/cmd/pullfunction_test.go',
             ],
             [
                 'scope'         => 'default',
@@ -1282,7 +1695,7 @@ class CLI extends Go
                 'template'      => 'cli/internal/auth/keyringbackend_test.go',
             ],
             [
-                'scope'         => 'copy',
+                'scope'         => 'default',
                 'destination'   => 'internal/auth/store_test.go',
                 'template'      => 'cli/internal/auth/store_test.go',
             ],
@@ -1300,6 +1713,11 @@ class CLI extends Go
                 'scope'         => 'default',
                 'destination'   => 'internal/cmd/pushpreview.go',
                 'template'      => 'cli/internal/cmd/pushpreview.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/pushprune.go',
+                'template'      => 'cli/internal/cmd/pushprune.go',
             ],
             [
                 'scope'         => 'default',
@@ -1455,6 +1873,11 @@ class CLI extends Go
             ],
             [
                 'scope'         => 'copy',
+                'destination'   => 'internal/typegen/enum_style.go',
+                'template'      => 'cli/internal/typegen/enum_style.go',
+            ],
+            [
+                'scope'         => 'copy',
                 'destination'   => 'internal/typegen/language.go',
                 'template'      => 'cli/internal/typegen/language.go',
             ],
@@ -1490,6 +1913,16 @@ class CLI extends Go
                 'scope'         => 'copy',
                 'destination'   => 'internal/typegen/testdata/ts.strict.appwrite.d.ts',
                 'template'      => 'cli/internal/typegen/testdata/ts.strict.appwrite.d.ts',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/ts.const.appwrite.d.ts',
+                'template'      => 'cli/internal/typegen/testdata/ts.const.appwrite.d.ts',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/ts.const.appwrite.ts',
+                'template'      => 'cli/internal/typegen/testdata/ts.const.appwrite.ts',
             ],
             [
                 'scope'         => 'copy',
@@ -1652,6 +2085,36 @@ class CLI extends Go
                 'template'      => 'cli/internal/typegen/testdata/cs.strict.BooksZines.cs',
             ],
             [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/python.go',
+                'template'      => 'cli/internal/typegen/python.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/python.collections.json',
+                'template'      => 'cli/internal/typegen/testdata/python.collections.json',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/python.loose.appwrite_types.py',
+                'template'      => 'cli/internal/typegen/testdata/python.loose.appwrite_types.py',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/python.strict.appwrite_types.py',
+                'template'      => 'cli/internal/typegen/testdata/python.strict.appwrite_types.py',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/python.coverage.loose.appwrite_types.py',
+                'template'      => 'cli/internal/typegen/testdata/python.coverage.loose.appwrite_types.py',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/typegen/testdata/python.coverage.strict.appwrite_types.py',
+                'template'      => 'cli/internal/typegen/testdata/python.coverage.strict.appwrite_types.py',
+            ],
+            [
                 'scope'         => 'default',
                 'destination'   => 'internal/generator/generator.go',
                 'template'      => 'cli/internal/generator/generator.go',
@@ -1685,6 +2148,11 @@ class CLI extends Go
                 'scope'         => 'copy',
                 'destination'   => 'internal/generator/testdata/server.types.ts',
                 'template'      => 'cli/internal/generator/testdata/server.types.ts',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/generator/testdata/server.const.types.ts',
+                'template'      => 'cli/internal/generator/testdata/server.const.types.ts',
             ],
             [
                 'scope'         => 'copy',

@@ -65,8 +65,12 @@ print(response.result)
 
 # General Tests
 
-response = general.redirect()
-print(response['result'])
+# A redirect is reported as an error, not followed with the API key.
+try:
+    general.redirect()
+    raise AssertionError('A redirect was followed')
+except AppwriteException as error:
+    print(f'{error.code}:{error.message}')
 
 for id, plain in [('', '0'), ('0', '')]:
     try:
@@ -76,39 +80,53 @@ for id, plain in [('', '0'), ('0', '')]:
         print(error.message)
 print(general.validate_path('0', '0').result)
 
+# The mock routes are registered at the encoded paths, so each call only reaches its route
+# if the ID is escaped as one segment.
+print(general.get_path('grant/special&id').result)
+print(general.get_path('../grant?special=id#x y%').result)
+print(general.get_path('unique()').result)
+for id in ['.', '..']:
+    try:
+        general.get_path(id)
+        raise AssertionError('Dot path segment was accepted')
+    except AppwriteException as error:
+        print(error.message)
+
 zone = Plaintext(client).get_zone()
 if not isinstance(zone, str):
     raise AssertionError(f'Expected zone text as str, got {type(zone).__name__}')
 print(zone)
 print(general.get_mixed().result)
 print(Plaintext(client).import_zone('www 3600 IN A 192.0.2.1'))
-print(Plaintext(client).import_zone('www 3600 IN A 192.0.2.1', InputFile.from_path('./tests/resources/file.png')))
+print(Plaintext(client).import_zone('www 3600 IN A 192.0.2.1', InputFile.from_path('../../../resources/file.png')))
+
+print(general.get_union('shared').result)
 
 message = 'conversation without a required file'
 print(general.optional_upload(message).result)
-attachment = InputFile.from_path('./tests/resources/file.png')
+attachment = InputFile.from_path('../../../resources/file.png')
 print(general.optional_upload(message, attachment).result)
 print(general.optional_upload(message, metadata={'source': 'sdk', 'uri': 'café'}).result)
-print(general.optional_upload(message, InputFile.from_path('./tests/resources/file.png'), {'source': 'sdk', 'uri': 'café'}).result)
+print(general.optional_upload(message, InputFile.from_path('../../../resources/file.png'), {'source': 'sdk', 'uri': 'café'}).result)
 
-response = general.upload('string', 123, ['string in array'], InputFile.from_path('./tests/resources/file.png'))
+response = general.upload('string', 123, ['string in array'], InputFile.from_path('../../../resources/file.png'))
 print(response.result)
 
-response = general.upload('string', 123, ['string in array'], InputFile.from_path('./tests/resources/large_file.mp4'))
+response = general.upload('string', 123, ['string in array'], InputFile.from_path('../../../resources/large_file.mp4'))
 print(response.result)
 
-data = open('./tests/resources/file.png', 'rb').read()
+data = open('../../../resources/file.png', 'rb').read()
 response = general.upload('string', 123, ['string in array'], InputFile.from_bytes(data, 'file.png', 'image/png'))
 print(response.result)
 
-data = open('./tests/resources/large_file.mp4', 'rb').read()
+data = open('../../../resources/large_file.mp4', 'rb').read()
 response = general.upload('string', 123, ['string in array'], InputFile.from_bytes(data, 'large_file.mp4','video/mp4'))
 print(response.result)
 
 response = general.upload('string', 123, ['string in array'], InputFile.from_bytes(bytes(5 * 1024 * 1024), 'boundary.bin', 'application/octet-stream'))
 print(response.result)
 
-response = general.upload_generic(InputFile.from_path('./tests/resources/file.png'))
+response = general.upload_generic(InputFile.from_path('../../../resources/file.png'))
 print(response.prefs.data['result'])
 
 print(general.download().decode())
@@ -125,6 +143,16 @@ response = general.create_players([
     {'id': 'player2', 'name': 'Jane Doe', 'score': 200}
 ])
 print(response.result)
+
+preset = general.get_preset()
+print(f"preset: name={preset.name}, count={preset.count:g}, enabled={str(preset.enabled).lower()}")
+for item in general.list_presets().presets:
+    print(f"preset: name={item.name}, count={item.count:g}, enabled={str(item.enabled).lower()}")
+print(f"empty presets: {len(general.list_empty_presets().presets)}")
+print(f"preset verified: {'null' if preset.verified is None else preset.verified}")
+print(f"preset scopes: {','.join(scope.value for scope in (preset.scopes or []))}")
+print(f"preset tier: {preset.tier}")
+print(f"preset settings: options={len(general.get_preset_settings().options)}")
 
 try:
     response = general.error400()
@@ -161,9 +189,12 @@ url = general.oauth2(
 print(url)
 
 # Query helper tests
+print(Query.equal("type", MockType.FIRST))
+print(Query.equal("type", [MockType.FIRST, MockType.SECOND]))
 print(Query.equal("released", [True]))
 print(Query.equal("title", ["Spiderman", "Dr. Strange"]))
 print(Query.not_equal("title", "Spiderman"))
+print(Query.not_equal("statusCode", [200, 201]))
 print(Query.less_than("releasedYear", 1990))
 print(Query.greater_than("releasedYear", 1990))
 print(Query.search("name", "john"))
@@ -242,6 +273,47 @@ print(Query.elem_match("friends", [
     Query.equal("name", "Alice"),
     Query.greater_than("age", 18)
 ]))
+print(Query.relationship("comments", [
+    Query.equal("approved", True),
+    Query.limit(2)
+]))
+query_transport = general.list_rows([
+    Query.count("*", "total"),
+    Query.join("orders", "$id", "customerId"),
+    Query.group_by(["status"]),
+    Query.distinct(),
+    Query.covers("location", [1, 2]),
+    Query.count_distinct("year", "uniqueYears"),
+    Query.sum("price", "total"),
+    Query.avg("price", "avgPrice"),
+    Query.min("price", "lowest"),
+    Query.max("price", "highest"),
+    Query.stddev("price", "sd"),
+    Query.stddev_pop("price", "sdp"),
+    Query.stddev_samp("price", "sds"),
+    Query.variance("price", "var"),
+    Query.var_pop("price", "vp"),
+    Query.var_samp("price", "vs"),
+    Query.bit_and("flags", "band"),
+    Query.bit_or("flags", "bor"),
+    Query.bit_xor("flags", "bxor"),
+    Query.having([Query.greater_than("total", 1)]),
+    Query.left_join("orders", "$id", "customerId", "=", "ord"),
+    Query.right_join("orders", "$id", "customerId"),
+    Query.full_outer_join("orders", "$id", "customerId"),
+    Query.cross_join("orders", "ord"),
+    Query.on("$id", "customerId"),
+    Query.left_join("orders", "ord", [
+        Query.on("$id", "customerId"),
+        Query.equal("ord.status", "paid"),
+    ]),
+    Query.not_covers("location", [1, 2]),
+    Query.spatial_equals("location", [1, 2]),
+    Query.not_spatial_equals("location", [1, 2]),
+    *Query.page(2, 10),
+    Query.builder().limit(1),
+])
+print(query_transport.result)
 
 # Permission & Role helper tests
 print(Permission.read(Role.any()))
@@ -262,23 +334,26 @@ print(ID.custom('custom_id'))
 # Topic helper tests
 print(Topic.path(['user', '123', 'notification']))
 print(Topic.path(['org', '42', 'user', '123']).path(['notification']))
-print(Topic.path(['user']).any().path(['notification']))
-print(Topic.path(['chat']).any().any().path(['message']))
-print(Topic.path(['org']).any().path(['logs']).all())
-print(Topic.any().path(['notification']))
-print(Topic.all())
 for name, levels in [
     ('empty path', []),
     ('empty level', ['user', '']),
     ('slash', ['user/123']),
     ('plus', ['user', 'a+b']),
     ('hash', ['user', '#']),
+    ('nul', ['user', 'a\0b']),
 ]:
     try:
         Topic.path(levels)
         print(f'Topic {name}:failed')
     except ValueError:
         print(f'Topic {name}:passed')
+
+for name, page, per_page in [('page', 1.5, 10), ('per page', 1, 2.5)]:
+    try:
+        Query.page(page, per_page)
+        print(f'Query {name} fraction:failed')
+    except ValueError:
+        print(f'Query {name} fraction:passed')
 
 # Operator helper tests
 print(Operator.increment())

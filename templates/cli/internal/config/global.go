@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -52,7 +53,7 @@ var ignoredAttributes = map[string]bool{
 	PreferenceClientID:     true,
 }
 
-// Global is the user-level preferences file, `~/.appwrite/prefs.json`.
+// Global is the user-level preferences file, `prefs.json` in GlobalDirectory.
 type Global struct {
 	path string
 	data *Object
@@ -67,12 +68,30 @@ type Session struct {
 
 // GlobalPath returns the default preferences path for the current user.
 func GlobalPath(executableName string) (string, error) {
+	directory, err := GlobalDirectory(executableName)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(directory, "prefs.json"), nil
+}
+
+func GlobalDirectory(executableName string) (string, error) {
 	home, err := homeDir()
 	if err != nil {
 		return "", err
 	}
 
-	return filepath.Join(home, "."+executableName, "prefs.json"), nil
+	legacy := filepath.Join(home, "."+executableName)
+	if info, err := os.Stat(legacy); err == nil && info.IsDir() {
+		return legacy, nil
+	}
+
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(xdg) {
+		return filepath.Join(xdg, executableName), nil
+	}
+
+	return legacy, nil
 }
 
 // LoadGlobal reads the preferences file. A missing or unparseable file yields
@@ -199,12 +218,15 @@ func (g *Global) CurrentValue(key string) string {
 // because rejecting the string form would silently disable a setting the user
 // believes is on.
 func (g *Global) CurrentBool(key string) bool {
-	current := g.Current()
-	if current == nil {
+	return PreferenceBool(g.Current(), key)
+}
+
+func PreferenceBool(session *Object, key string) bool {
+	if session == nil {
 		return false
 	}
 
-	value, ok := current.Get(key)
+	value, ok := session.Get(key)
 	if !ok {
 		return false
 	}
@@ -276,6 +298,22 @@ var (
 	}
 )
 
+// CloudRegions lists the Cloud region codes in order.
+func CloudRegions() []string {
+	regions := make([]string, 0, len(cloudRegionCodes))
+	for region := range cloudRegionCodes {
+		regions = append(regions, region)
+	}
+	slices.Sort(regions)
+
+	return regions
+}
+
+// IsCloudRegion reports whether code names a Cloud region.
+func IsCloudRegion(code string) bool {
+	return cloudRegionCodes[code]
+}
+
 // baseCloudHostname strips a regional prefix such as `fra.` from a Cloud
 // hostname, returning "" when the host is not Appwrite Cloud.
 //
@@ -329,6 +367,20 @@ func NormalizeCloudConsoleEndpoint(endpoint string) string {
 	}
 
 	return "https://" + base + "/v1"
+}
+
+// RegionalEndpoint prefixes the base host of a Cloud endpoint with a region,
+// whichever region the endpoint already named.
+func RegionalEndpoint(endpoint, region string) string {
+	normalized := NormalizeCloudConsoleEndpoint(endpoint)
+
+	parsed, err := url.Parse(normalized)
+	if err != nil {
+		return normalized
+	}
+	parsed.Host = region + "." + parsed.Host
+
+	return strings.TrimSuffix(parsed.String(), "/")
 }
 
 // CloudConsoleURL returns the console origin behind a Cloud endpoint, and false

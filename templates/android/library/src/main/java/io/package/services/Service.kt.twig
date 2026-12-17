@@ -11,18 +11,16 @@ import {{ sdk.namespace | caseDot }}.WebAuthComponent
 {% endif %}
 import {{ sdk.namespace | caseDot }}.exceptions.{{ spec.info.title | caseUcfirst }}Exception
 import {{ sdk.namespace | caseDot }}.extensions.classOf
+{% if serviceFeatures.webAuth %}
+import {{ sdk.namespace | caseDot }}.extensions.fromJson
+{% endif %}
 {% if definitions is not empty %}
 import {{ sdk.namespace | caseDot }}.models.*
-{% endif %}
-import okhttp3.Cookie
-{% if (serviceFeatures.webAuth or serviceFeatures.location) %}
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 {% endif %}
 import java.io.File
 
 /**
- *{{ (' ' ~ service.description) | replace({"\n": "\n * "}) | kotlinDoc }}
+ *{{ (' ' ~ service.description | escapeComment) | replace({"\n": "\n * "}) | kotlinDoc }}
  */
 class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
 {% for method in (service | operations) %}
@@ -31,10 +29,10 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
 {% set pathParameters = (method | parameters('path')) %}
 {% set securityQueries = (method | securityQueries) %}
     /**
-     *{{ (' ' ~ method.description) | replace({"\n": "\n     * "}) | kotlinDoc }}
+     *{{ (' ' ~ method.description | escapeComment) | replace({"\n": "\n     * "}) | kotlinDoc }}
      *
     {%~ for parameter in (method | parameters('all')) %}
-     * @param {{ parameter.name | caseCamel }} {{ parameter.description | raw }}
+     * @param {{ parameter.name | caseCamel }} {{ parameter.description | escapeComment | raw }}
     {%~ endfor %}
     {%~ if (method | methodType) != "webAuth" %}
      * @return [{{ method | returnType(spec, sdk.namespace | caseDot) | raw }}]
@@ -52,9 +50,10 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
     )
     {%~ endif %}
     {%~ endif %}
-    {%~ if (method | parameters('all')) | reduce((carry, param) => carry or not param.required) %}
+    {%~ if (method | parameters('all')) | reduce((carry, param) => carry or not param.required) or 'multipart/form-data' in (method | consumes) %}
     @JvmOverloads
     {%~ endif %}
+    @Throws({{ spec.info.title | caseUcfirst }}Exception::class)
     {%~ if allParameters is empty and (method | methodType) != "webAuth" and not ((method | responseModel) | hasGenericType(spec)) and 'multipart/form-data' not in (method | consumes) %}
     suspend fun {{ (method | methodName) | caseCamel }}(): {{ method | returnType(spec, sdk.namespace | caseDot) | raw }} {
     {%~ else %}
@@ -82,7 +81,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
     {%~ endfor %}
         val apiPath = {% if pathParameters is empty and securityQueries is empty %}"{{ method.path }}"{% else %}("{{ method.path }}"
         {%~ for parameter in pathParameters %}
-            .replace("{{ '{' ~ parameter.name ~ '}' }}", {% if (parameter | configKey(method)) %}client.config["{{ (parameter | configKey(method)) | caseCamel }}"].orEmpty(){% else %}{{ parameter.name | caseCamel }}{% if (parameter | enumValues) is not empty %}.value{% endif %}{% if parameter.required and (parameter | schemaNullable) and (parameter | schemaType) == 'string' and (parameter | enumValues) is empty %}.toString(){% endif %}{% endif %})
+            .replace("{{ ('{' ~ parameter.name ~ '}') | escapeDollarSign }}", Client.encodePath({% if (parameter | configKey(method)) %}client.config["{{ (parameter | configKey(method)) | caseCamel }}"].orEmpty(){% else %}{{ parameter.name | caseCamel }}{% if (parameter | enumValues) is not empty %}.value{% endif %}{% if parameter.required and (parameter | schemaNullable) and (parameter | schemaType) == 'string' and (parameter | enumValues) is empty %}.toString(){% endif %}{% endif %}))
         {%~ endfor %}
             {%~ for security in securityQueries %}
             + "{% if loop.first %}?{% else %}&{% endif %}{{ security.name }}=${java.net.URLEncoder.encode(client.config.get("{{ security.name | caseCamel }}").orEmpty(), "UTF-8")}"
@@ -94,7 +93,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         {%~ else %}
         val apiParams = mutableMapOf<String, Any?>(
         {%~ for parameter in apiParameters %}
-            "{{ parameter.name }}" to {{ parameter.name | caseCamel }},
+            "{{ parameter.name | escapeDollarSign }}" to {{ parameter.name | caseCamel }},
         {%~ endfor %}
         {%~ if (method | methodType) == 'webAuth' %}
         {%~ if [(method | locationSchemes)] | length > 0 %}
@@ -108,6 +107,14 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         )
         {%~ endif %}
         {%~ if (method | methodType) == 'webAuth' %}
+        {%~ if globalHeaders.Environment is defined %}
+        client.config["environment"]?.takeIf { it.isNotEmpty() }?.let { apiParams["environment"] = it }
+        {%~ endif %}
+        // Both flows sign in through a token, so the success URL can be any scheme the app handles
+        val callbackUrl = (apiParams["success"] as? String)?.takeIf { it.isNotEmpty() }
+            ?: "{{ spec.info.title | caseLower }}-callback-${client.config["project"]}://"
+        apiParams["success"] = callbackUrl
+        apiParams["failure"] = callbackUrl
         val apiQuery = mutableListOf<String>()
         apiParams.forEach {
             when (it.value) {
@@ -116,42 +123,44 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
                 }
                 is List<*> -> {
                     (it.value as List<*>).forEach { v ->
-                        apiQuery.add("${it.key}[]=${v.toString()}")
+                        apiQuery.add("${Uri.encode(it.key)}[]=${Uri.encode(v.toString())}")
                     }
                 }
                 else -> {
-                    apiQuery.add("${it.key}=${it.value.toString()}")
+                    apiQuery.add("${Uri.encode(it.key)}=${Uri.encode(it.value.toString())}")
                 }
             }
         }
 
-        val apiUrl = Uri.parse("${client.endpoint}${apiPath}?${apiQuery.joinToString("&")}")
-        val callbackUrlScheme = "{{ spec.info.title | caseLower }}-callback-${client.config["project"]}"
+        val apiUrl = Uri.parse(
+            "${client.endpoint}${apiPath.replace("/account/sessions/oauth2/", "/account/tokens/oauth2/")}?${apiQuery.joinToString("&")}"
+        )
 
-        WebAuthComponent.authenticate(activity, apiUrl, callbackUrlScheme) {
-            if (it.isFailure) {
-                throw it.exceptionOrNull()!!
-            }
-
-            val resultUrl = it.getOrNull()!!
-            val uri = Uri.parse(resultUrl)
-            val key = uri.getQueryParameter("key")
-            val secret = uri.getQueryParameter("secret")
-            if (key == null || secret == null) {
-                throw {{ spec.info.title | caseUcfirst }}Exception("Authentication cookie missing!")
-            }
-            val cookie = Cookie.Builder()
-                .name(key)
-                .value(secret)
-                .domain(Uri.parse(client.endpoint).host!!)
-                .httpOnly()
-                .build()
-
-            client.http.cookieJar.saveFromResponse(
-                client.endpoint.toHttpUrl(),
-                listOf(cookie)
+        val resultUrl = Uri.parse(
+            WebAuthComponent.authenticate(activity, apiUrl, callbackUrl.substringBefore(":"))
+        )
+        val tokenId = resultUrl.getQueryParameter("tokenId")
+        val secret = resultUrl.getQueryParameter("secret")
+        if (tokenId == null || secret == null) {
+            val error = resultUrl.getQueryParameter("error")
+            val parsed = runCatching { error?.fromJson<Map<String, Any?>>() }.getOrNull()
+            throw {{ spec.info.title | caseUcfirst }}Exception(
+                parsed?.get("message")?.toString() ?: error ?: "Invalid OAuth2 Response. Token ID and Secret not available.",
+                (parsed?.get("code") as? Number)?.toInt(),
+                parsed?.get("type")?.toString(),
+                error,
             )
         }
+        client.call(
+            "POST",
+            "/account/sessions/token",
+            mapOf(
+                "X-Appwrite-Project" to client.config["project"].orEmpty(),
+                "content-type" to "application/json",
+            ),
+            mapOf("tokenId" to tokenId, "secret" to secret),
+            responseType = Any::class.java,
+        )
         {%~ elseif (method | methodType) == 'location' %}
         {%~ if (method | securityHeaders) is empty and (method | methodHeaders) is empty %}
         val apiHeaders = mutableMapOf<String, String>()
@@ -196,8 +205,8 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
             val responseMap = it as? Map<String, Any>
                 ?: throw Exception("Unable to match response to any expected response model")
             when {
-{% for modelName, conditions in responseDiscriminator %}
-                {% for field, expectedValue in conditions %}responseMap["{{ field | escapeDollarSign }}"]?.toString() == "{{ expectedValue | escapeDollarSign }}"{% if not loop.last %} && {% endif %}{% endfor %} -> {{sdk.namespace | caseDot}}.models.{{ modelName | caseUcfirst }}.from(map = responseMap)
+{% for case in method | responseCases %}
+                {% for field, expectedValue in case.conditions %}responseMap["{{ field | escapeDollarSign }}"]?.toString() == "{{ expectedValue | escapeDollarSign }}"{% if not loop.last %} && {% endif %}{% endfor %} -> {{sdk.namespace | caseDot}}.models.{{ case.model | caseUcfirst }}.from(map = responseMap)
 {% endfor %}
                 else -> throw Exception("Unable to match response to any expected response model")
             }
@@ -213,11 +222,11 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         {%~ endif %}
         {%~ if 'multipart/form-data' in (method | consumes) %}
 {% set uploadIdParameter = method | uploadIdParameter %}
-        val idParamName: String? = {% if uploadIdParameter %}"{{ uploadIdParameter.name }}"{% else %}null{% endif %}
+        val idParamName: String? = {% if uploadIdParameter %}"{{ uploadIdParameter.name | escapeDollarSign }}"{% else %}null{% endif %}
 
         {%~ for parameter in (method | parameters('all')) %}
         {%~ if (parameter | schemaType) == 'file' %}
-        val paramName = "{{ parameter.name }}"
+        val paramName = "{{ parameter.name | escapeDollarSign }}"
         {%~ endif %}
         {%~ endfor %}
         return client.chunkedUpload(
@@ -258,10 +267,10 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
     {%~ if (method | responseModel) | hasGenericType(spec) %}
 
     /**
-     *{{ (' ' ~ method.description) | replace({"\n": "\n     * "}) | kotlinDoc }}
+     *{{ (' ' ~ method.description | escapeComment) | replace({"\n": "\n     * "}) | kotlinDoc }}
      *
     {%~ for parameter in (method | parameters('all')) %}
-     * @param {{ parameter.name | caseCamel }} {{ parameter.description | raw }}
+     * @param {{ parameter.name | caseCamel }} {{ parameter.description | escapeComment | raw }}
     {%~ endfor %}
     {%~ if (method | methodType) != "webAuth" %}
      * @return [{{ method | returnType(spec, sdk.namespace | caseDot) | raw }}]
@@ -279,7 +288,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
     )
     {%~ endif %}
     {%~ endif %}
-    {%~ if (method | parameters('all')) | reduce((carry, param) => carry or not param.required) %}
+    {%~ if (method | parameters('all')) | reduce((carry, param) => carry or not param.required) or 'multipart/form-data' in (method | consumes) %}
     @JvmOverloads
     {%~ endif %}
     @Throws({{ spec.info.title | caseUcfirst }}Exception::class)

@@ -4,7 +4,7 @@ import {{spec.info.title | caseUcfirst}}Enums
 import Foundation
 import JSONCodable
 
-///{{ (definition.description | trim) ? ' ' ~ definition.description }}
+///{{ (definition.description | trim) ? ' ' ~ (definition.description | escapeComment | replace({'\n': '\n/// '})) }}
 {% if definition.properties | length == 0 and not definition.additionalProperties %}
 open class {{ definition | modelType(spec) | raw }}: Codable {}
 {% else %}
@@ -12,7 +12,7 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
 
     enum CodingKeys: String, CodingKey {
         {%~ for property in definition.properties %}
-        case {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = "{{ (property | schemaName) }}"
+        case {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = "{{ (property | schemaName) }}"
         {%~ endfor %}
         {%~ if definition.additionalProperties %}
         case {{ 'data' | escapeSwiftKeyword | removeDollarSign }} = "{{ 'data' }}"
@@ -20,8 +20,8 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
     }
 
     {%~ for property in definition.properties %}
-    ///{{ (property.description | trim) ? ' ' ~ (property.description | trim) }}
-    public let {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}: {{ property | propertyType(spec) | raw }}{% if not (property | schemaRequired) %}?{% endif %}
+    ///{{ (property.description | trim) ? ' ' ~ (property.description | trim | escapeComment | replace({'\n': '\n    /// '})) }}
+    public let {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}: {{ property | propertyType(spec) | raw }}{% if not (property | schemaRequired) %}?{% endif %}
 
     {%~ endfor %}
     {%~ if definition.additionalProperties %}
@@ -31,7 +31,7 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
 
     init(
         {%~ for property in definition.properties %}
-        {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}: {{ property | propertyType(spec) | raw  }}{% if not (property | schemaRequired) %}?{% endif %}{% if not loop.last or (loop.last and definition.additionalProperties) %},{% endif %}
+        {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}: {{ property | propertyType(spec) | raw  }}{% if not (property | schemaRequired) %}?{% endif %}{% if not loop.last or (loop.last and definition.additionalProperties) %},{% endif %}
 
         {%~ endfor %}
         {%~ if definition.additionalProperties %}
@@ -39,7 +39,7 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
         {%~ endif %}
     ) {
         {%~ for property in definition.properties %}
-        self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}
+        self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}
         {%~ endfor %}
         {%~ if definition.additionalProperties %}
         self.{{ 'data' | escapeSwiftKeyword | removeDollarSign }} = {{ 'data' | escapeSwiftKeyword | removeDollarSign }}
@@ -50,29 +50,32 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         {%~ for property in definition.properties %}
+        {%~ set fallback = property | modelDefault %}
         {%~ if (property | schemaType) != 'array' and (property | enumValues) is not empty %}
         {%~ if (property | schemaRequired) %}
-        self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = {{ property | propertyType(spec) | raw }}(rawValue: try container.decode(String.self, forKey: .{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}))!
+        self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = {{ property | propertyType(spec) | raw }}(rawValue: {% if fallback is not null %}try container.contains(.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}) ? container.decode(String.self, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}) : {{ fallback | swiftLiteral }}{% else %}try container.decode(String.self, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}){% endif %})!
         {%~ else %}
-        if let {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}String = try container.decodeIfPresent(String.self, forKey: .{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}) {
-            self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = {{ property | propertyType(spec) | raw }}(rawValue: {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}String)
+        if let {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}String = try container.decodeIfPresent(String.self, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}) {
+            self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = {{ property | propertyType(spec) | raw }}(rawValue: {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}String)
         } else {
-            self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = nil
+            self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = nil
         }
         {%~ endif %}
         {%~ elseif (property | enumValues) %}
         {%~ set enumName = (property | enumName) %}
         {%~ if (property | schemaRequired) %}
-        self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = try container.decode([String].self, forKey: .{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}).map { {{ spec.info.title | caseUcfirst }}Enums.{{ enumName | caseUcfirst }}(rawValue: $0)! }
+        self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = {% if fallback is not null %}(try container.contains(.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}) ? container.decode([String].self, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}) : {{ fallback | swiftLiteral }}){% else %}try container.decode([String].self, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}){% endif %}.map { {{ spec.info.title | caseUcfirst }}Enums.{{ enumName | caseUcfirst }}(rawValue: $0)! }
         {%~ else %}
-        if let {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}Strings = try container.decodeIfPresent([String].self, forKey: .{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}) {
-            self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = {{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}Strings.map { {{ spec.info.title | caseUcfirst }}Enums.{{ enumName | caseUcfirst }}(rawValue: $0)! }
+        if let {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}Strings = try container.decodeIfPresent([String].self, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}) {
+            self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}Strings.map { {{ spec.info.title | caseUcfirst }}Enums.{{ enumName | caseUcfirst }}(rawValue: $0)! }
         } else {
-            self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = nil
+            self.{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }} = nil
         }
         {%~ endif %}
         {%~ else %}
-        self.{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }} = try container.decode{% if not (property | schemaRequired) %}IfPresent{% endif %}({{ property | propertyType(spec) | raw }}.self, forKey: .{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }})
+        {%~ set field = (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign %}
+        self.{{ field }} = {% if fallback is not null %}try container.contains(.{{ field }}) ? container.decode({{ property | propertyType(spec) | raw }}.self, forKey: .{{ field }}) : {% if (property | schemaType) == 'array' and fallback is empty %}[]{% elseif (property | schemaModel) and (property | schemaType) == 'array' %}({{ property | swiftErasedDefault }}).map { {{ (property | schemaModel) | caseUcfirst }}.from(map: $0 as! [String: Any]) }{% elseif (property | schemaModel) %}{{ (property | schemaModel) | caseUcfirst }}.from(map: {{ property | swiftErasedDefault }}){% elseif property | isAnyCodableArray(spec) %}({{ property | swiftErasedDefault }}).map { AnyCodable($0) }{% elseif property | isAnyCodableObject(spec) %}({{ property | swiftErasedDefault }}).mapValues { AnyCodable($0) }{% else %}{{ fallback | swiftLiteral }}{% endif %}{% else %}try container.decode{% if not (property | schemaRequired) %}IfPresent{% endif %}({{ property | propertyType(spec) | raw }}.self, forKey: .{{ field }}){% endif %}
+
         {%~ endif %}
         {%~ endfor %}
         {%~ if definition.additionalProperties %}
@@ -84,7 +87,7 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
 
         {%~ for property in definition.properties %}
-        try container.encode{% if not (property | schemaRequired) %}IfPresent{% endif %}({{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }}{% if (property | schemaType) != 'array' and (property | enumValues) is not empty %}{% if (property | schemaRequired) %}.rawValue{% else %}?.rawValue{% endif %}{% elseif (property | enumValues) is not empty %}{% if (property | schemaRequired) %}.map { $0.rawValue }{% else %}?.map { $0.rawValue }{% endif %}{% endif %}, forKey: .{{ (property | schemaName) | escapeSwiftKeyword | removeDollarSign }})
+        try container.encode{% if not (property | schemaRequired) %}IfPresent{% endif %}({{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}{% if (property | schemaType) != 'array' and (property | enumValues) is not empty %}{% if (property | schemaRequired) %}.rawValue{% else %}?.rawValue{% endif %}{% elseif (property | enumValues) is not empty %}{% if (property | schemaRequired) %}.map { $0.rawValue }{% else %}?.map { $0.rawValue }{% endif %}{% endif %}, forKey: .{{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }})
         {%~ endfor %}
         {%~ if definition.additionalProperties %}
         try container.encode({{ 'data' | escapeSwiftKeyword | removeDollarSign }}, forKey: .{{ 'data' | escapeSwiftKeyword | removeDollarSign }})
@@ -105,10 +108,25 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
     }
 
     public static func from(map: [String: Any]) -> {{ definitionName | caseUcfirst }} {
+        {%~ set defaults = definition.properties | filter(p => (p | modelDefault) is not null) %}
+        {%~ if defaults | length == 1 %}
+        {%~ set property = defaults | first %}
+        let defaults: [String: Any] = ["{{ property | schemaName }}": {{ property | swiftErasedDefault }}]
+        let map = defaults.merging(map) { _, new in new }
+
+        {%~ elseif defaults | length > 1 %}
+        let defaults: [String: Any] = [
+            {%~ for property in defaults %}
+            "{{ property | schemaName }}": {{ property | swiftErasedDefault }},
+            {%~ endfor %}
+        ]
+        let map = defaults.merging(map) { _, new in new }
+
+        {%~ endif %}
         return {{ definitionName | caseUcfirst }}(
             {%~ for property in definition.properties %}
             {%~ set isDocument = definitionName | lower == 'document' %}{# Temporary Fix until BE is fixed to return all attributes #}
-            {{ (property | schemaName) | removeDollarSign }}: {% if (property | schemaModel) -%}
+            {{ (property | schemaName) | identifier | escapeSwiftKeyword | removeDollarSign }}: {% if (property | schemaModel) -%}
                 {%- if (property | schemaType) == 'array' -%}
                     (map["{{(property | schemaName) }}"] as{% if isDocument %}?{% else %}{% if (property | schemaRequired) %}!{% else %}?{% endif %}{% endif %} [[String: Any]]{% if isDocument %} ?? []{% elseif not (property | schemaRequired) %} ?? []{% endif %}).map { {{(property | schemaModel) | caseUcfirst}}.from(map: $0) }
                 {%- else -%}
@@ -118,7 +136,7 @@ open class {{ definition | modelType(spec) | raw }}: Codable {
                 {%- if property | isAnyCodableArray(spec) -%}
                     (map["{{(property | schemaName) }}"] as{% if isDocument %}?{% else %}{% if (property | schemaRequired) %}!{% else %}?{% endif %}{% endif %} [Any]{% if isDocument or not (property | schemaRequired) %} ?? []{% endif %}).map { AnyCodable($0) }
                 {%- elseif property | isAnyCodableObject(spec) -%}
-                    (map["{{(property | schemaName) }}"] as{% if isDocument %}?{% else %}{% if (property | schemaRequired) %}!{% else %}?{% endif %}{% endif %} [String: Any]{% if isDocument or not (property | schemaRequired) %} ?? [:]{% endif %}).mapValues { AnyCodable($0) }
+                    {% if not isDocument and not (property | schemaRequired) %}(map["{{(property | schemaName) }}"] as? [String: Any])?.mapValues { AnyCodable($0) }{% else %}(map["{{(property | schemaName) }}"] as{% if isDocument %}? [String: Any] ?? [:]{% else %}! [String: Any]{% endif %}).mapValues { AnyCodable($0) }{% endif %}
                 {%- elseif (property | schemaType) != 'array' and (property | enumValues) is not empty -%}
                     {%- set enumName = (property | enumName) -%}
                     {% if (property | schemaRequired) %}{{ spec.info.title | caseUcfirst }}Enums.{{ enumName | caseUcfirst }}(rawValue: map["{{(property | schemaName) }}"] as{% if isDocument %}?{% else %}!{% endif %} String{% if isDocument %} ?? ""{% endif %})!{% else %}map["{{(property | schemaName) }}"] as? String != nil ? {{ spec.info.title | caseUcfirst }}Enums.{{ enumName | caseUcfirst }}(rawValue: map["{{(property | schemaName) }}"] as! String) : nil{% endif %}

@@ -4,7 +4,6 @@ namespace Appwrite\SDK\Language;
 
 use Utopia\OpenAPI\Model\Parameter;
 use Utopia\OpenAPI\Model\Schema;
-use Utopia\OpenAPI\Specification;
 
 class REST extends HTTP
 {
@@ -33,7 +32,7 @@ class REST extends HTTP
         $type       = $this->getSchemaType($param);
         $example    = $this->getSchemaExample($param);
 
-        $hasExample = !empty($example) || $example === 0 || $example === false;
+        $hasExample = $example !== null && $example !== '';
 
         if (!$hasExample) {
             return match ($type) {
@@ -52,7 +51,7 @@ class REST extends HTTP
             self::TYPE_BOOLEAN => ($example) ? 'true' : 'false',
             self::TYPE_OBJECT => ($example === '{}')
                 ? '{}'
-                : (($formatted = json_encode(json_decode((string) $example, true), JSON_PRETTY_PRINT))
+                : (($formatted = json_encode(json_decode((string) $example, true), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES))
                     ? (function () use ($formatted): string|array|null {
                         // Replace leading four spaces with two spaces for indentation
                         $formatted = preg_replace('/^    /m', '  ', $formatted);

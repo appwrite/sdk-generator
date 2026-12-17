@@ -3,13 +3,11 @@
 namespace Appwrite\SDK\Language;
 
 use stdClass;
-use Utopia\OpenAPI\Model\AnySchema;
 use Utopia\OpenAPI\Model\ArraySchema;
-use Utopia\OpenAPI\Model\ObjectSchema;
+use Utopia\OpenAPI\Model\NumberSchema;
 use Utopia\OpenAPI\Model\Operation;
 use Utopia\OpenAPI\Model\Parameter;
 use Utopia\OpenAPI\Model\Schema;
-use Utopia\OpenAPI\Model\StringSchema;
 use Utopia\OpenAPI\Specification;
 use Override;
 use Appwrite\SDK\Language;
@@ -20,6 +18,12 @@ class Swift extends Language
     public function getName(): string
     {
         return 'Swift';
+    }
+
+    #[Override]
+    public function getPropertyIdentifier(string $name): ?string
+    {
+        return \str_replace('$', '', $this->toIdentifier($name));
     }
 
     /**
@@ -60,6 +64,7 @@ class Swift extends Language
             "switch",
             "where",
             "while",
+            "repeat",
             "as",
             "dynamicType",
             "false",
@@ -195,6 +200,11 @@ class Swift extends Language
                 'scope'         => 'default',
                 'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/Query.swift',
                 'template'      => 'swift/Sources/Query.swift.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/Query/Builder.swift',
+                'template'      => 'swift/Sources/Query/Builder.swift.twig',
             ],
             [
                 'scope'         => 'default',
@@ -372,7 +382,7 @@ class Swift extends Language
 
         $output = '';
 
-        if (empty($example) && $example !== 0 && $example !== false) {
+        if ($example === null || $example === '') {
             switch ($type) {
                 case self::TYPE_FILE:
                     $output .= 'InputFile.fromPath("file.png")';
@@ -385,7 +395,7 @@ class Swift extends Language
                     $output .= 'false';
                     break;
                 case self::TYPE_STRING:
-                    $output .= '""';
+                    $output .= $this->shouldOmitExample($param) ? 'nil' : '""';
                     break;
                 case self::TYPE_ARRAY:
                     $output .= '[]';
@@ -404,6 +414,10 @@ class Swift extends Language
                 case self::TYPE_ARRAY:
                     if ($this->isPermissionString($example)) {
                         $output .= $this->getPermissionExample($example);
+                        break;
+                    }
+                    if ($this->isQueryString($example)) {
+                        $output .= $this->getQueryExample($example, '    ');
                         break;
                     }
                     $decoded = json_decode((string) $example);
@@ -458,6 +472,34 @@ class Swift extends Language
         return $output . ('    ' . $baseIndent . ']');
     }
 
+    protected function erasedLiteral(mixed $value, ?bool $object = null, bool $double = false): string
+    {
+        if ($value instanceof stdClass) {
+            $value = get_object_vars($value);
+            $object = true;
+        }
+        if (is_array($value)) {
+            $object ??= !array_is_list($value);
+            if ($value === []) {
+                return $object ? '[String: Any]()' : '[Any]()';
+            }
+            $entries = [];
+            foreach ($value as $key => $item) {
+                $literal = $this->erasedLiteral($item);
+                $entries[] = $object ? $this->swiftString((string) $key) . ': ' . $literal : $literal;
+            }
+
+            return '[' . implode(', ', $entries) . '] as ' . ($object ? '[String: Any]' : '[Any]');
+        }
+
+        return match (true) {
+            $value === null => 'NSNull()',
+            $double && is_int($value) => $value . '.0',
+            is_float($value) => var_export($value, true),
+            default => $this->swiftLiteral($value, 0),
+        };
+    }
+
     protected function swiftLiteral(mixed $value, int $indent): string
     {
         return match (true) {
@@ -477,7 +519,7 @@ class Swift extends Language
     protected function swiftString(string $value): string
     {
         $escaped = preg_replace_callback(
-            '/[\\"\x00-\x1F]/',
+            '/[\\\\"\x00-\x1F]/',
             fn(array $match): string => match ($match[0]) {
                 '\\' => '\\\\',
                 '"' => '\\"',
@@ -494,6 +536,7 @@ class Swift extends Language
 
     public function getModelToMapValue(Schema $property, string $propertyName, bool $required): string
     {
+        $propertyName = $this->toIdentifier($propertyName);
         $name = \in_array($propertyName, $this->getKeywords(), true) ? "`{$propertyName}`" : $propertyName;
         $name = \str_replace('$', '', $name);
         $nullAware = $required ? '' : '?';
@@ -619,6 +662,8 @@ class Swift extends Language
                 return '.' . $resolveKey($value);
             }),
             new TwigFilter('modelToMapValue', fn(Schema $property, string $name, bool $required): string => $this->getModelToMapValue($property, $name, $required), ['is_safe' => ['html']]),
+            new TwigFilter('swiftLiteral', fn(mixed $value): string => $this->swiftLiteral($value, 0), ['is_safe' => ['html']]),
+            new TwigFilter('swiftErasedDefault', fn(Schema $property): string => $this->erasedLiteral($this->getModelDefault($property, true), $property instanceof ArraySchema ? false : ($property->default === [] ? true : null), $property instanceof NumberSchema), ['is_safe' => ['html']]),
             new TwigFilter('swiftDoc', fn(string $value, int $width = 75, string $prefix = '    ///'): string => $this->swiftDoc($value, $width, $prefix), ['is_safe' => ['html']]),
         ];
     }
@@ -639,5 +684,11 @@ class Swift extends Language
         }
 
         return implode("\n", $out);
+    }
+
+    #[Override]
+    protected function getQueryArgument(string $name, string $code): string
+    {
+        return \in_array($name, ['attribute', 'queries'], true) ? $code : $name . ': ' . $code;
     }
 }

@@ -15,6 +15,8 @@ flutter pub add {{ spec.info.title | caseLower }}
 dart pub add dart_{{ spec.info.title | caseLower }}
 ```
 
+{{ include('skills/base/zero.md.twig')|trim }}
+
 ## Setting Up the Client
 
 ### Client-side (Flutter)
@@ -189,6 +191,42 @@ Query.cursorBefore('[ROW_ID]')
 Query.select(['field1', 'field2'])        // return only specified fields
 Query.or([Query.equal('a', 1), Query.equal('b', 2)])   // OR
 Query.and([Query.greaterThan('age', 18), Query.lessThan('age', 65)])  // AND (default)
+Query.relationship('comments', [Query.equal('approved', true), Query.limit(25)])  // related documents
+
+// Aggregations (optional alias)
+Query.count('*', 'total')
+Query.sum('amount', 'revenue')
+Query.avg('score', 'avgScore')
+Query.min('price', 'minPrice')
+Query.max('price', 'maxPrice')
+
+// Grouping
+Query.groupBy(['status', 'year'])
+Query.having([Query.greaterThan('total', 1)])
+Query.distinct()
+
+// Joins (table id, left key, right key, operator, alias)
+Query.join('orders', r'$id', 'customerId')
+Query.leftJoin('orders', r'$id', 'customerId', '=', 'ord')
+Query.leftJoin('orders', 'ord', [
+  Query.on(r'$id', 'customerId'),
+  Query.equal('ord.status', 'paid'),
+])
+
+// Fluent builder. Pass build() into list methods.
+final queries = Query.builder()
+    .equal('status', 'published')
+    .leftJoin('orders', r'$id', 'customerId', '=', 'ord')
+    .count('*', 'total')
+    .groupBy(['status'])
+    .limit(25)
+    .build();
+
+await tablesDB.listRows(
+    databaseId: '[DATABASE_ID]',
+    tableId: '[TABLE_ID]',
+    queries: queries,
+);
 ```
 
 ### File Storage
@@ -416,7 +454,7 @@ final session = await account.createSession(
 
 > **Cookie security:** Always use `HttpOnly`, `Secure`, and `SameSite=Strict` to prevent XSS. The cookie name must be `a_session_<PROJECT_ID>`.
 
-> **Forwarding user agent:** Call `sessionClient.setForwardedUserAgent(request.headers['user-agent'])` to record the end-user's browser info for debugging and security.
+> **Forwarding user agent:** To record the end user's browser on their session, sign them in with an admin client created inside the request handler (same endpoint, project and API key as above) and call `adminClient.setForwardedUserAgent(request.headers['user-agent'])` on it first. Don't set it on the shared admin client, where it would carry over to other users' requests, or on the session client, where it does nothing: the value only takes effect with an API key.
 
 ## Error Handling
 

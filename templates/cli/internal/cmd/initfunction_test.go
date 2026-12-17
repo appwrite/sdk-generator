@@ -2,9 +2,12 @@ package cmd
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -353,8 +356,12 @@ func TestValidateRuntimeAndSpecificationChoices(t *testing.T) {
 	if err := validateSpecificationChoice(api, buildSpecifications, "s-2vcpu-2gb"); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateSpecificationChoice(api, buildSpecifications, "s-1vcpu-512mb"); err == nil {
+	err := validateSpecificationChoice(api, buildSpecifications, "s-1vcpu-512mb")
+	if err == nil {
 		t.Fatal("unavailable build specification accepted")
+	}
+	if !strings.Contains(err.Error(), "Available: s-2vcpu-2gb") {
+		t.Errorf("error does not name the available specifications: %v", err)
 	}
 }
 
@@ -370,6 +377,37 @@ func TestValidatePreviewDomainLabel(t *testing.T) {
 	for _, value := range invalid {
 		if err := validatePreviewDomainLabel(value); err == nil {
 			t.Errorf("validatePreviewDomainLabel(%q) unexpectedly passed", value)
+		}
+	}
+}
+
+func TestDefaultDomainLabelIsAValidLabelForAKeptID(t *testing.T) {
+	directory := SafeDirectoryName("!!!", "MyFunc_1")
+	if directory != "MyFunc_1" {
+		t.Fatalf("directory = %q, want the id kept as MyFunc_1", directory)
+	}
+
+	label := defaultDomainLabel(directory, "ab12")
+	if err := validatePreviewDomainLabel(label); err != nil {
+		t.Errorf("defaultDomainLabel(%q) = %q, which is rejected: %v", directory, label, err)
+	}
+	if !strings.HasPrefix(label, "myfunc-1-") {
+		t.Errorf("defaultDomainLabel(%q) = %q, want it to start with myfunc-1-", directory, label)
+	}
+}
+
+func TestDefaultDomainLabelFitsALongName(t *testing.T) {
+	for _, directory := range []string{
+		strings.Repeat("a", 80),
+		strings.Repeat("a", 58) + "-bbbb",
+		"",
+	} {
+		label := defaultDomainLabel(directory, "ab12")
+		if err := validatePreviewDomainLabel(label); err != nil {
+			t.Errorf("defaultDomainLabel(%q) = %q, which is rejected: %v", directory, label, err)
+		}
+		if !strings.HasSuffix(label, "-ab12") {
+			t.Errorf("defaultDomainLabel(%q) = %q, want the suffix kept", directory, label)
 		}
 	}
 }
@@ -457,6 +495,74 @@ func TestSelfHostedPushRulesOnTheFunctionsDomain(t *testing.T) {
 	}
 }
 
+// An API key cannot read /console/variables, which is how a push in CI or on
+// an Appwrite Zero project runs. Cloud's domains are fixed, so the site still
+// gets its default domain instead of a warning to log in.
+func TestCloudPushRulesASiteWithoutAConsoleSession(t *testing.T) {
+	domain := ""
+	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("content-type", "application/json")
+		switch {
+		case request.Method == http.MethodGet && request.URL.Path == "/v1/sites/web":
+			response.WriteHeader(http.StatusNotFound)
+			_, _ = response.Write([]byte(`{"message":"not found","code":404}`))
+		case request.Method == http.MethodPost && request.URL.Path == "/v1/sites":
+			response.WriteHeader(http.StatusCreated)
+			_, _ = response.Write([]byte(`{"$id":"web"}`))
+		case request.Method == http.MethodGet && request.URL.Path == "/v1/console/variables":
+			response.WriteHeader(http.StatusUnauthorized)
+			_, _ = response.Write([]byte(`{"message":"missing scopes","code":401}`))
+		case request.Method == http.MethodGet && request.URL.Path == "/v1/proxy/rules":
+			_, _ = response.Write([]byte(`{"total":0,"rules":[]}`))
+		case request.Method == http.MethodPost && request.URL.Path == "/v1/proxy/rules/site":
+			body := jsonx.NewObject()
+			if err := json.NewDecoder(request.Body).Decode(body); err != nil {
+				t.Errorf("decode rule body: %v", err)
+			}
+			domain = body.GetString("domain")
+			response.WriteHeader(http.StatusCreated)
+			_, _ = response.Write([]byte(`{"$id":"rule"}`))
+		default:
+			t.Errorf("unexpected request: %s %s", request.Method, request.URL.String())
+			response.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	previous := http.DefaultTransport
+	transport := previous.(*http.Transport).Clone()
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+
+	preferencesWith(t, `{"current":"zero","zero":{"endpoint":"https://fra.cloud.appwrite.io/v1","key":"standard_secret"}}`)
+	directory := t.TempDir()
+	inDirectory(t, directory)
+	path := filepath.Join(directory, config.LocalFileName)
+	contents := `{"projectId":"project","endpoint":"https://fra.cloud.appwrite.io/v1","sites":[{"$id":"web","name":"Web","framework":"other","buildRuntime":"node-22","buildCommand":"npm run build","outputDirectory":"dist"}]}`
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	output := &bytes.Buffer{}
+	command := &cobra.Command{Use: "push site"}
+	command.SetOut(output)
+	command.SetErr(output)
+	if err := runPushDeployable(command, deployables[1], deployOptions{
+		ResourceID: "web",
+		Code:       false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.HasSuffix(domain, ".appwrite.network") {
+		t.Fatalf("rule domain = %q, output:\n%s", domain, output)
+	}
+}
+
 func TestFunctionDomainForTarget(t *testing.T) {
 	domains := []string{"fra.appwrite.run", "appwrite.network"}
 
@@ -521,6 +627,25 @@ func TestFunctionWriteBodyIncludesVCSButNotDomainIntent(t *testing.T) {
 		if _, exists := body.Get(key); exists {
 			t.Fatalf("local intent %s leaked into Function API body", key)
 		}
+	}
+}
+
+// A config written before intervals has no `interval`, so it must not be sent:
+// the server keeps the interval set elsewhere only when the field is absent.
+func TestFunctionWriteBodySendsIntervalOnlyWhenConfigured(t *testing.T) {
+	entry := jsonx.NewObject()
+	entry.Set("name", "Sync")
+	entry.Set("schedule", "")
+
+	body := writeBody(entry, deployables[0].WriteKeys, nil, "", "")
+	if _, exists := body.Get("interval"); exists {
+		t.Fatalf("interval sent for a config without one: %#v", body)
+	}
+
+	entry.Set("interval", 60)
+	body = writeBody(entry, deployables[0].WriteKeys, nil, "", "")
+	if value, _ := body.Get("interval"); value != 60 {
+		t.Fatalf("interval = %#v, want 60", value)
 	}
 }
 
@@ -677,5 +802,14 @@ func TestCreateGitFunctionDeploymentUsesBranchAfterSeed(t *testing.T) {
 
 	if _, err := context.createGitFunctionDeployment(entry, true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTypeScriptNodeRuntimeUsesTypeScriptStarter(t *testing.T) {
+	choice := newRuntimeChoice("node-22", "typescript")
+
+	if choice.ID != "node-22" || choice.Directory != "node-typescript" || choice.Language != "node-typescript" ||
+		choice.Entrypoint != "dist/main.js" || choice.Commands != "npm install && npm run build" {
+		t.Fatalf("unexpected TypeScript runtime choice: %+v", choice)
 	}
 }

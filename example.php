@@ -4,8 +4,12 @@ include_once __DIR__ . '/vendor/autoload.php';
 
 use Appwrite\SDK\Language\GraphQL;
 use Appwrite\SDK\SDK;
+use Utopia\Client\Adapter\Curl\Client as Curl;
+use Utopia\Client\Client;
 use Utopia\OpenAPI\Parser;
 use Utopia\OpenAPI\Specification;
+use Utopia\Psr7\Method;
+use Utopia\Psr7\Request\Factory as RequestFactory;
 use Appwrite\SDK\Language\Web;
 use Appwrite\SDK\Language\Node;
 use Appwrite\SDK\Language\CLI;
@@ -32,13 +36,13 @@ use Appwrite\SDK\Language\ZedExtension;
 
 final class Config
 {
-    public const string VERSION = '2.3.x';
+    public const string VERSION = '2.4.x';
     public const string SWAGGER2_VERSION = '1.8.x';
     public const string SPECS_URL = 'https://raw.githubusercontent.com/appwrite/specs/main/specs';
     public const string TITLE = 'Appwrite';
     public const string DESCRIPTION = 'Appwrite backend as a service';
     public const string LICENSE_NAME = 'BSD-3-Clause';
-    public const string LICENSE_URL = 'https://raw.githubusercontent.com/appwrite/appwrite/master/LICENSE';
+    public const string LICENSE_URL = 'https://raw.githubusercontent.com/appwrite/appwrite/main/LICENSE';
     public const string COVER_IMAGE = 'https://github.com/appwrite/appwrite/raw/main/public/images/github.png';
     public const string TWITTER = 'appwrite';
     public const string DISCORD_CHANNEL = '564160730845151244';
@@ -47,14 +51,16 @@ final class Config
 
 try {
 
-    function getSSLPage(string $url): bool|string {
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_HEADER, false);
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        return curl_exec($ch);
+    function fetch(string $url): string {
+        $client = new Client(new Curl());
+        $response = $client->sendRequest(new RequestFactory()->createRequest(Method::GET, $url));
+        $status = $response->getStatusCode();
+
+        if ($status >= 400) {
+            throw new Exception("Failed to fetch {$url}: HTTP {$status}");
+        }
+
+        return (string) $response->getBody();
     }
 
     function configureSDK(SDK $sdk, array $overrides = []): SDK {
@@ -82,13 +88,11 @@ try {
             ],
         ];
 
-        // Deep-merge exclude services so overrides add to defaults rather than replacing
-        if (isset($overrides['exclude']['services']) && isset($defaults['exclude']['services'])) {
-            $overrides['exclude']['services'] = [
-                ...$defaults['exclude']['services'],
-                ...$overrides['exclude']['services'],
-            ];
+        $exclude = $defaults['exclude'];
+        foreach ($overrides['exclude'] ?? [] as $kind => $rules) {
+            $exclude[$kind] = [...($exclude[$kind] ?? []), ...$rules];
         }
+        $overrides['exclude'] = $exclude;
 
         $config = [...$defaults, ...$overrides];
 
@@ -196,7 +200,7 @@ try {
             $spec = file_get_contents($specFile);
         } else {
             // OpenAPI 3 ships one canonical document per version; the generator selects the platform from it.
-            $spec = getSSLPage($specFormat === 'swagger2'
+            $spec = fetch($specFormat === 'swagger2'
                 ? Config::SPECS_URL . "/{$version}/swagger2-{$version}-{$platform}.json"
                 : Config::SPECS_URL . "/{$version}/open-api3-{$version}.json");
         }
@@ -232,7 +236,9 @@ try {
 
     // Web
     if (!$requestedSdk || $requestedSdk === 'web') {
-        $sdk  = new SDK(new Web(), buildSpecification($spec));
+        $web = new Web();
+        $web->setCdnPath('web');
+        $sdk  = new SDK($web, buildSpecification($spec));
         configureSDK($sdk, ['platform' => $platform]);
         $sdk->generate(__DIR__ . '/examples/web');
     }
@@ -262,61 +268,35 @@ try {
   \_/ \_/ .__/| .__/ \_/\_/ |_|  |_|\__\___| \____/\____/\____/
         |_|   |_|                                                ";
 
-    $cliExcludes = [
-        'services' => [
-            ['name' => 'assistant'],
-            ['name' => 'avatars'],
-            ['name' => 'advisor'],
-            ['name' => 'compute'],
-            ['name' => 'apps'],
-            ['name' => 'oauth'],
-            ['name' => 'organizations'],
-            ['name' => 'console'],
-            ['name' => 'projects'],
-            ['name' => 'waf'],
-            ['name' => 'manager'],
-            ['name' => 'mysql'],
-            ['name' => 'postgresql'],
-            ['name' => 'mongo'],
-            ['name' => 'usage'],
-        ],
-        'methods' => [
-            ['name' => 'createBillingAddress'],
-            ['name' => 'createPaymentMethod'],
-            ['name' => 'deleteBillingAddress'],
-            ['name' => 'deletePaymentMethod'],
-            ['name' => 'getBillingAddress'],
-            ['name' => 'getCoupon'],
-            ['name' => 'getPaymentMethod'],
-            ['name' => 'listBillingAddresses'],
-            ['name' => 'listInvoices'],
-            ['name' => 'listPaymentMethods'],
-            ['name' => 'updateBillingAddress'],
-            ['name' => 'updateConsoleAccess'],
-            ['name' => 'updatePaymentMethod'],
-            ['name' => 'updatePaymentMethodMandateOptions'],
-            ['name' => 'updatePaymentMethodProvider'],
-            ['name' => 'createPlanEstimation'],
-            // Not yet available in the released @appwrite.io/console package
-            ['name' => 'listStages'],
-            ['name' => 'updateStage'],
-            ['name' => 'approve'],
-        ],
-    ];
-
     // CLI
     if (!$requestedSdk || $requestedSdk === 'cli') {
+        // CLI go.mod replace-pins github.com/appwrite/sdk-for-go/v7 to ../go.
+        $go = new SDK(new Go(), buildSpecification($spec));
+        configureSDK($go, [
+            'platform' => 'server',
+            'gitUserName' => 'appwrite',
+            'gitRepoName' => 'sdk-for-go',
+            'version' => '7.2.0-rc.3',
+        ]);
+        $go->generate(__DIR__ . '/examples/go');
+
         $language = new CLI();
         $language->setExecutableName('appwrite');
         $language->setLogo($cliLogo);
         $language->setLogoUnescaped($cliLogoUnescaped);
         $language->setNPMPackage('appwrite-cli');
+        $language->setSdkPath('../go');
 
         $sdk = new SDK($language, buildSpecification($spec));
         $sdk->setTest(false);
         configureSDK($sdk, [
             'platform' => 'server',
-            'exclude' => $cliExcludes,
+            'exclude' => [
+                'methods' => [
+                    // sdk-for-go v7.14.0 takes a required rpId; this spec's optional rpId and origins are newer.
+                    ['service' => 'project', 'name' => 'updatePasskeyPolicy'],
+                ],
+            ],
         ]);
 
         $sdk->generate(__DIR__ . '/examples/cli');
@@ -369,11 +349,11 @@ try {
     if (!$requestedSdk || $requestedSdk === 'go') {
         $sdk  = new SDK(new Go(), buildSpecification($spec));
         // The version decides the major-version suffix Go requires from v2 on,
-        // so examples/go declares `sdk-for-go/v6` like the published module.
+        // so examples/go declares `sdk-for-go/v7` like the published module.
         configureSDK($sdk, [
             'gitUserName' => 'appwrite',
             'gitRepoName' => 'sdk-for-go',
-            'version' => '6.2.0',
+            'version' => '7.2.0-rc.3',
         ]);
         $sdk->generate(__DIR__ . '/examples/go');
     }

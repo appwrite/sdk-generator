@@ -132,6 +132,11 @@ class Android extends Kotlin
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '/library/src/test/java/{{ sdk.namespace | caseSlash }}/QueryTest.kt',
+                'template'      => '/kotlin/src/test/kotlin/io/appwrite/QueryTest.kt.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '/library/src/main/java/{{ sdk.namespace | caseSlash }}/Operator.kt',
                 'template'      => '/android/library/src/main/java/io/package/Operator.kt.twig',
             ],
@@ -152,8 +157,24 @@ class Android extends Kotlin
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '/library/src/test/java/{{ sdk.namespace | caseSlash }}/JsonCastTest.kt',
+                'template'      => '/android/library/src/test/java/io/package/JsonCastTest.kt.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '/library/src/test/java/{{ sdk.namespace | caseSlash }}/TopicTest.kt',
                 'template'      => '/android/library/src/test/java/io/package/TopicTest.kt.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/library/src/test/java/{{ sdk.namespace | caseSlash }}/TrackingTest.kt',
+                'requires'      => 'analytics',
+                'template'      => '/android/library/src/test/java/io/package/TrackingTest.kt.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/library/src/test/java/{{ sdk.namespace | caseSlash }}/services/PushNotificationOpenedTest.kt',
+                'template'      => '/android/library/src/test/java/io/package/services/PushNotificationOpenedTest.kt.twig',
             ],
             [
                 'scope'         => 'default',
@@ -204,6 +225,12 @@ class Android extends Kotlin
                 'scope'         => 'default',
                 'destination'   => '/library/src/main/java/{{ sdk.namespace | caseSlash }}/Service.kt',
                 'template'      => '/android/library/src/main/java/io/package/Service.kt.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/library/src/main/java/{{ sdk.namespace | caseSlash }}/Tracking.kt',
+                'requires'      => 'analytics',
+                'template'      => '/android/library/src/main/java/io/package/Tracking.kt.twig',
             ],
             [
                 'scope'         => 'default',

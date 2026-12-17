@@ -11,6 +11,8 @@
 go get github.com/{{ sdk.gitUserName }}/sdk-for-go
 ```
 
+{{ include('skills/base/zero.md.twig', { serverOnly: true })|trim }}
+
 ## Setting Up the Client
 
 ```go
@@ -157,6 +159,38 @@ query.CursorBefore("[ROW_ID]")
 query.Select([]string{"field1", "field2"})
 query.Or([]string{query.Equal("a", 1), query.Equal("b", 2)})    // OR
 query.And([]string{query.GreaterThan("age", 18), query.LessThan("age", 65)})  // AND (default)
+query.Relationship("comments", []string{query.Equal("approved", true), query.Limit(25)})  // related documents
+
+// Aggregations (optional alias)
+query.Count("*", "total")
+query.Sum("amount", "revenue")
+query.Avg("score", "avgScore")
+query.Min("price", "minPrice")
+query.Max("price", "maxPrice")
+
+// Grouping
+query.GroupBy([]interface{}{"status", "year"})
+query.Having([]string{query.GreaterThan("total", 1)})
+query.Distinct()
+
+// Joins (table id, left key, right key, operator, alias)
+query.Join("orders", "$id", "customerId", "=", "")
+query.LeftJoin("orders", "$id", "customerId", "=", "ord")
+query.LeftJoinOn("orders", "ord", []string{
+    query.On("$id", "customerId", ""),
+    query.Equal("ord.status", "paid"),
+})
+
+// Fluent builder. Pass Build() into list methods.
+queries := query.NewBuilder().
+    Equal("status", "published").
+    LeftJoin("orders", "$id", "customerId", "=", "ord").
+    Count("*", "total").
+    GroupBy([]interface{}{"status"}).
+    Limit(25).
+    Build()
+
+_, _ = service.ListRows("[DATABASE_ID]", "[TABLE_ID]", service.WithListRowsQueries(queries))
 ```
 
 ### File Storage
@@ -387,7 +421,7 @@ http.HandleFunc("/oauth/success", func(w http.ResponseWriter, r *http.Request) {
 
 > **Cookie security:** Always use `HttpOnly`, `Secure`, and `SameSiteStrictMode` to prevent XSS. The cookie name must be `a_session_<PROJECT_ID>`.
 
-> **Forwarding user agent:** Call `sessionClient.SetForwardedUserAgent(r.Header.Get("User-Agent"))` to record the end-user's browser info for debugging and security.
+> **Forwarding user agent:** To record the end user's browser on their session, sign them in with an admin client created inside the request handler (same endpoint, project and API key as above) and call `adminClient.SetForwardedUserAgent(r.Header.Get("User-Agent"))` on it first. Don't set it on the shared admin client, where it would carry over to other users' requests, or on the session client, where it does nothing: the value only takes effect with an API key.
 
 ## Error Handling
 

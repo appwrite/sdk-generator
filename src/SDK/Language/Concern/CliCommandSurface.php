@@ -7,7 +7,6 @@ use Utopia\OpenAPI\Model\Parameter;
 use Utopia\OpenAPI\Model\Schema;
 use Utopia\OpenAPI\Model\StringSchema;
 use Utopia\OpenAPI\Model\Tag;
-use Utopia\OpenAPI\Specification;
 use Override;
 use Twig\TwigFunction;
 
@@ -94,8 +93,8 @@ trait CliCommandSurface
         [
             'title' => 'GET STARTED',
             'commands' => [
-                'login', 'list-organizations', 'list-projects', 'init', 'pull',
-                'push', 'run', 'whoami',
+                'login', 'zero', 'list-organizations', 'list-projects', 'init',
+                'pull', 'push', 'run', 'whoami',
             ],
         ],
         [
@@ -135,6 +134,7 @@ trait CliCommandSurface
      */
     protected const array HELP_SUMMARIES = [
         'login' => 'Authenticate with your %title% account',
+        'zero' => 'Get a working project instantly, no signup',
         'list-organizations' => 'Organizations your session can access',
         'list-projects' => 'Projects your session can access',
         'init' => 'Scaffold a project, function, site, or resource',
@@ -186,7 +186,7 @@ trait CliCommandSurface
      */
     protected const array HELP_OPTION_ORDER = [
         '--version', '--help', '--json', '--raw', '--show-secrets', '--verbose',
-        '--force', '--all', '--id', '--config-file', '--report',
+        '--force', '--all', '--id', '--config-file', '--reason', '--report',
     ];
 
     /**
@@ -403,6 +403,13 @@ trait CliCommandSurface
             return 'Raw GraphQL document, or a JSON request object or array for variables, operation names, or batching.';
         }
 
+        if ($this->getSchemaType($parameter) === self::TYPE_ARRAY) {
+            $description = rtrim($parameter->description);
+            $separator = $description === '' || str_ends_with($description, '.') ? '' : '.';
+
+            return trim($description . $separator . ' Repeat the flag for each value.');
+        }
+
         return $parameter->description;
     }
 
@@ -426,7 +433,7 @@ trait CliCommandSurface
         $collides = fn (string $group): bool => array_intersect(self::QUERY_FLAG_PARAMS[$group], $parameterNames) !== [];
         $hasOnlyLimitOffsetQueries = $hasQueries
             && str_contains(strtolower((string) $queries->description), 'only supported methods are limit and offset');
-        $hasSelectQueries = $hasQueries && in_array($methodName, ['listDocuments', 'getDocument', 'listRows', 'getRow'], true) && !$collides('select');
+        $hasSelectQueries = $hasQueries && in_array($methodName, ['listDocuments', 'getDocument', 'listRows', 'getRow', 'createQuery'], true) && !$collides('select');
         $hasSelectionOnlyQueries = $hasQueries && in_array($methodName, ['getDocument', 'getRow'], true);
         $hasFilteringQueries = $hasQueries && !$hasOnlyLimitOffsetQueries && !$hasSelectionOnlyQueries && !$collides('filtering');
         $hasPaginationQueries = $hasQueries && !$hasSelectionOnlyQueries && !$collides('pagination');

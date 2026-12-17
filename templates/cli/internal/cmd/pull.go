@@ -18,7 +18,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `pull bucket|team|topic|webhook` each list a resource, shape it to the config
+// `pull bucket|team|topic|webhook|analytics` each list a resource, shape it to the config
 // schema, and REPLACE the local array. Replace, not merge: the remote is the
 // source of truth, so a resource deleted remotely has to disappear locally --
 // which is why a removal is confirmed before the write.
@@ -31,6 +31,10 @@ type flatResource struct {
 	// Keys is the schema order the entry is written in, or nil to store the
 	// API response unfiltered.
 	Keys []string
+	// Optional resources belong to a service not every server runs. A 404 on
+	// the list skips the pull, so `pull all` against a server without the
+	// service still pulls everything else.
+	Optional bool
 }
 
 var flatResources = []flatResource{
@@ -46,6 +50,7 @@ var flatResources = []flatResource{
 	},
 	{resourceIdentity: topicIdentity, Keys: config.TopicKeys},
 	{resourceIdentity: webhookIdentity, Keys: config.WebhookKeys},
+	{resourceIdentity: analyticsIdentity, Keys: config.AnalyticsKeys, Optional: true},
 }
 
 func newPullCommand() *cobra.Command {
@@ -104,6 +109,11 @@ func runPullResource(command *cobra.Command, resource flatResource) error {
 	output.Log(out, "Fetching %s ...", resource.Label)
 
 	entries, err := context.list(resource)
+	if resource.Optional && isNotFound(err) {
+		output.Log(out, "This server does not offer %s. Skipping.", resource.Label)
+
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -133,8 +143,7 @@ func runPullResource(command *cobra.Command, resource flatResource) error {
 	}
 
 	for _, entry := range entries {
-		output.Log(out, "Pulling %s %s ...", strings.TrimSuffix(resource.Label, "s"),
-			entry.GetString("name"))
+		output.Log(out, "Pulling %s %s ...", resource.Singular, entry.GetString("name"))
 	}
 
 	context.local.ReplaceResource(resource.ConfigKey, entries)
@@ -152,12 +161,10 @@ func runPullResource(command *cobra.Command, resource flatResource) error {
 // internal/sdk is the constructor for everything the generated commands do;
 // this exists only because `pull` reads console-shaped list endpoints through
 // the raw client, and it deliberately applies the SAME rules -- environment
-// override, the project's own endpoint, and the session-endpoint guard.
+// variable override, the project environment, the project's own endpoint, and
+// the session-endpoint guard.
 func projectAPI(global *config.Global, local *config.Local) (*client.Client, error) {
-	projectID := local.Data.GetString("projectId")
-	if value := osGetenv(sdk.EnvProjectID); value != "" {
-		projectID = value
-	}
+	projectID := linkedProjectID(local)
 	if projectID == "" {
 		return nil, fmt.Errorf(
 			"project is not set. Run `%s init project` first", app.ExecutableName)
@@ -187,6 +194,7 @@ func projectAPI(global *config.Global, local *config.Local) (*client.Client, err
 	api := client.New(endpoint, app.Version).
 		WithoutResponseFormat().
 		SetProject(projectID).
+		SetEnvironment(linkedEnvironmentID(local)).
 		SetLocale("en-US")
 
 	switch {
@@ -207,6 +215,22 @@ func projectAPI(global *config.Global, local *config.Local) (*client.Client, err
 	}
 
 	return api, nil
+}
+
+// linkedProjectID is the project `push` and `pull` act on: APPWRITE_PROJECT_ID,
+// else the config's.
+func linkedProjectID(local *config.Local) string {
+	if value := osGetenv(sdk.EnvProjectID); value != "" {
+		return value
+	}
+
+	return local.Data.GetString("projectId")
+}
+
+// linkedEnvironmentID is the environment of that project they act in, or ""
+// for the project itself.
+func linkedEnvironmentID(local *config.Local) string {
+	return sdk.EnvironmentFor(linkedProjectID(local), local)
 }
 
 // osGetenv keeps every environment read in this package greppable.
@@ -262,7 +286,7 @@ func (p *projectPull) probeEmpty(path, wrapper string) (bool, error) {
 
 // list pages a resource and shapes each entry to the config schema.
 func (p *projectPull) list(resource flatResource) ([]*jsonx.Object, error) {
-	empty, err := p.probeEmpty(resource.Path, resource.ConfigKey)
+	empty, err := p.probeEmpty(resource.Path, resource.listKey())
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +294,7 @@ func (p *projectPull) list(resource flatResource) ([]*jsonx.Object, error) {
 		return nil, nil
 	}
 
-	rows, err := p.page(resource.Path, resource.ConfigKey, nil)
+	rows, err := p.page(resource.Path, resource.listKey(), nil)
 	if err != nil {
 		return nil, err
 	}

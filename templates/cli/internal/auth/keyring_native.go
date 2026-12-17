@@ -3,8 +3,10 @@
 package auth
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 
 	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/config"
@@ -22,6 +24,22 @@ const refreshTokenService = "appwrite-oauth-refresh-token"
 // prefsRefreshTokenKey is where a refresh token lands when no keyring is
 // available.
 const prefsRefreshTokenKey = config.PreferenceRefreshToken
+
+// Independent preferences files cannot keep one rotating login in sync.
+// Older files have no marker until the next successful fallback write.
+const prefsLocationKey = "refreshTokenLocation"
+
+func (s *TokenStore) location() string {
+	path := s.prefsPath()
+	if absolute, err := filepath.Abs(path); err == nil {
+		path = absolute
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(dir, filepath.Base(path))
+	}
+
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(path)))
+}
 
 // TokenStore reads and writes refresh tokens, preferring the OS keyring and
 // falling back to the preferences file.
@@ -115,6 +133,15 @@ func (e *MissingRefreshToken) Unwrap() error { return e.StoreErr }
 // writes to when the keyring is unavailable, so the store not answering does not
 // matter.
 func (s *TokenStore) Refresh(sessionID string) (string, error) {
+	// Logout and reset must still be able to revoke a moved login.
+	return s.readRefresh(sessionID, false)
+}
+
+func (s *TokenStore) forRenewal(sessionID string) (string, error) {
+	return s.readRefresh(sessionID, true)
+}
+
+func (s *TokenStore) readRefresh(sessionID string, renewing bool) (string, error) {
 	if sessionID == "" {
 		return "", &MissingRefreshToken{Store: storeName(), PrefsPath: s.prefsPath()}
 	}
@@ -132,6 +159,9 @@ func (s *TokenStore) Refresh(sessionID string) (string, error) {
 
 	if session := s.Global.SessionData(sessionID); session != nil {
 		if fallback := session.GetString(prefsRefreshTokenKey); fallback != "" {
+			if origin := session.GetString(prefsLocationKey); renewing && origin != "" && origin != s.location() {
+				return "", errors.New("this login was saved at a different preferences path. Use the original profile with --config-file for project isolation, or sign in separately here")
+			}
 			trace("read the refresh token for %s from %s", sessionID, s.prefsPath())
 
 			return fallback, nil
@@ -197,6 +227,7 @@ func (s *TokenStore) SetRefresh(sessionID, token string) error {
 		storeName(), s.prefsPath())
 
 	session.Set(prefsRefreshTokenKey, token)
+	session.Set(prefsLocationKey, s.location())
 
 	return s.Global.Write()
 }
@@ -215,5 +246,6 @@ func (s *TokenStore) DeleteRefresh(sessionID string) error {
 func (s *TokenStore) clearPrefsToken(sessionID string) {
 	if session := s.Global.SessionData(sessionID); session != nil {
 		session.Delete(prefsRefreshTokenKey)
+		session.Delete(prefsLocationKey)
 	}
 }

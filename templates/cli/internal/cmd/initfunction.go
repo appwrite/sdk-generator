@@ -29,7 +29,9 @@ import (
 // the same string: Directory is the first dash-separated segment of the runtime
 // id, Language is the id with its last segment dropped. For `node-22` both are
 // "node", so the divergence only shows up on `python-ml-3.11`, which needs the
-// "python" template directory and the "python-ml" entrypoint.
+// "python" template directory and the "python-ml" entrypoint. A TypeScript
+// Node function sets both to "node-typescript", the starter that compiles to
+// dist/ before deploying.
 type runtimeChoice struct {
 	ID         string
 	Directory  string
@@ -39,24 +41,28 @@ type runtimeChoice struct {
 	Ignore     []string
 }
 
-func newRuntimeChoice(id string) runtimeChoice {
+func newRuntimeChoice(id string, language string) runtimeChoice {
 	directory := id
 	if index := strings.Index(id, "-"); index >= 0 {
 		directory = id[:index]
 	}
 
-	language := id
+	runtime := id
 	if index := strings.LastIndex(id, "-"); index >= 0 {
-		language = id[:index]
+		runtime = id[:index]
+	}
+	if language == "typescript" && runtime == "node" {
+		directory = "node-typescript"
+		runtime = "node-typescript"
 	}
 
 	return runtimeChoice{
 		ID:         id,
 		Directory:  directory,
-		Language:   language,
-		Entrypoint: entrypointFor(language),
-		Commands:   installCommandFor(language),
-		Ignore:     ignoresFor(language),
+		Language:   runtime,
+		Entrypoint: entrypointFor(runtime),
+		Commands:   installCommandFor(runtime),
+		Ignore:     ignoresFor(runtime),
 	}
 }
 
@@ -70,6 +76,8 @@ func entrypointFor(language string) string {
 		return "src/main.ts"
 	case "node":
 		return "src/main.js"
+	case "node-typescript":
+		return "dist/main.js"
 	case "bun":
 		return "src/main.ts"
 	case "php":
@@ -108,6 +116,8 @@ func installCommandFor(language string) string {
 		return "deno cache src/main.ts"
 	case "node":
 		return "npm install"
+	case "node-typescript":
+		return "npm install && npm run build"
 	case "bun":
 		return "bun install"
 	case "php":
@@ -139,7 +149,7 @@ func ignoresFor(language string) []string {
 		return []string{"bin", "obj", ".nuget"}
 	case "java", "kotlin":
 		return []string{"build"}
-	case "node", "bun":
+	case "node", "node-typescript", "bun":
 		return []string{"node_modules", ".npm"}
 	case "php", "ruby":
 		return []string{"vendor"}
@@ -170,6 +180,7 @@ type FunctionEntry struct {
 	Events                    []string `json:"events"`
 	Scopes                    []string `json:"scopes"`
 	Schedule                  string   `json:"schedule"`
+	Interval                  int      `json:"interval"`
 	Timeout                   int      `json:"timeout"`
 	Enabled                   bool     `json:"enabled"`
 	Logging                   bool     `json:"logging"`
@@ -201,6 +212,7 @@ type initFunctionOptions struct {
 	Name                  string
 	ID                    string
 	Runtime               string
+	Language              string
 	BuildSpecification    string
 	RuntimeSpecification  string
 	Public                bool
@@ -237,6 +249,7 @@ func newInitFunctionCommand() *cobra.Command {
 	flags.StringVar(&options.Name, "name", "", "Function name")
 	flags.StringVar(&options.ID, "function-id", "", "Function ID or unique()")
 	flags.StringVar(&options.Runtime, "runtime", "", "Execution runtime")
+	flags.StringVar(&options.Language, "language", "", "Starter language for Node runtimes: javascript or typescript")
 	flags.StringVar(&options.BuildSpecification, "build-specification", "", "Build CPU and memory specification")
 	flags.StringVar(&options.RuntimeSpecification, "runtime-specification", "", "Runtime CPU and memory specification")
 	negatableBool(flags, &options.Public, "public", "Allow anyone to execute the function")
@@ -303,7 +316,28 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	} else if err := validateRuntimeChoice(api, runtimeID); err != nil {
 		return err
 	}
-	selected := newRuntimeChoice(runtimeID)
+	language := ""
+	if strings.HasPrefix(runtimeID, "node-") {
+		language = strings.ToLower(strings.TrimSpace(options.Language))
+		if language == "" {
+			language, err = context.prompter.Choice(prompt.Choice{
+				Message: "Which language would you like to use?",
+				Options: []prompt.Option{
+					{Label: "JavaScript", Value: "javascript"},
+					{Label: "TypeScript", Value: "typescript"},
+				},
+				Default: "javascript",
+				Flag:    "--language",
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if language != "javascript" && language != "typescript" {
+			return fmt.Errorf("language must be javascript or typescript")
+		}
+	}
+	selected := newRuntimeChoice(runtimeID, language)
 
 	buildSpecification := strings.TrimSpace(options.BuildSpecification)
 	if buildSpecification == "" {
@@ -375,7 +409,7 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		}
 		domainLabel, err = context.prompter.Text(prompt.Text{
 			Message:  "Choose the function domain",
-			Default:  directoryName + "-" + suffix,
+			Default:  defaultDomainLabel(directoryName, suffix),
 			Suffix:   domainSuffix,
 			Flag:     "--domain",
 			Validate: validatePreviewDomainLabel,
@@ -426,6 +460,10 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 	}
 	if discovered, lookupErr := getStarterFunctionTemplate(api, selected.ID); lookupErr == nil {
 		template = discovered
+		// The starter API only knows the JavaScript starter for Node runtimes.
+		if selected.Directory == "node-typescript" {
+			template.RootDirectory = "node-typescript/starter"
+		}
 	} else {
 		output.Warn(out, "Could not read starter template metadata; using the default template: %s", lookupErr)
 	}
@@ -625,7 +663,7 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		ID: functionID, Name: name, Runtime: selected.ID,
 		BuildSpecification: buildSpecification, RuntimeSpecification: runtimeSpecification,
 		Execute: execute, Events: []string{}, Scopes: []string{"users.read"},
-		Schedule: "", Timeout: 15, Enabled: true, Logging: true,
+		Schedule: "", Interval: 0, Timeout: 15, Enabled: true, Logging: true,
 		Entrypoint: selected.Entrypoint, Commands: selected.Commands,
 		Ignore: selected.Ignore, DeploymentRetention: 0,
 		Path:                "functions/" + directoryName,
@@ -677,7 +715,6 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		ActivateSet:   true,
 		Logs:          true,
 		WithVariables: envFile != "",
-		FailOnError:   true,
 	})
 }
 
@@ -891,13 +928,30 @@ func preflightFunctionDomain(
 	return domain, false, nil
 }
 
+const maximumDomainLabelLength = 63
+
+// defaultDomainLabel suggests a domain label from a function's directory
+// name. The directory may be a resource id kept as is, so it is slugged to the
+// label grammar rather than used verbatim.
+func defaultDomainLabel(directoryName, suffix string) string {
+	label := slugify(directoryName)
+	if label == "" {
+		label = "function"
+	}
+	if limit := maximumDomainLabelLength - len(suffix) - 1; len(label) > limit {
+		label = strings.TrimRight(label[:limit], "-")
+	}
+
+	return label + "-" + suffix
+}
+
 func validatePreviewDomainLabel(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return fmt.Errorf("domain is required")
 	}
-	if len(value) > 63 {
-		return fmt.Errorf("domain must be at most 63 characters")
+	if len(value) > maximumDomainLabelLength {
+		return fmt.Errorf("domain must be at most %d characters", maximumDomainLabelLength)
 	}
 	for index, character := range value {
 		valid := character >= 'a' && character <= 'z' ||
@@ -1323,14 +1377,21 @@ func validateSpecificationChoice(
 	if err := api.Call("GET", "/functions/specifications?"+query.Encode(), nil, &response); err != nil {
 		return err
 	}
+	available := make([]string, 0, len(response.Specifications))
 	for _, entry := range response.Specifications {
-		if entry.Slug == specification && (entry.Enabled == nil || *entry.Enabled) {
+		if entry.Enabled != nil && !*entry.Enabled {
+			continue
+		}
+		if entry.Slug == specification {
 			return nil
 		}
+		available = append(available, entry.Slug)
 	}
 
-	return fmt.Errorf("%s specification %s is not available for this project",
-		strings.TrimSuffix(specificationType, "s"), specification)
+	// Build and runtime specifications are separate sets, so a slug valid for
+	// one is often rejected for the other; naming the set says which to pass.
+	return fmt.Errorf("%s specification %s is not available for this project. Available: %s",
+		strings.TrimSuffix(specificationType, "s"), specification, strings.Join(available, ", "))
 }
 
 // chooseSpecification asks for a CPU/memory pairing. The API omits the

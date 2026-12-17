@@ -61,6 +61,9 @@ from {{ namespace | caseSnake }}.models import {{ modelName | caseUcfirst }}
 from {{ namespace | caseSnake }}.permission import Permission
 from {{ namespace | caseSnake }}.role import Role
 {% endif %}
+{% if (method | parameters('all')) | hasQueryParam %}
+from {{ namespace | caseSnake }}.query import Query
+{% endif %}
 
 client = Client()
 {% if [(method | securitySchemes)]|length > 0 %}
@@ -89,7 +92,7 @@ result = {{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake }}(
 {% endif %}
 
     {%~ for parameter in (method | parameters('all')) %}
-    {{ parameter.name | caseSnake }} = {% if (parameter | schemaModel) %}{{ parameter | requestModelExample(spec, service.name) | raw }}{% elseif (parameter | enumSuggestions) | length > 0 %}{{ parameter | enumExample }}{% else %}{{ parameter | paramExample }}{% endif %}{% if not loop.last %},{% endif %}{% if not parameter.required %} # optional{% endif %}
+    {{ parameter.name | escapeKeyword | caseSnake }} = {% if (parameter | schemaModel) %}{{ parameter | requestModelExample(spec, service.name) | raw }}{% elseif (parameter | enumSuggestions) | length > 0 %}{{ parameter | enumExample }}{% else %}{{ parameter | paramExample }}{% endif %}{% if not loop.last %},{% endif %}{% if not parameter.required %} # optional{% endif %}
 
     {%~ endfor %}
 {% if (method | parameters('all')) | length > 0 %})

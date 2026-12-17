@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../lib/enums.dart';
-import '../lib/models.dart';
-import '../lib/packageName.dart';
-import '../lib/src/input_file.dart';
+import 'package:packageName/enums.dart';
+import 'package:packageName/models.dart';
+import 'package:packageName/packageName.dart';
+import 'package:packageName/src/input_file.dart';
 
 void main() async {
   Client client = Client().setSelfSigned();
@@ -64,8 +64,13 @@ void main() async {
 
   // General Tests
 
-  final res = await general.redirect();
-  print(res['result']);
+  // A redirect is reported as an error, not followed with the API key.
+  try {
+    await general.redirect();
+    throw StateError('A redirect was followed');
+  } on AppwriteException catch (e) {
+    print('${e.code}:${e.message}');
+  }
 
   response = await general.deleteBodyless();
   print(response.result);
@@ -80,6 +85,19 @@ void main() async {
   }
   print((await general.validatePath(id: '0', plain: '0')).result);
   print((await general.validatePath(id: null, plain: '0')).result);
+  // The mock routes are registered at the encoded paths, so each call only reaches
+  // its route if the ID is escaped as one segment.
+  print((await general.getPath(pathId: 'grant/special&id')).result);
+  print((await general.getPath(pathId: '../grant?special=id#x y%')).result);
+  print((await general.getPath(pathId: 'unique()')).result);
+  for (final id in ['.', '..']) {
+    try {
+      await general.getPath(pathId: id);
+      throw StateError('Dot path segment was accepted');
+    } on AppwriteException catch (e) {
+      print(e.message);
+    }
+  }
 
   final String zone = await Plaintext(client).getZone();
   print(zone);
@@ -93,6 +111,9 @@ void main() async {
     zone: InputFile.fromPath(path: '../../../resources/file.png', filename: 'file.png'),
   );
   print(imported);
+
+  final union = await general.getUnion(type: 'shared') as UnionMock;
+  print(union.result);
 
   const message = 'conversation without a required file';
   var optional = await general.optionalUpload(message: message);
@@ -150,6 +171,18 @@ void main() async {
   ]);
   print(response.result);
 
+  final preset = await general.getPreset();
+  print('preset: name=${preset.name}, count=${preset.count}, enabled=${preset.enabled}');
+  final presets = await general.listPresets();
+  for (final item in presets.presets) {
+    print('preset: name=${item.name}, count=${item.count}, enabled=${item.enabled}');
+  }
+  print('empty presets: ${(await general.listEmptyPresets()).presets.length}');
+  print('preset verified: ${preset.verified}');
+  print('preset scopes: ${(preset.scopes ?? []).map((scope) => scope.value).join(',')}');
+  print('preset settings: options=${(await general.getPresetSettings()).options.length}');
+  print('preset profile: prefs=${(await general.getPresetProfile()).prefs.data.length}');
+
   try {
     await general.error400();
   } on AppwriteException catch (e) {
@@ -192,6 +225,7 @@ void main() async {
   print(Query.equal('released', [true]));
   print(Query.equal('title', ['Spiderman', 'Dr. Strange']));
   print(Query.notEqual('title', 'Spiderman'));
+  print(Query.notEqual('statusCode', [200, 201]));
   print(Query.lessThan('releasedYear', 1990));
   print(Query.greaterThan('releasedYear', 1990));
   print(Query.search('name', 'john'));
@@ -272,7 +306,49 @@ void main() async {
     Query.equal("name", "Alice"),
     Query.greaterThan("age", 18)
   ]));
+  print(Query.relationship("comments", [
+    Query.equal("approved", true),
+    Query.limit(2)
+  ]));
   
+  final queryTransport = await general.listRows(queries: [
+    Query.count('*', 'total'),
+    Query.join('orders', '\$id', 'customerId'),
+    Query.groupBy(['status']),
+    Query.distinct(),
+    Query.covers('location', [1, 2]),
+    Query.countDistinct('year', 'uniqueYears'),
+    Query.sum('price', 'total'),
+    Query.avg('price', 'avgPrice'),
+    Query.min('price', 'lowest'),
+    Query.max('price', 'highest'),
+    Query.stddev('price', 'sd'),
+    Query.stddevPop('price', 'sdp'),
+    Query.stddevSamp('price', 'sds'),
+    Query.variance('price', 'var'),
+    Query.varPop('price', 'vp'),
+    Query.varSamp('price', 'vs'),
+    Query.bitAnd('flags', 'band'),
+    Query.bitOr('flags', 'bor'),
+    Query.bitXor('flags', 'bxor'),
+    Query.having([Query.greaterThan('total', 1)]),
+    Query.leftJoin('orders', '\$id', 'customerId', '=', 'ord'),
+    Query.rightJoin('orders', '\$id', 'customerId'),
+    Query.fullOuterJoin('orders', '\$id', 'customerId'),
+    Query.crossJoin('orders', 'ord'),
+    Query.on('\$id', 'customerId'),
+    Query.leftJoin('orders', 'ord', [
+      Query.on('\$id', 'customerId'),
+      Query.equal('ord.status', 'paid'),
+    ]),
+    Query.notCovers('location', [1, 2]),
+    Query.spatialEquals('location', [1, 2]),
+    Query.notSpatialEquals('location', [1, 2]),
+    ...Query.page(2, 10),
+    ...Query.builder().limit(1).build(),
+  ]);
+  print(queryTransport.result);
+
   // Permission & Role helper tests
   print(Permission.read(Role.any()));
   print(Permission.write(Role.user(ID.custom('userid'))));
@@ -292,17 +368,13 @@ void main() async {
   // Topic helper tests
   print(Topic.path(['user', '123', 'notification']).toString());
   print(Topic.path(['org', '42', 'user', '123']).path(['notification']).toString());
-  print(Topic.path(['user']).any().path(['notification']).toString());
-  print(Topic.path(['chat']).any().any().path(['message']).toString());
-  print(Topic.path(['org']).any().path(['logs']).all().toString());
-  print(Topic.any().path(['notification']).toString());
-  print(Topic.all().toString());
   final topicCases = <String, List<String>>{
     'empty path': [],
     'empty level': ['user', ''],
     'slash': ['user/123'],
     'plus': ['user', 'a+b'],
     'hash': ['user', '#'],
+    'nul': ['user', 'a\u0000b'],
   };
   topicCases.forEach((name, levels) {
     try {

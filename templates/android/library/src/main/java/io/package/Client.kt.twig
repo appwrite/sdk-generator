@@ -11,6 +11,7 @@ import {{ sdk.namespace | caseDot }}.extensions.toJsonRequestBody
 import {{ sdk.namespace | caseDot }}.extensions.toJsonWithNulls
 import {{ sdk.namespace | caseDot }}.models.InputFile
 import {{ sdk.namespace | caseDot }}.models.UploadProgress
+import {{ sdk.namespace | caseDot }}.services.RealtimeConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +33,7 @@ import java.io.RandomAccessFile
 import java.lang.IllegalArgumentException
 import java.net.CookieManager
 import java.net.CookiePolicy
+import java.net.URLEncoder
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,6 +67,25 @@ class Client @JvmOverloads constructor(
         internal const val MAX_CONCURRENT_UPLOADS = 8
         internal const val GLOBAL_PREFS = "{{ sdk.namespace | caseDot }}"
         internal const val COOKIE_PREFS = "myCookie"
+
+        /**
+         * Encodes [value] as one path segment. Everything but letters, digits
+         * and -_.!~*'() is escaped, as encodeURIComponent does, so a value
+         * fills exactly the segment it replaces.
+         */
+        internal fun encodePath(value: String): String {
+            if (value == "." || value == "..") {
+                throw {{ spec.info.title | caseUcfirst }}Exception("Path parameter cannot be \".\" or \"..\"")
+            }
+            return URLEncoder
+                .encode(value, "UTF-8")
+                .replace("+", "%20")
+                .replace("%21", "!")
+                .replace("%27", "'")
+                .replace("%28", "(")
+                .replace("%29", ")")
+                .replace("%7E", "~")
+        }
     }
 
     override val coroutineContext: CoroutineContext
@@ -74,9 +95,13 @@ class Client @JvmOverloads constructor(
 
     internal lateinit var http: OkHttpClient
 
+    internal val realtime by lazy { RealtimeConnection(this) }
+
     internal val headers: MutableMap<String, String>
 
     val config: MutableMap<String, String>
+
+    internal val appContext: Context = context.applicationContext ?: context
 
     internal val cookieJar = ListenableCookieJar(CookieManager(
         SharedPreferencesCookieStore(context.getSharedPreferences(COOKIE_PREFS, Context.MODE_PRIVATE)),
@@ -118,7 +143,7 @@ class Client @JvmOverloads constructor(
      * Set {{headerKey | caseUcfirst}}
      *
 {% if header.description %}
-     * {{header.description}}
+     * {{header.description | escapeComment}}
      *
 {% endif %}
      * @param {string} {{headerKey | caseLower}}
@@ -291,7 +316,7 @@ class Client @JvmOverloads constructor(
     {%~ for clientMethodName, clientMethods in clientMethods %}
     {%~ for clientMethod in clientMethods %}
     /**
-     * {{ clientMethod.description | replace({'\n': '\n     * '}) | raw }}
+     * {{ clientMethod.description | escapeComment | replace({'\n': '\n     * '}) | raw }}
      *
      * @return String
      */
@@ -335,7 +360,10 @@ class Client @JvmOverloads constructor(
         headers: Map<String, String> = mapOf(),
         params: Map<String, Any?> = mapOf(),
     ): Request {
-        val filteredParams = params.filterValues { it != null }
+        // flatten() resolves Query/Query.Builder values before the null filter,
+        // so a builder that renders to null is dropped like any other null.
+        val flattenedParams = params.mapValues { flatten(it.value) }
+        val filteredParams = flattenedParams.filterValues { it != null }
 
         val requestHeaders = this.headers.toHeaders().newBuilder()
             .addAll(headers.toHeaders())
@@ -398,7 +426,7 @@ class Client @JvmOverloads constructor(
             }
             builder.build()
         } else {
-            params
+            flattenedParams
                 .toJsonRequestBody()
                 .toRequestBody("application/json".toMediaType())
         }
@@ -504,17 +532,23 @@ class Client @JvmOverloads constructor(
         val providedUploadId = idParamName?.let { params[it]?.toString() }
         if (!providedUploadId.isNullOrEmpty()) {
             // Make a request to check if a file already exists
-            val current = call(
-                method = "GET",
-                path = "$path/$providedUploadId",
-                headers = headers,
-                params = emptyMap(),
-                responseType = Map::class.java,
-            )
-            val chunksUploaded = current["chunksUploaded"] as Long
-            offset = chunksUploaded * CHUNK_SIZE
-            uploadId = providedUploadId
-            result = current
+            try {
+                val current = call(
+                    method = "GET",
+                    path = "$path/${encodePath(providedUploadId)}",
+                    headers = headers,
+                    params = emptyMap(),
+                    responseType = Map::class.java,
+                )
+                val chunksUploaded = current["chunksUploaded"] as Long
+                offset = chunksUploaded * CHUNK_SIZE
+                uploadId = providedUploadId
+                result = current
+            } catch (exception: {{ spec.info.title | caseUcfirst }}Exception) {
+                if (exception.code != 404) {
+                    throw exception
+                }
+            }
         }
 
         fun readChunk(start: Long, end: Long): ByteArray {
@@ -741,5 +775,45 @@ class Client @JvmOverloads constructor(
                 )
             }
         })
+    }
+
+    fun flatten(value: Any?): Any? {
+        if (value is Query.Builder) {
+            return value.build()
+        }
+        if (value is Query) {
+            return value.toString()
+        }
+
+        val items = when (value) {
+            is Array<*> -> value.asList()
+            is Collection<*> -> value
+            else -> return value
+        }
+
+        val out = ArrayList<Any?>(items.size)
+        var changed = false
+        for (item in items) {
+            val flat = flatten(item)
+            if (item is Query.Builder || item is Query) {
+                if (flat is Collection<*>) {
+                    out.addAll(flat)
+                } else {
+                    out.add(flat)
+                }
+                changed = true
+                continue
+            }
+            if ((item is Array<*> || item is Collection<*>) && flat is Collection<*> && flat.all { it is String }) {
+                out.addAll(flat)
+                changed = true
+                continue
+            }
+            if (flat !== item) {
+                changed = true
+            }
+            out.add(flat)
+        }
+        return if (changed || value is Array<*>) out else value
     }
 }

@@ -13,7 +13,7 @@ jobs:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up JDK 17
-        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: 17
@@ -37,10 +37,10 @@ jobs:
       - name: Publish Release Version to MavenCentral
         run: |
           if ${{ contains(github.event.release.tag_name, '-rc') }}; then
-            echo "Publising Snapshot Version ${{ github.event.release.tag_name}} to Snapshot repository"
+            echo "Publishing Snapshot Version $SDK_VERSION to Snapshot repository"
             ./gradlew publishToSonatype
           else
-            echo "Publising Release Version ${{ github.event.release.tag_name}} to Staging repository"
+            echo "Publishing Release Version $SDK_VERSION to Staging repository"
             ./gradlew publishToSonatype --max-workers 1 closeAndReleaseSonatypeStagingRepository
           fi
         env:

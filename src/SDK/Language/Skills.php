@@ -25,6 +25,19 @@ class Skills extends Language
         'cli',
     ];
 
+    /**
+     * Skills for Appwrite Review (code review on GitHub pull requests). Rendered from
+     * skills/review/{name}.md.twig and named review-{name}, prefixed like the
+     * language skills.
+     */
+    protected array $reviewSkills = [
+        'status',
+        'loop',
+        'learn',
+        'setup',
+        'threads',
+    ];
+
     protected string $skillDestination = 'skills/{{ spec.info.title | caseLower }}-%s/SKILL.md';
     protected bool $prefixSkillName = true;
 
@@ -97,6 +110,14 @@ class Skills extends Language
             ];
         }
 
+        foreach ($this->reviewSkills as $skill) {
+            $files[] = [
+                'scope'       => 'default',
+                'destination' => \sprintf($this->skillDestination, 'review-' . $skill),
+                'template'    => 'skills/review/' . $skill . '.md.twig',
+            ];
+        }
+
         return $files;
     }
 
@@ -120,6 +141,20 @@ class Skills extends Language
             'scope'       => 'default',
             'destination' => 'LICENSE',
             'template'    => 'skills/LICENSE.twig',
+        ];
+
+        // Agent Plugins manifest (https://agent-plugins.org): clients find the
+        // skills under skills/ and the hosted MCP server in mcp.json.
+        $files[] = [
+            'scope'       => 'default',
+            'destination' => 'plugin.json',
+            'template'    => 'skills/plugin.json.twig',
+        ];
+
+        $files[] = [
+            'scope'       => 'default',
+            'destination' => 'mcp.json',
+            'template'    => 'skills/mcp.json.twig',
         ];
 
         return $files;

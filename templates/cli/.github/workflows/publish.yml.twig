@@ -3,9 +3,6 @@ name: Publish
 # Publishing uses npm trusted publishing, so no npm token is needed -- but trust
 # is configured per existing package, so the parent and the six platform packages
 # each need one manual token-based publish before this workflow can run.
-#
-# Windows signing is optional: without secrets.WINDOWS_SIGNING_API_TOKEN the .exe
-# assets ship unsigned with a warning instead of failing the release.
 
 on:
   release:
@@ -24,20 +21,28 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HOMEBREW_TAP_REPO: {{ language.params.homebrewTapOwner }}/homebrew-{{ language.params.homebrewTapName }}
-      WINDOWS_SIGNING_PROJECT_SLUG: {{ '${{ vars.WINDOWS_SIGNING_PROJECT_SLUG || \'' }}{{ sdk.gitRepoName | caseDash }}{{ '\' }}' }}
-      WINDOWS_SIGNING_POLICY_SLUG: {{ '${{ vars.WINDOWS_SIGNING_POLICY_SLUG || \'release-signing\' }}' }}
-      WINDOWS_SIGNING_ARTIFACT_CONFIGURATION_SLUG: {{ '${{ vars.WINDOWS_SIGNING_ARTIFACT_CONFIGURATION_SLUG || \'initial\' }}' }}
     steps:
+      # The tag is written into the Homebrew formula's Ruby source, the npm
+      # manifests and the linker flags, so only a version is accepted.
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: {{ '${{ github.event.release.tag_name }}' }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$RELEASE_TAG is not a semantic version"
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.14.1'
           registry-url: 'https://registry.npmjs.org'
@@ -72,7 +77,9 @@ jobs:
       - name: Build
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
         with:
-          version: '~> v2'
+          # Pinned: this step builds every shipped binary, so a new goreleaser
+          # release should arrive as a reviewed bump, not on the next tag.
+          version: 'v2.18.3'
           args: release --clean --skip=publish
         env:
           GITHUB_TOKEN: {{ '${{ secrets.GITHUB_TOKEN }}' }}
@@ -106,69 +113,9 @@ jobs:
             }
           ' "$version"
 
-      - name: Detect Windows code signing
-        id: signing
-        env:
-          SIGNING_TOKEN: {{ '${{ secrets.WINDOWS_SIGNING_API_TOKEN }}' }}
-        run: |
-          set -euo pipefail
-
-          if [ -n "${SIGNING_TOKEN}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Windows binaries are unsigned::\
-          WINDOWS_SIGNING_API_TOKEN is not set, so the .exe assets ship unsigned \
-          and Windows SmartScreen will warn on first run. Set the secret to sign them."
-          fi
-
-      - name: Upload unsigned Windows binaries
-        id: upload-windows-unsigned
-        if: {{ '${{ steps.signing.outputs.enabled == \'true\' }}' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: windows-unsigned
-          path: |
-            staging/{{ language.params.npmPackage }}-win-x64.exe
-            staging/{{ language.params.npmPackage }}-win-arm64.exe
-
-      - name: Submit Windows binaries for signing
-        if: {{ '${{ steps.signing.outputs.enabled == \'true\' }}' }}
-        uses: signpath/github-action-submit-signing-request@b9d91eadd323de506c0c81cf0c7fe7438f3360fd # v2.2
-        with:
-          api-token: {{ '${{ secrets.WINDOWS_SIGNING_API_TOKEN }}' }}
-          organization-id: {{ '${{ vars.WINDOWS_SIGNING_ORGANIZATION_ID }}' }}
-          project-slug: {{ '${{ env.WINDOWS_SIGNING_PROJECT_SLUG }}' }}
-          signing-policy-slug: {{ '${{ env.WINDOWS_SIGNING_POLICY_SLUG }}' }}
-          artifact-configuration-slug: {{ '${{ env.WINDOWS_SIGNING_ARTIFACT_CONFIGURATION_SLUG }}' }}
-          github-artifact-id: {{ '${{ steps.upload-windows-unsigned.outputs.artifact-id }}' }}
-          wait-for-completion: true
-          output-artifact-directory: signed
-          parameters: |
-            version: "{{ '${{ github.event.release.tag_name }}' }}"
-
-      - name: Replace unsigned Windows binaries
-        if: {{ '${{ steps.signing.outputs.enabled == \'true\' }}' }}
-        run: |
-          set -euo pipefail
-
-          for arch in x64 arm64; do
-            asset="{{ language.params.npmPackage }}-win-${arch}.exe"
-            signed="$(find signed -type f -name "$asset" -print -quit)"
-
-            if [ -z "$signed" ]; then
-              echo "signed $asset not found"
-              find signed -type f -print
-              exit 1
-            fi
-
-            cp "$signed" "staging/$asset"
-          done
-
-      # goreleaser checksummed the unsigned Windows builds, and signing changed
-      # the bytes.
-      # The wasm files do not share the native asset-name prefix.
-      - name: Recompute checksums
+      # goreleaser's checksums.txt is not staged and does not cover the wasm
+      # files, which do not share the native asset-name prefix.
+      - name: Write checksums
         working-directory: staging
         run: |
           set -euo pipefail
@@ -231,7 +178,7 @@ jobs:
       - name: Generate token for the Homebrew tap
         if: {{ '${{ !github.event.release.prerelease }}' }}
         id: bot-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: {{ '${{ vars.APPWRITE_BOT_APP_ID }}' }}
           private-key: {{ '${{ secrets.APPWRITE_BOT_PRIVATE_KEY }}' }}

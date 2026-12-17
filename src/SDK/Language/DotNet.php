@@ -8,6 +8,7 @@ use Utopia\OpenAPI\Model\Schema;
 use Utopia\OpenAPI\Model\StringSchema;
 use Utopia\OpenAPI\Specification;
 use Override;
+use stdClass;
 use Appwrite\SDK\Language;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
@@ -225,7 +226,7 @@ class DotNet extends Language
 
         $output = '';
 
-        if (empty($example) && $example !== 0 && $example !== false) {
+        if ($example === null || $example === '') {
             switch ($type) {
                 case self::TYPE_FILE:
                     $output .= 'InputFile.FromPath("./path-to-files/image.jpg")';
@@ -238,7 +239,7 @@ class DotNet extends Language
                     $output .= 'false';
                     break;
                 case self::TYPE_STRING:
-                    $output .= '""';
+                    $output .= $this->shouldOmitExample($param) ? 'null' : '""';
                     break;
                 case self::TYPE_OBJECT:
                     $output .= '[object]';
@@ -266,7 +267,11 @@ class DotNet extends Language
                     $output .= $example;
                     break;
                 case self::TYPE_ARRAY:
-                    $output .= $this->isPermissionString($example) ? $this->getPermissionExample($example) : $example;
+                    $output .= match (true) {
+                        $this->isPermissionString($example) => $this->getPermissionExample($example),
+                        $this->isQueryString($example) => $this->getQueryExample($example, '    '),
+                        default => $this->getObjectListExample((string) $example) ?? $example,
+                    };
                     break;
                 case self::TYPE_OBJECT:
                     if ($example === '{}') {
@@ -378,6 +383,11 @@ class DotNet extends Language
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '{{ spec.info.title | caseUcfirst }}/Query/Builder.cs',
+                'template'      => 'dotnet/Package/Query/Builder.cs.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '{{ spec.info.title | caseUcfirst }}/Operator.cs',
                 'template'      => 'dotnet/Package/Operator.cs.twig',
             ],
@@ -456,6 +466,7 @@ class DotNet extends Language
             new TwigFilter('caseEnumKey', fn(string $value): string => $this->toPascalCase($value)),
             new TwigFilter('overrideProperty', fn(string $property, string $class) => $this->getPropertyOverrides()[$class][$property] ?? $property),
             new TwigFilter('propertyType', fn(Schema $property, ?Specification $spec = null): string => $this->getPropertyType($property, $spec)),
+            new TwigFilter('csharpDefault', fn(Schema $property): string => $this->formatCSharpDefault($property), ['is_safe' => ['html']]),
             new TwigFilter('toMapValue', fn(Schema $property, string $resolvedName, Specification $spec): string => $this->getToMapExpression($property, $resolvedName, $spec), ['is_safe' => ['html']]),
             new TwigFilter('enumExample', function (Schema|Parameter $param): string {
                 $schema = $this->getSchema($param);
@@ -553,7 +564,7 @@ class DotNet extends Language
         }
 
         if (\in_array($name, $this->getKeywords())) {
-            $name = '@' . $name;
+            return '@' . $name;
         }
         return $name;
     }
@@ -597,6 +608,56 @@ class DotNet extends Language
         return $resolvedName;
     }
 
+    protected function formatCSharpDefault(Schema $property): string
+    {
+        $value = $this->getModelDefault($this->getSchema($property), true);
+
+        if (is_array($value) && $this->getSchemaType($property) === self::TYPE_OBJECT) {
+            return $this->formatCSharpDictionary($value);
+        }
+
+        return $this->formatCSharpLiteral($value);
+    }
+
+    protected function formatCSharpLiteral(mixed $value): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        if ($value === []) {
+            return 'new List<object>()';
+        }
+
+        if (is_array($value) && array_is_list($value)) {
+            return 'new List<object> { ' . implode(', ', array_map($this->formatCSharpLiteral(...), $value)) . ' }';
+        }
+
+        if (is_array($value)) {
+            return $this->formatCSharpDictionary($value);
+        }
+
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+    }
+
+    protected function formatCSharpDictionary(array $value): string
+    {
+        if ($value === []) {
+            return 'new Dictionary<string, object>()';
+        }
+
+        $pairs = [];
+        foreach ($value as $key => $item) {
+            $pairs[] = '{ ' . $this->formatCSharpLiteral((string) $key) . ', ' . $this->formatCSharpLiteral($item) . ' }';
+        }
+
+        return 'new Dictionary<string, object> { ' . implode(', ', $pairs) . ' }';
+    }
+
     /**
      * Format a PHP array as a C# anonymous object
      */
@@ -619,25 +680,96 @@ class DotNet extends Language
     }
 
     /**
+     * Render a JSON array holding objects as a list of dictionaries, since a collection
+     * expression cannot hold JSON object literals. Dictionaries keep any key, such as
+     * `$id` or `class`, that could not name an anonymous object member. Null for any other array.
+     */
+    private function getObjectListExample(string $example): ?string
+    {
+        $items = json_decode($example);
+        if (!is_array($items) || !array_any($items, fn(mixed $item): bool => $item instanceof stdClass)) {
+            return null;
+        }
+
+        $lines = [];
+        foreach ($items as $item) {
+            if (!$item instanceof stdClass || get_object_vars($item) === []) {
+                $lines[] = '        ' . $this->formatCSharpJson($item);
+                continue;
+            }
+            $entries = [];
+            foreach (get_object_vars($item) as $key => $value) {
+                $entries[] = '            { ' . $this->formatCSharpLiteral((string) $key) . ', ' . $this->formatCSharpJson($value) . ' }';
+            }
+            $lines[] = "        new Dictionary<string, object>\n        {\n" . implode(",\n", $entries) . "\n        }";
+        }
+
+        return "new List<object>\n    {\n" . implode(",\n", $lines) . "\n    }";
+    }
+
+    /**
+     * A decoded JSON value as a C# expression, keeping `{}` an object and `[]` a list.
+     */
+    private function formatCSharpJson(mixed $value): string
+    {
+        if ($value instanceof stdClass) {
+            $entries = [];
+            foreach (get_object_vars($value) as $key => $item) {
+                $entries[] = '{ ' . $this->formatCSharpLiteral((string) $key) . ', ' . $this->formatCSharpJson($item) . ' }';
+            }
+            return $entries === []
+                ? 'new Dictionary<string, object>()'
+                : 'new Dictionary<string, object> { ' . implode(', ', $entries) . ' }';
+        }
+
+        if (is_array($value)) {
+            return $value === []
+                ? 'new List<object>()'
+                : 'new List<object> { ' . implode(', ', array_map($this->formatCSharpJson(...), $value)) . ' }';
+        }
+
+        return $this->formatCSharpLiteral($value);
+    }
+
+    /**
      * Format a value for C# anonymous object property
      */
     private function formatCSharpValue($value, int $indentLevel = 0): string
     {
         if (is_string($value)) {
             return '"' . $value . '"';
-        } elseif (is_bool($value)) {
+        }
+        if (is_bool($value)) {
             return $value ? 'true' : 'false';
-        } elseif (is_numeric($value)) {
+        }
+        if (is_numeric($value)) {
             return (string) $value;
-        } elseif (is_array($value)) {
+        }
+        if (is_array($value)) {
             if (array_keys($value) !== range(0, count($value) - 1)) {
                 return $this->formatCSharpAnonymousObject($value, $indentLevel);
-            } else {
-                $items = array_map(fn($item): string => $this->formatCSharpValue($item, $indentLevel), $value);
-                return 'new[] { ' . implode(', ', $items) . ' }';
             }
-        } else {
-            return 'null';
+            $items = array_map(fn($item): string => $this->formatCSharpValue($item, $indentLevel), $value);
+            return 'new[] { ' . implode(', ', $items) . ' }';
         }
+        return 'null';
+    }
+
+    #[Override]
+    protected function getQueryCall(string $method, string $arguments, string $lang = ''): string
+    {
+        return 'Query.' . \ucfirst($method) . '(' . $arguments . ')';
+    }
+
+    #[Override]
+    protected function getQueryValueList(array $values, string $lang = ''): string
+    {
+        return 'new List<object> { ' . \implode(', ', $values) . ' }';
+    }
+
+    #[Override]
+    protected function getQueryListDelimiters(string $lang = ''): array
+    {
+        return ['new List<string> {', '}'];
     }
 }

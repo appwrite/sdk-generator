@@ -32,10 +32,10 @@ export 'src/realtime_message.dart';
 export 'src/input_file.dart';
 {% if services['analytics'] is defined %}
 export 'src/tracking.dart';
-export 'src/tracking_observer.dart';
 {% endif %}
 
 part 'query.dart';
+part 'query/builder.dart';
 part 'permission.dart';
 part 'role.dart';
 part 'id.dart';
@@ -45,3 +45,10 @@ part 'operator.dart';
 {% for service in services %}
 part 'services/{{service.name | caseSnake}}.dart';
 {% endfor %}
+
+String _encodePath(String value) {
+  if (value == '.' || value == '..') {
+    throw {{spec.info.title | caseUcfirst}}Exception('Path parameter cannot be "." or ".."');
+  }
+  return Uri.encodeComponent(value);
+}

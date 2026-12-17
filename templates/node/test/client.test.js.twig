@@ -1,6 +1,13 @@
 const { Client } = require('../dist/client');
 const { InputFile } = require('../dist/inputFile');
-const { fetch: mockedFetch, Response, Dispatcher } = require('undici');
+const { Query } = require('../dist/query');
+const {
+    fetch: mockedFetch,
+    Response,
+    Request,
+    Headers,
+    Dispatcher,
+} = require('undici');
 
 jest.mock('undici', () => ({
     ...jest.requireActual('undici'),
@@ -45,6 +52,169 @@ describe('Client', () => {
     });
 });
 
+describe('Client.prepareRequest', () => {
+    const url = () => new URL('https://cloud.appwrite.io/v1/rows');
+    const params = () => ({
+        data: [['a', 'b']],
+        queries: Query.builder().equal('status', 'active').limit(1),
+        filters: [Query.equal('status', 'active'), Query.builder().limit(1)],
+    });
+    const queries = [Query.equal('status', 'active'), Query.limit(1)];
+
+    test('sends nested string arrays and flattened builders as JSON', () => {
+        const { options } = new Client().prepareRequest(
+            'POST',
+            url(),
+            { 'content-type': 'application/json' },
+            params(),
+        );
+
+        expect(JSON.parse(options.body)).toEqual({
+            data: [['a', 'b']],
+            queries,
+            filters: queries,
+        });
+    });
+
+    test('sends nested string arrays and flattened builders as query string', () => {
+        const { uri } = new Client().prepareRequest('GET', url(), {}, params());
+        const search = new URL(uri).searchParams;
+
+        expect(search.get('data[0][0]')).toBe('a');
+        expect(search.get('data[0][1]')).toBe('b');
+        expect(search.has('data[0]')).toBe(false);
+        expect([search.get('queries[0]'), search.get('queries[1]')]).toEqual(
+            queries,
+        );
+        expect([search.get('filters[0]'), search.get('filters[1]')]).toEqual(
+            queries,
+        );
+    });
+
+    test('sends flattened builders as multipart fields', () => {
+        const { options } = new Client().prepareRequest(
+            'POST',
+            url(),
+            { 'content-type': 'multipart/form-data' },
+            params(),
+        );
+
+        expect(options.body.getAll('queries[]')).toEqual(queries);
+        expect(options.body.getAll('filters[]')).toEqual(queries);
+    });
+});
+
+{%~ if globalHeaders.ForwardedUserAgent is defined %}
+describe('Client.setRequest', () => {
+    const userAgentHeader = '{{ globalHeaders.ForwardedUserAgent.name }}';
+    {%~ if globalHeaders.ForwardedIP is defined %}
+    const ipHeader = '{{ globalHeaders.ForwardedIP.name }}';
+    {%~ endif %}
+    const incoming = {
+        'user-agent': 'Mozilla/5.0 (end user)',
+        'x-{{ spec.info.title | caseLower }}-client-ip': '203.0.113.7',
+    };
+    const url = () => new URL('https://cloud.appwrite.io/v1/account/sessions');
+    const sent = (client) =>
+        client.prepareRequest('POST', url()).options.headers;
+    const env = process.env;
+
+    beforeEach(() => {
+        process.env = { ...env, {{ spec.info.title | caseUpper }}_SITE_ID: 'site' };
+        delete process.env.{{ spec.info.title | caseUpper }}_FUNCTION_ID;
+    });
+
+    afterEach(() => {
+        process.env = env;
+    });
+
+    test.each([
+        [
+            'a Fetch API Request',
+            () => new Request('https://example.com', { headers: incoming }),
+        ],
+        ['Fetch API Headers', () => new Headers(incoming)],
+        ['a request with plain headers', () => ({ headers: { ...incoming } })],
+        [
+            'plain headers in any case',
+            () => ({
+                'User-Agent': ['Mozilla/5.0 (end user)'],
+                'X-{{ spec.info.title | caseUcfirst }}-Client-IP': '203.0.113.7',
+            }),
+        ],
+    ])('names the end user from %s', (_name, request) => {
+        const headers = sent(new Client().setRequest(request()));
+
+        expect(headers[userAgentHeader]).toBe('Mozilla/5.0 (end user)');
+        {%~ if globalHeaders.ForwardedIP is defined %}
+        expect(headers[ipHeader]).toBe('203.0.113.7');
+        {%~ endif %}
+    });
+
+    test('keeps the end user the app named, whichever is set first', () => {
+        const before = new Client();
+        before.setForwardedUserAgent('Custom/1.0');
+        {%~ if globalHeaders.ForwardedIP is defined %}
+        before.setForwardedIP('198.51.100.9');
+        {%~ endif %}
+        before.setRequest(incoming);
+
+        const after = new Client().setRequest(incoming);
+        after.setForwardedUserAgent('Custom/1.0');
+        {%~ if globalHeaders.ForwardedIP is defined %}
+        after.setForwardedIP('198.51.100.9');
+        {%~ endif %}
+
+        for (const headers of [sent(before), sent(after)]) {
+            expect(headers[userAgentHeader]).toBe('Custom/1.0');
+            {%~ if globalHeaders.ForwardedIP is defined %}
+            expect(headers[ipHeader]).toBe('198.51.100.9');
+            {%~ endif %}
+        }
+    });
+
+    {%~ if globalHeaders.ForwardedIP is defined %}
+    test('reads the IP address only inside Functions and Sites', () => {
+        delete process.env.{{ spec.info.title | caseUpper }}_SITE_ID;
+        const elsewhere = sent(new Client().setRequest(incoming));
+
+        process.env.{{ spec.info.title | caseUpper }}_FUNCTION_ID = 'function';
+        const hosted = sent(new Client().setRequest(incoming));
+
+        expect(elsewhere).not.toHaveProperty(ipHeader);
+        expect(elsewhere[userAgentHeader]).toBe('Mozilla/5.0 (end user)');
+        expect(hosted[ipHeader]).toBe('203.0.113.7');
+    });
+
+    {%~ endif %}
+    test('replaces the request named before', () => {
+        const client = new Client().setRequest(incoming);
+        client.setRequest({ 'user-agent': 'Mozilla/5.0 (someone else)' });
+        const headers = sent(client);
+
+        expect(headers[userAgentHeader]).toBe('Mozilla/5.0 (someone else)');
+        {%~ if globalHeaders.ForwardedIP is defined %}
+        expect(headers).not.toHaveProperty(ipHeader);
+        {%~ endif %}
+    });
+
+    test('names nobody from a request without the headers', () => {
+        const headers = sent(new Client().setRequest({ headers: {} }));
+
+        expect(headers).not.toHaveProperty(userAgentHeader);
+        {%~ if globalHeaders.ForwardedIP is defined %}
+        expect(headers).not.toHaveProperty(ipHeader);
+        {%~ endif %}
+    });
+
+    test('is part of the headers the client reports', () => {
+        const headers = new Client().setRequest(incoming).getHeaders();
+
+        expect(headers[userAgentHeader]).toBe('Mozilla/5.0 (end user)');
+    });
+});
+
+{%~ endif %}
 describe('Client.chunkedUpload', () => {
     const url = new URL(
         'https://cloud.appwrite.io/v1/storage/buckets/bucket/files',
