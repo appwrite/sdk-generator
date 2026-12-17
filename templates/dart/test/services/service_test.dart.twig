@@ -144,6 +144,23 @@ class MockClient extends Mock implements Client {
   }
 
   @override
+  Stream<StreamEvent> stream(
+    HttpMethod? method, {
+    String? path = '',
+    Map<String, String>? headers = const {},
+    Map<String, dynamic>? params = const {},
+  }) {
+    return super.noSuchMethod(
+      Invocation.method(#stream, [method], {
+        #path: path,
+        #headers: headers,
+        #params: params,
+      }),
+      returnValue: Stream<StreamEvent>.empty(),
+    );
+  }
+
+  @override
   Future<String?> webAuth(Uri? url) async {
     return super.noSuchMethod(
       Invocation.method(#webAuth, [url]),
@@ -195,7 +212,12 @@ void main() {
 {% elseif (method | responseModel) and (method | responseModel) != 'any' %}
 {% set responseModelName = (method | responseModel) %}
 {% endif %}
-{% if (method | methodType) == 'location' %}
+{% if (method | streamResponse) %}
+      final data = [
+        StreamEvent(name: 'progress', data: {'step': 1}),
+        StreamEvent(name: 'message', data: {'data': 'text'}),
+      ];
+{% elseif (method | methodType) == 'location' %}
       final Uint8List data = Uint8List.fromList([]);
 {% elseif responseModelName %}
 {% set discriminatorConditions = (responseModels|length > 1 and (method | responseDiscriminator)[responseModelName] is defined) ? (method | responseDiscriminator)[responseModelName] : {} %}
@@ -226,6 +248,15 @@ void main() {
           method: anyNamed('method'),
         ),
       ).thenAnswer((_) async => Response(data: data));
+{% elseif (method | streamResponse) %}
+      when(
+        client.stream(
+          HttpMethod.{{ method.method.value | caseLower }},
+          path: anyNamed('path'),
+          headers: anyNamed('headers'),
+          params: anyNamed('params'),
+        ),
+      ).thenAnswer((_) => Stream.fromIterable(data));
 {% else %}
       when(
         client.call(
@@ -240,13 +271,16 @@ void main() {
 
 {% set parameters = method | parameters('all') %}
 {% if parameters|length == 0 %}
-      final response = await {{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel | overrideIdentifier }}();
+      final {% if (method | streamResponse) %}stream = {% else %}response = await {% endif %}{{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel | overrideIdentifier }}();
 {% else %}
-      final response = await {{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel | overrideIdentifier }}(
+      final {% if (method | streamResponse) %}stream = {% else %}response = await {% endif %}{{ service.name | caseCamel }}.{{ (method | methodName) | caseCamel | overrideIdentifier }}(
 {% for parameter in parameters %}
         {{ parameter.name | caseCamel | overrideIdentifier }}: {{ _self.argument_value(requestModels, definitions, parameter) }},
 {% endfor %}
       );
+{% endif %}
+{% if (method | streamResponse) %}
+      final response = await stream.toList();
 {% endif %}
 {% if (method | methodType) == 'webAuth' %}
       final Uri url = verify(client.webAuth(captureAny)).captured.single;
@@ -266,6 +300,16 @@ void main() {
         ),
       ).captured.single;
       expect(params, {{ _self.sent_parameters(requestModels, definitions, method) }});
+{% elseif (method | streamResponse) %}
+      final Map<String, dynamic> params = verify(
+        client.stream(
+          HttpMethod.{{ method.method.value | caseLower }},
+          path: {{ (_self.expected_path(method) ~ '') | dartString }},
+          headers: anyNamed('headers'),
+          params: captureAnyNamed('params'),
+        ),
+      ).captured.single;
+      expect(params, {{ _self.sent_parameters(requestModels, definitions, method) }});
 {% else %}
       final Map<String, dynamic> params = verify(
         client.call(
@@ -278,7 +322,9 @@ void main() {
       ).captured.single;
       expect(params, {{ _self.sent_parameters(requestModels, definitions, method) }});
 {% endif %}
-{% if (method | methodType) == 'location' %}
+{% if (method | streamResponse) %}
+      expect(response, data);
+{% elseif (method | methodType) == 'location' %}
       expect(response, isA<Uint8List>());
 {% elseif (method | methodType) == 'webAuth' %}
       expect(response, equals('done'));

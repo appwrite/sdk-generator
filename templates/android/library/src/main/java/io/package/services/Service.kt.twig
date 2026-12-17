@@ -28,6 +28,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
 {% set apiParameters = (method | parameters('query')) | merge((method | parameters('body'))) %}
 {% set pathParameters = (method | parameters('path')) %}
 {% set securityQueries = (method | securityQueries) %}
+{% set generic = not (method | streamResponse) and ((method | responseModel) | hasGenericType(spec)) %}
     /**
      *{{ (' ' ~ method.description | escapeComment) | replace({"\n": "\n     * "}) | kotlinDoc }}
      *
@@ -54,17 +55,17 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
     @JvmOverloads
     {%~ endif %}
     @Throws({{ spec.info.title | caseUcfirst }}Exception::class)
-    {%~ if allParameters is empty and (method | methodType) != "webAuth" and not ((method | responseModel) | hasGenericType(spec)) and 'multipart/form-data' not in (method | consumes) %}
-    suspend fun {{ (method | methodName) | caseCamel }}(): {{ method | returnType(spec, sdk.namespace | caseDot) | raw }} {
+    {%~ if allParameters is empty and (method | methodType) != "webAuth" and not generic and 'multipart/form-data' not in (method | consumes) %}
+    {% if not (method | streamResponse) %}suspend {% endif %}fun {{ (method | methodName) | caseCamel }}(): {{ method | returnType(spec, sdk.namespace | caseDot) | raw }} {
     {%~ else %}
-    suspend fun {% if (method | responseModel) | hasGenericType(spec) %}{{ '<T>' | raw }} {% endif %}{{ (method | methodName) | caseCamel }}(
+    {% if not (method | streamResponse) %}suspend {% endif %}fun {% if generic %}{{ '<T>' | raw }} {% endif %}{{ (method | methodName) | caseCamel }}(
         {%~ if (method | methodType) == "webAuth" %}
         activity: ComponentActivity,
         {%~ endif %}
         {%~ for parameter in allParameters %}
         {{ parameter.name | caseCamel }}: {{ parameter | typeName }}{%~ if not parameter.required or (parameter | schemaNullable) %}? = null{% endif %},
         {%~ endfor %}
-        {%~ if (method | responseModel) | hasGenericType(spec) %}
+        {%~ if generic %}
         nestedType: Class<T>,
         {%~ endif %}
         {%~ if 'multipart/form-data' in (method | consumes) %}
@@ -194,7 +195,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         {%~ endfor %}
         )
         {%~ endif %}
-        {%~ if (method | responseModel) %}
+        {%~ if (method | responseModel) and not (method | streamResponse) %}
         val converter: (Any) -> {{ method | returnType(spec, sdk.namespace | caseDot) | raw }} = {
         {%~ if (method | responseModel) == 'any' %}
             it
@@ -220,7 +221,14 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         {%~ endif %}
         }
         {%~ endif %}
-        {%~ if 'multipart/form-data' in (method | consumes) %}
+        {%~ if (method | streamResponse) %}
+        return client.stream(
+            "{{ method.method.value | caseUpper }}",
+            apiPath,
+            apiHeaders,
+            apiParams
+        )
+        {%~ elseif 'multipart/form-data' in (method | consumes) %}
 {% set uploadIdParameter = method | uploadIdParameter %}
         val idParamName: String? = {% if uploadIdParameter %}"{{ uploadIdParameter.name | escapeDollarSign }}"{% else %}null{% endif %}
 
@@ -264,7 +272,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         {%~ endif %}
         {%~ endif %}
     }
-    {%~ if (method | responseModel) | hasGenericType(spec) %}
+    {%~ if generic %}
 
     /**
      *{{ (' ' ~ method.description | escapeComment) | replace({"\n": "\n     * "}) | kotlinDoc }}

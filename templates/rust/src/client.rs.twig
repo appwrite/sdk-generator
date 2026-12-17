@@ -59,6 +59,157 @@ impl<F> Default for UploadOptions<F> {
     }
 }
 
+/// One event of a streamed response
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreamEvent {
+    /// Name of the event, `message` when the server sent none
+    pub name: String,
+    /// Data of the event, parsed from JSON. Data that is not JSON is kept as
+    /// the text the server sent.
+    pub data: Value,
+}
+
+impl StreamEvent {
+    /// Read the data of the event as a model, or as any other type that
+    /// deserializes from JSON
+    pub fn parse<T: DeserializeOwned>(&self) -> Result<T> {
+        Ok(T::deserialize(&self.data)?)
+    }
+}
+
+/// The events of a response sent as server-sent events, read one at a time:
+///
+/// ```text
+/// while let Some(event) = stream.next().await? {
+///     println!("{}: {}", event.name, event.data);
+/// }
+/// ```
+///
+/// Dropping the stream closes its connection.
+#[derive(Debug)]
+pub struct EventStream {
+    response: Option<Response>,
+    buffer: Vec<u8>,
+    name: String,
+    data: Option<String>,
+}
+
+impl EventStream {
+    fn new(response: Response) -> Self {
+        Self {
+            response: Some(response),
+            buffer: Vec::new(),
+            name: String::new(),
+            data: None,
+        }
+    }
+
+    /// Wait for the next event. It is `None` once the server has ended the
+    /// stream. A failed connection and an `error` event of the server are
+    /// returned as an error, and end the stream too.
+    ///
+    /// Dropping the returned future loses no event, so it can be used with
+    /// `tokio::select!` and `tokio::time::timeout`.
+    pub async fn next(&mut self) -> Result<Option<StreamEvent>> {
+        loop {
+            // Lines that have arrived are read before waiting for more.
+            while let Some(end) = self.buffer.iter().position(|&byte| byte == b'\n') {
+                let line: Vec<u8> = self.buffer.drain(..=end).collect();
+                if let Some(event) = self.read_line(&line[..end])? {
+                    return Ok(Some(event));
+                }
+            }
+
+            let Some(response) = self.response.as_mut() else {
+                return Ok(None);
+            };
+            match response.chunk().await {
+                Ok(Some(chunk)) => self.buffer.extend_from_slice(&chunk),
+                // An event without the blank line that ends it is dropped.
+                Ok(None) => {
+                    self.close();
+                    return Ok(None);
+                }
+                Err(error) => {
+                    self.close();
+                    return Err(error.into());
+                }
+            }
+        }
+    }
+
+    /// Read one line of the stream, and return the event it ends, if any
+    fn read_line(&mut self, line: &[u8]) -> Result<Option<StreamEvent>> {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+
+        if line.is_empty() {
+            // A blank line ends the event; one without data is skipped.
+            let mut name = std::mem::take(&mut self.name);
+            let Some(data) = self.data.take() else {
+                return Ok(None);
+            };
+            if name == "error" {
+                self.close();
+                return Err(Self::error(&data));
+            }
+            if name.is_empty() {
+                name.push_str("message");
+            }
+
+            return Ok(Some(StreamEvent {
+                name,
+                data: serde_json::from_str(&data).unwrap_or(Value::String(data)),
+            }));
+        }
+
+        // A line that starts with a colon is a comment, sent to keep the connection open.
+        if line.starts_with(b":") {
+            return Ok(None);
+        }
+
+        let line = String::from_utf8_lossy(line);
+        let (field, value) = line.split_once(':').unwrap_or((&*line, ""));
+        let value = value.strip_prefix(' ').unwrap_or(value);
+
+        match field {
+            "event" => self.name = value.to_string(),
+            "data" => match self.data.as_mut() {
+                Some(data) => {
+                    data.push('\n');
+                    data.push_str(value);
+                }
+                None => self.data = Some(value.to_string()),
+            },
+            _ => {}
+        }
+
+        Ok(None)
+    }
+
+    /// The error the server sent as the data of an `error` event
+    fn error(raw: &str) -> {{ spec.info.title | caseUcfirst }}Error {
+        let json = serde_json::from_str::<Value>(raw).unwrap_or(Value::Null);
+        let message = json.get("message").and_then(|v| v.as_str()).unwrap_or(raw);
+        let code = json
+            .get("code")
+            .and_then(|v| v.as_u64())
+            .and_then(|code| u16::try_from(code).ok())
+            .unwrap_or(0);
+        let error_type = json
+            .get("type")
+            .and_then(|v| v.as_str())
+            .map(|v| v.to_string());
+
+        {{ spec.info.title | caseUcfirst }}Error::new(code, message, error_type, raw)
+    }
+
+    /// Close the connection. No event is read after it.
+    fn close(&mut self) {
+        self.response = None;
+        self.buffer.clear();
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 enum ResponseFormat {
     Json,
@@ -76,6 +227,7 @@ struct ClientState {
     config: Config,
     http: HttpClient,
     http_no_redirect: HttpClient,
+    http_stream: HttpClient,
 }
 
 #[derive(Debug, Clone)]
@@ -125,11 +277,13 @@ impl Client {
 
         let http = Self::build_http_client(&config);
         let http_no_redirect = Self::build_http_client_no_redirect(&config);
+        let http_stream = Self::build_http_client_stream(&config);
 
         let state = ClientState {
             config,
             http,
             http_no_redirect,
+            http_stream,
         };
 
         Self {
@@ -162,6 +316,21 @@ impl Client {
         builder
             .build()
             .expect("Failed to create no-redirect HTTP client")
+    }
+
+    /// The client of streamed responses has no timeout: one for the whole
+    /// request would end a stream that is still sending events. `stream`
+    /// bounds the wait for the response to start instead.
+    fn build_http_client_stream(config: &Config) -> HttpClient {
+        let mut builder = HttpClient::builder().redirect(reqwest::redirect::Policy::none());
+
+        if config.self_signed {
+            builder = builder.danger_accept_invalid_certs(true);
+        }
+
+        builder
+            .build()
+            .expect("Failed to create stream HTTP client")
     }
 
     /// Set the API endpoint
@@ -213,6 +382,7 @@ impl Client {
                 next.config.self_signed = self_signed;
                 next.http = Self::build_http_client(&next.config);
                 next.http_no_redirect = Self::build_http_client_no_redirect(&next.config);
+                next.http_stream = Self::build_http_client_stream(&next.config);
             }
             Arc::new(next)
         });
@@ -441,7 +611,21 @@ impl Client {
         format: ResponseFormat,
     ) -> Result<T> {
         let state = self.state.load_full();
-        let url = Self::url(&state.config.endpoint, path)?;
+        let request = Self::request(&state.http, &state.config, method, path, headers, params)?;
+        let response = request.send().await?;
+        self.handle_response(response, format).await
+    }
+
+    /// Build the request of an API call for the HTTP client that sends it
+    fn request(
+        http: &HttpClient,
+        config: &Config,
+        method: Method,
+        path: &str,
+        headers: Option<HashMap<String, String>>,
+        params: Option<HashMap<String, Value>>,
+    ) -> Result<reqwest::RequestBuilder> {
+        let url = Self::url(&config.endpoint, path)?;
         let is_multipart = method != Method::GET
             && headers.as_ref().is_some_and(|headers| {
                 headers.iter().any(|(key, value)| {
@@ -462,9 +646,9 @@ impl Client {
                         query_pairs.append_pair(&key, &value);
                     }
                 }
-                request_builder = state.http.request(method.clone(), url_with_params);
+                request_builder = http.request(method.clone(), url_with_params);
             } else {
-                request_builder = state.http.request(method.clone(), &url);
+                request_builder = http.request(method.clone(), &url);
                 if is_multipart {
                     let mut form = multipart::Form::new();
                     for (key, value) in Self::flatten_multipart_params(&params, "") {
@@ -476,10 +660,10 @@ impl Client {
                 }
             }
         } else {
-            request_builder = state.http.request(method.clone(), &url);
+            request_builder = http.request(method.clone(), &url);
         }
 
-        let mut default_headers = state.config.headers.clone();
+        let mut default_headers = config.headers.clone();
         if is_multipart {
             default_headers.remove("content-type");
         }
@@ -493,8 +677,50 @@ impl Client {
             }
         }
 
-        let response = request_builder.send().await?;
-        self.handle_response(response, format).await
+        Ok(request_builder)
+    }
+
+    /// Make an API call that answers with server-sent events, and return the
+    /// stream of its events. A request the server refuses is returned as an
+    /// error, as `call` returns it.
+    pub async fn stream(
+        &self,
+        method: Method,
+        path: &str,
+        headers: Option<HashMap<String, String>>,
+        params: Option<HashMap<String, Value>>,
+    ) -> Result<EventStream> {
+        let state = self.state.load_full();
+        let request = Self::request(
+            &state.http_stream,
+            &state.config,
+            method,
+            path,
+            headers,
+            params,
+        )?;
+
+        // The timeout bounds the wait for the response to start. It does not
+        // apply to the events, which can be minutes apart.
+        let timeout = Duration::from_secs(state.config.timeout_secs);
+        let Ok(response) = tokio::time::timeout(timeout, request.send()).await else {
+            return Err({{ spec.info.title | caseUcfirst }}Error::new(
+                0,
+                "Request timed out before the response started",
+                None,
+                String::new(),
+            ));
+        };
+        let response = response?;
+
+        if let Some(error) = Self::redirect_error(&response) {
+            return Err(error);
+        }
+        if !response.status().is_success() {
+            return Err(Self::response_error(response).await);
+        }
+
+        Ok(EventStream::new(response))
     }
 
     /// Make an API call that returns a location/redirect URL (for webAuth endpoints)
@@ -1305,34 +1531,40 @@ impl Client {
                 serde_json::from_slice(&bytes)?
             })
         } else {
-            let error_text = response.text().await?;
-
-            if content_type.starts_with("application/json") {
-                if let Ok(error_json) = serde_json::from_str::<Value>(&error_text) {
-                    let message = error_json
-                        .get("message")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("Unknown error");
-                    let error_type = error_json
-                        .get("type")
-                        .and_then(|v| v.as_str())
-                        .map(|v| v.to_string());
-                    return Err({{ spec.info.title | caseUcfirst }}Error::new(
-                        status.as_u16(),
-                        message,
-                        error_type,
-                        error_text,
-                    ));
-                }
-            }
-
-            Err({{ spec.info.title | caseUcfirst }}Error::new(
-                status.as_u16(),
-                error_text.clone(),
-                None,
-                error_text,
-            ))
+            Err(Self::response_error(response).await)
         }
+    }
+
+    /// The error of a request the server refused, read from its response
+    async fn response_error(response: Response) -> {{ spec.info.title | caseUcfirst }}Error {
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+
+        let error_text = match response.text().await {
+            Ok(error_text) => error_text,
+            Err(error) => return error.into(),
+        };
+
+        if content_type.starts_with("application/json") {
+            if let Ok(error_json) = serde_json::from_str::<Value>(&error_text) {
+                let message = error_json
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Unknown error");
+                let error_type = error_json
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .map(|v| v.to_string());
+                return {{ spec.info.title | caseUcfirst }}Error::new(status.as_u16(), message, error_type, error_text);
+            }
+        }
+
+        {{ spec.info.title | caseUcfirst }}Error::new(status.as_u16(), error_text.clone(), None, error_text)
     }
 }
 
@@ -1449,5 +1681,36 @@ mod tests {
         assert_eq!(response["values"][1].as_f64(), Some(106878.80101488405));
         assert_eq!(response["variance"].as_f64(), Some(200.96486383540937));
         assert_eq!(serde_json::to_string(&response).unwrap(), body);
+    }
+
+    #[tokio::test]
+    async fn stream_reads_events_until_error() {
+        let body = concat!(
+            ": ping\r\n\r\n",
+            "event: progress\r\ndata: {\"step\":1}\r\n\r\n",
+            "data: plain\ndata: text\n\n",
+            "event: error\ndata: {\"message\":\"Failed\",\"code\":503}\n\n",
+            "data: late\n\n",
+        );
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"),
+            )
+            .mount(&server)
+            .await;
+        let client = Client::new().set_endpoint(server.uri());
+
+        let mut stream = client.stream(Method::GET, "/", None, None).await.unwrap();
+
+        let event = stream.next().await.unwrap().unwrap();
+        assert_eq!(event.name, "progress");
+        assert_eq!(event.data, serde_json::json!({"step": 1}));
+        let event = stream.next().await.unwrap().unwrap();
+        assert_eq!(event.name, "message");
+        assert_eq!(event.data, Value::String("plain\ntext".to_string()));
+        let error = stream.next().await.unwrap_err();
+        assert_eq!((error.code, error.message.as_str()), (503, "Failed"));
+        assert_eq!(stream.next().await.unwrap(), None);
     }
 }

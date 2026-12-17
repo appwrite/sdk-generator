@@ -40,6 +40,12 @@ class Python extends Language
         return 'Python';
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -235,6 +241,16 @@ class Python extends Language
                 'scope' => 'default',
                 'destination' => '{{ namespace | caseSnake}}/input_file.py',
                 'template' => 'python/package/input_file.py.twig',
+            ],
+            [
+                'scope' => 'default',
+                'destination' => '{{ namespace | caseSnake}}/event_stream.py',
+                'template' => 'python/package/event_stream.py.twig',
+            ],
+            [
+                'scope' => 'default',
+                'destination' => '{{ namespace | caseSnake}}/stream_event.py',
+                'template' => 'python/package/stream_event.py.twig',
             ],
             [
                 'scope' => 'default',

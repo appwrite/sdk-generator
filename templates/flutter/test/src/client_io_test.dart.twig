@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{ language.params.packageName }}/src/client_io.dart';
 import 'package:{{ language.params.packageName }}/src/enums.dart';
 import 'package:{{ language.params.packageName }}/src/exception.dart';
+import 'package:{{ language.params.packageName }}/src/stream_event.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -275,4 +277,163 @@ void main() {
       });
     });
   }
+
+  group('stream', () {
+    late ServerSocket events;
+    late Completer<void> closed;
+    late String request;
+    var status = '200 OK';
+    var contentType = 'text/event-stream';
+    var pieces = <List<int>>[];
+    var ends = true;
+    var responds = true;
+
+    // A bare socket, so each piece of the body is its own read on the client
+    // and the test sees the client close the connection.
+    setUp(() async {
+      status = '200 OK';
+      contentType = 'text/event-stream';
+      ends = true;
+      responds = true;
+      closed = Completer<void>();
+      events = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      events.listen((socket) {
+        var answered = false;
+        socket.listen(
+          (bytes) async {
+            if (answered) {
+              return;
+            }
+            answered = true;
+            if (!responds) {
+              return;
+            }
+            request = latin1.decode(bytes);
+            socket.write(
+              'HTTP/1.1 $status\r\n'
+              'content-type: $contentType\r\n'
+              'connection: close\r\n\r\n',
+            );
+            for (final piece in pieces) {
+              socket.add(piece);
+              await socket.flush();
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            }
+            if (ends) {
+              await socket.close();
+            }
+          },
+          onDone: () {
+            closed.complete();
+            socket.destroy();
+          },
+        );
+      });
+
+      client.setEndpoint('http://127.0.0.1:${events.port}/v1');
+    });
+
+    tearDown(() => events.close());
+
+    test('sends the session and emits each event as it arrives', () async {
+      pieces = [
+        utf8.encode(': ping\n\nid: 1\nevent: progress\ndata: {"step":1}\n\n'),
+        utf8.encode('retry: 1000\n\nevent: progress\r'),
+        // A line end and a character are each split between two reads.
+        [...utf8.encode('\ndata: {"label":"caf'), 0xC3],
+        [0xA9, ...utf8.encode('",\r\ndata: "last":true}\r\n\r\ndata:plain')],
+        utf8.encode(' text\n\ndata: [1]\n\nevent: empty\n\ndata: {}\n'),
+      ];
+      await client.init();
+      await client.cookieJar.saveFromResponse(Uri.parse(client.endPoint), [
+        Cookie('a_session_project', 'session'),
+      ]);
+
+      final events = await client
+          .stream(HttpMethod.post, path: '/events')
+          .toList();
+
+      expect(request, contains('cookie: a_session_project=session'));
+      expect(events.map((event) => event.name), [
+        'progress',
+        'progress',
+        'message',
+        'message',
+      ]);
+      expect(events.map((event) => event.data), [
+        {'step': 1},
+        {'label': 'café', 'last': true},
+        {'data': 'plain text'},
+        {
+          'data': [1],
+        },
+      ]);
+    });
+
+    test('throws the error event and stops reading', () async {
+      pieces = [
+        utf8.encode(
+          'data: {"step":1}\n\nevent: error\n'
+          'data: {"message":"Failed","code":503,"type":"general_failed"}\n\n'
+          'data: {"step":2}\n\n',
+        ),
+      ];
+      final events = <StreamEvent>[];
+
+      await expectLater(
+        client.stream(HttpMethod.post, path: '/events').forEach(events.add),
+        throwsA(
+          isA<{{ spec.info.title | caseUcfirst }}Exception>()
+              .having((error) => error.message, 'message', 'Failed')
+              .having((error) => error.code, 'code', 503)
+              .having((error) => error.type, 'type', 'general_failed'),
+        ),
+      );
+      expect(events.map((event) => event.data), [
+        {'step': 1},
+      ]);
+    });
+
+    test('throws the error of a refused request', () async {
+      status = '400 Bad Request';
+      contentType = 'application/json';
+      pieces = [
+        utf8.encode(
+          '{"message":"Refused","code":400,"type":"general_refused"}',
+        ),
+      ];
+
+      await expectLater(
+        client.stream(HttpMethod.post, path: '/events').toList(),
+        throwsA(
+          isA<{{ spec.info.title | caseUcfirst }}Exception>()
+              .having((error) => error.message, 'message', 'Refused')
+              .having((error) => error.code, 'code', 400)
+              .having((error) => error.type, 'type', 'general_refused'),
+        ),
+      );
+    });
+
+    test('closes the connection when cancelled before the response', () async {
+      responds = false;
+
+      final subscription = client
+          .stream(HttpMethod.post, path: '/events')
+          .listen(null);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await subscription.cancel();
+
+      await closed.future.timeout(const Duration(seconds: 5));
+    });
+
+    test('closes the connection when the subscription is cancelled', () async {
+      pieces = [utf8.encode('data: {"step":1}\n\n')];
+      ends = false;
+
+      final event = await client.stream(HttpMethod.post, path: '/events').first;
+
+      expect(event.data, {'step': 1});
+      await closed.future.timeout(const Duration(seconds: 5));
+    });
+  });
 }

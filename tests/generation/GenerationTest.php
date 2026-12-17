@@ -2063,6 +2063,61 @@ final class GenerationTest extends TestCase
     }
 
     /**
+     * A method that answers with server-sent events returns the language's
+     * sequence of events. Read as one JSON document, the call would only
+     * return once the stream had ended, and then fail to decode it.
+     */
+    #[DataProvider('streamMethods')]
+    public function testStreamMethodsReturnTheirEvents(string $name, string $platform, string $file, string $fragment): void
+    {
+        $this->assertStringContainsString($fragment, $this->generate($name, $platform)[$file] ?? '');
+    }
+
+    /** @return Iterator<string, array{string, string, string, string}> */
+    public static function streamMethods(): Iterator
+    {
+        foreach (['node' => 'server', 'web' => 'client', 'react-native' => 'client'] as $name => $platform) {
+            yield $name => [$name, $platform, 'src/services/streams.ts', 'create(params: { mode: string }): asyncgenerator<streamevent>;'];
+        }
+        yield 'python' => ['python', 'server', 'appwrite/services/streams.py', ') -> eventstream:'];
+        yield 'php' => ['php', 'server', 'src/Appwrite/Services/Streams.php', 'public function create(string $mode): eventstream'];
+        yield 'ruby' => ['ruby', 'server', 'lib/appwrite/services/streams.rb', "@client.stream(\n                method: 'post',"];
+        yield 'go' => ['go', 'server', 'streams/streams.go', 'func (srv *streams) create(mode string) (*client.stream, error) {'];
+        foreach (['dart' => 'server', 'flutter' => 'client'] as $name => $platform) {
+            yield $name => [$name, $platform, 'lib/services/streams.dart', 'stream<streamevent> create({'];
+        }
+        yield 'kotlin' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/services/Streams.kt', '): kotlinx.coroutines.flow.flow<io.appwrite.models.streamevent> {'];
+        yield 'android' => ['android', 'client', 'library/src/main/java/io/appwrite/services/Streams.kt', '): kotlinx.coroutines.flow.flow<io.appwrite.models.streamevent> {'];
+        foreach (['swift' => 'server', 'apple' => 'client'] as $name => $platform) {
+            yield $name => [$name, $platform, 'Sources/Appwrite/Services/Streams.swift', ') -> eventstream {'];
+        }
+        yield 'dotnet' => ['dotnet', 'server', 'Appwrite/Services/Streams.cs', 'public iasyncenumerable<streamevent> create(string mode, cancellationtoken cancellationtoken = default)'];
+        yield 'rust' => ['rust', 'server', 'src/services/streams.rs', ') -> crate::error::result<crate::client::eventstream> {'];
+        yield 'cli' => ['cli', 'server', 'internal/cmd/services/streams.go', 'return app.renderstream(cmd, result)'];
+        yield 'rest' => ['rest', 'server', 'docs/examples/streams/create.md', 'accept: text/event-stream'];
+    }
+
+    /**
+     * A language whose templates cannot read a stream leaves the method out
+     * and keeps the rest of its service.
+     */
+    #[DataProvider('languagesWithoutStreams')]
+    public function testStreamMethodsAreLeftOutWhereUnsupported(string $name, string $platform): void
+    {
+        $files = $this->generate($name, $platform);
+
+        $this->assertSame([], $this->filesContaining($files, 'text/event-stream'));
+        $this->assertNotSame([], $this->filesContaining($files, 'streams/get-closed'));
+    }
+
+    /** @return Iterator<string, array{string, string}> */
+    public static function languagesWithoutStreams(): Iterator
+    {
+        yield 'unity' => ['unity', 'client'];
+        yield 'graphql' => ['graphql', 'server'];
+    }
+
+    /**
      * A file that fits in one request is sent with the same headers as each
      * chunk of a larger one. The project header comes from those headers, and
      * without it a project API key is refused.

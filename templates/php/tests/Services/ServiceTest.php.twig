@@ -50,6 +50,10 @@ use Mockery\MockInterface;
 use PHPUnit\Framework\TestCase;
 {% set added = [] %}
 {% for method in (service | operations) %}
+{% if (method | streamResponse) and 'EventStream' not in added %}
+use {{ namespace | caseNamespace }}\EventStream;
+{% set added = added|merge(['EventStream']) %}
+{% endif %}
 {% for parameter in (method | parameters('all')) %}
 {% if (parameter | schemaType) == 'file' and 'InputFile' not in added %}
 use {{ namespace | caseNamespace }}\InputFile;
@@ -102,7 +106,9 @@ final class {{ service.name | caseUcfirst }}Test extends TestCase
 {% set parameters = method | parameters('all') %}
     public function testMethod{{ (method | methodName) | caseUcfirst }}(): void
     {
-{% if responseModels | length > 0 %}
+{% if (method | streamResponse) %}
+        $data = new EventStream(static fn (): \Generator => yield from []);
+{% elseif responseModels | length > 0 %}
 {% if responseModels | length > 1 and responseDefinitionName and responseDiscriminator[responseDefinitionName] is defined %}
         $data = array_replace(
             {{ responseDefinitionName | mockDefinitionPayload(spec, 4) | raw -}},
@@ -130,7 +136,7 @@ final class {{ service.name | caseUcfirst }}Test extends TestCase
 {% endfor %}
 {% set comparedParameters = parameters | filter((param) => (param | schemaType) != 'file' and ((param | schemaModel) is empty or (param | schemaType) == 'array')) %}
         $this->client
-            ->expects()->call(
+            ->expects()->{{ (method | streamResponse) ? 'stream' : 'call' }}(
                 '{{ method.method.value | caseUpper }}',
                 '{{ path | replace({'\\': '\\\\', "'": "\\'"}) | raw }}',
                 Mockery::any(),
@@ -165,7 +171,7 @@ final class {{ service.name | caseUcfirst }}Test extends TestCase
         $response = $this->{{ service.name | caseCamel }}->{{ (method | methodName) | caseCamel }}();
 {% endif %}
 
-{% if responseModels | length > 0 %}
+{% if responseModels | length > 0 and not (method | streamResponse) %}
         $this->assertInstanceOf({{ responseModels | last }}::class, $response);
 {% else %}
         $this->assertSame($data, $response);

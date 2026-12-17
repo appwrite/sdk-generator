@@ -50,6 +50,9 @@ from {{ namespace | caseSnake }}.client import Client
 from {{ namespace | caseSnake }}.input_file import InputFile
 from {{ namespace | caseSnake }}.models import *
 from {{ namespace | caseSnake }}.services.{{ service.name | caseSnake }} import {{ service.name | caseUcfirst }}
+{% if (service | operations) | filter((method) => method | streamResponse) is not empty %}
+from {{ namespace | caseSnake }}.stream_event import StreamEvent
+{% endif %}
 
 
 class {{ service.name | caseUcfirst }}ServiceTest(unittest.TestCase):
@@ -61,16 +64,17 @@ class {{ service.name | caseUcfirst }}ServiceTest(unittest.TestCase):
 {% for method in (service | operations) %}
     @requests_mock.Mocker()
     def test_{{ (method | methodName) | caseSnake }}(self, m):
-{% if (method | methodType) == 'webAuth' %}        data = None
+{% if (method | streamResponse) %}        data = [StreamEvent('progress', {'step': 1}), StreamEvent('message', 'text')]
+{% elseif (method | methodType) == 'webAuth' %}        data = None
 {% elseif (method | methodType) == 'location' %}        data = bytearray()
 {% elseif (method | textResponse) %}        data = '; café zone\nwww 3600 IN A 192.0.2.1\n'
 {% elseif (method | responseModel) and (method | responseModel) != 'any' %}        data = {{ (method | responseModel) | responseModelExample(spec) | raw }}
 {% else %}        data = ''
-{% endif %}        headers = {'Content-Type': {% if (method | methodType) == 'location' %}'application/octet-stream'{% elseif (method | textResponse) %}'text/plain; charset=utf-8'{% else %}'application/json'{% endif %}}
+{% endif %}        headers = {'Content-Type': {% if (method | streamResponse) %}'text/event-stream'{% elseif (method | methodType) == 'location' %}'application/octet-stream'{% elseif (method | textResponse) %}'text/plain; charset=utf-8'{% else %}'application/json'{% endif %}}
         m.request(
             '{{ method.method.value | caseUpper }}',
             requests_mock.ANY,
-            {% if (method | methodType) == 'location' %}body=data{% elseif (method | textResponse) %}text=data{% else %}text=json.dumps(data){% endif %},
+            {% if (method | streamResponse) %}text=': ping\n\nevent: progress\ndata: {"step":1}\n\ndata: text\n\n'{% elseif (method | methodType) == 'location' %}body=data{% elseif (method | textResponse) %}text=data{% else %}text=json.dumps(data){% endif %},
             headers=headers,
         )
 {% set parameters = method | parameters('all') %}
@@ -80,6 +84,9 @@ class {{ service.name | caseUcfirst }}ServiceTest(unittest.TestCase):
         response = self.{{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake }}(
 {% for parameter in parameters %}            {% if not parameter.required %}{{ parameter.name | escapeKeyword | caseSnake }}={% endif %}{{ _self.argument_value(parameter) }},
 {% endfor %}        )
+{% endif %}
+{% if (method | streamResponse) %}
+        response = list(response)
 {% endif %}
 {% set path = method | fullPath %}
 {% for parameter in (method | parameters('path')) %}
@@ -124,7 +131,7 @@ class {{ service.name | caseUcfirst }}ServiceTest(unittest.TestCase):
             },
         )
 {% endif %}
-{% if (method | methodType) != 'webAuth' and (method | methodType) != 'location' and (method | responseModel) and (method | responseModel) != 'any' %}
+{% if (method | methodType) != 'webAuth' and (method | methodType) != 'location' and not (method | streamResponse) and (method | responseModel) and (method | responseModel) != 'any' %}
 {% set expectations = (method | responseModel) | additionalPropertiesExpectations(spec, 'data') %}
 {% if expectations is not empty %}{{ expectations | raw }}
 {% endif %}        self.assertEqual(response.to_dict(), data)

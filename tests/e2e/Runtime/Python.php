@@ -52,6 +52,7 @@ final class Python
                     ...Output::PYTHON_MODEL_DEFAULT_RESPONSES,
                     ...Output::MAP_MODEL_DEFAULT_RESPONSES,
                     ...Output::EXCEPTION_RESPONSES,
+                    ...Output::STREAM_RESPONSES,
                     ...Output::ENDPOINT_RESPONSES,
                     ...Output::OAUTH_RESPONSES,
                     ...Output::QUERY_ENUM_RESPONSES,

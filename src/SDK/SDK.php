@@ -185,6 +185,7 @@ class SDK
         $this->twig->addFilter(new TwigFilter('methodName', fn(Operation $operation): string => $this->language->getMethodName($operation)));
         $this->twig->addFilter(new TwigFilter('methodType', fn(Operation $operation): string|false => $this->language->getMethodType($operation, $this->spec)));
         $this->twig->addFilter(new TwigFilter('textResponse', fn(Operation $operation): bool => $this->language->isTextResponse($operation, $this->spec)));
+        $this->twig->addFilter(new TwigFilter('streamResponse', fn(Operation $operation): bool => $this->language->isStreamResponse($operation)));
         $this->twig->addFilter(new TwigFilter('parameters', fn(Operation $operation, string $location = 'all'): array => $this->getOperationParameters($operation, $location)));
         $this->twig->addFilter(new TwigFilter('responseModel', fn(Operation $operation): string => $this->getResponseModel($operation)));
         $this->twig->addFilter(new TwigFilter('responseModels', fn(Operation $operation): array => $this->getValidResponseModels($operation)));
@@ -1255,6 +1256,12 @@ class SDK
         }
 
         if (isset($excludeIndex['types'][$this->language->getMethodType($method, $this->spec) ?: ''])) {
+            return true;
+        }
+
+        // A stream read as one JSON document would never return, so a language
+        // without stream templates does not get the method at all.
+        if (!$this->language->supportsStreams() && $this->language->isStreamResponse($method)) {
             return true;
         }
 

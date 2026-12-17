@@ -13,6 +13,7 @@ const {
     Bar,
     General,
     Plaintext,
+    Streams,
     AppwriteException
 } = require('package-name');
 const { InputFile } = require('package-name/file');
@@ -332,6 +333,55 @@ async function start() {
     } catch(error) {
         console.log(error.message);
         console.log(error.response);
+    }
+
+    // Streams
+    const streams = new Streams(client);
+    const describe = (event) => event.name === 'result'
+        ? event.data.result
+        : `${event.name}:${event.data.label ?? event.data}`;
+
+    for await (const event of streams.create({ mode: 'events' })) {
+        console.log(describe(event));
+    }
+
+    try {
+        for await (const event of streams.create('error')) {
+            console.log(describe(event));
+        }
+    } catch (error) {
+        console.log(`${error.message}:${error.code}:${error.type}`);
+    }
+
+    try {
+        for await (const event of streams.create('refused')) {
+            console.log(describe(event));
+        }
+    } catch (error) {
+        console.log(`${error.message}:${error.code}`);
+    }
+
+    const held = streams.create('endless');
+    for await (const event of held) {
+        console.log(describe(event));
+        break;
+    }
+    console.log((await streams.getClosed()).result);
+
+    // Stopped from outside the loop, which waits for an event that never comes.
+    const waiting = streams.create('quiet');
+    for await (const event of waiting) {
+        console.log(describe(event));
+        setTimeout(() => waiting.return(), 200);
+    }
+    console.log((await streams.getClosed()).result);
+
+    try {
+        for await (const event of streams.create('dropped')) {
+            console.log(describe(event));
+        }
+    } catch (error) {
+        console.log('STREAM_DROPPED:passed');
     }
 
     try {

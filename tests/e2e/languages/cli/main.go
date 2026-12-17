@@ -99,6 +99,8 @@ func main() {
 	}
 	fmt.Println(headers)
 
+	harness.streams()
+
 	// Run for their exit status, not their output: neither is in the expectation
 	// list, so printing them would shift every later index.
 	harness.run("general", "redirect")
@@ -403,6 +405,137 @@ func (h *harness) value(args ...string) string {
 	}
 
 	return response.Result
+}
+
+// streamEvent is one line of a stream command's --json output.
+type streamEvent struct {
+	Event string          `json:"event"`
+	Data  json.RawMessage `json:"data"`
+}
+
+// describe renders an event as the SDK drivers do: the result of the last
+// one, and the name and label or text of any other.
+func (event streamEvent) describe() string {
+	var data struct {
+		Label  string `json:"label"`
+		Result string `json:"result"`
+	}
+	var text string
+	switch {
+	case json.Unmarshal(event.Data, &text) == nil:
+		return event.Event + ":" + text
+	case json.Unmarshal(event.Data, &data) != nil:
+		fail(fmt.Errorf("event %s carries neither text nor an object: %s", event.Event, event.Data))
+	}
+	if event.Event == "result" {
+		return data.Result
+	}
+
+	return event.Event + ":" + data.Label
+}
+
+func streamEvents(output string) []streamEvent {
+	events := []streamEvent{}
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		var event streamEvent
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			fail(fmt.Errorf("a stream printed a line that is not one JSON object: %w\n%s", err, line))
+		}
+		events = append(events, event)
+	}
+
+	return events
+}
+
+// streams drives a command whose response is a stream of events. With --json
+// every event is one line, printed while the stream is open; a failed stream
+// is a failed command; an interrupt closes the connection; and without --json
+// text reads as it was sent.
+func (h *harness) streams() {
+	for _, event := range streamEvents(h.run("streams", "create", "--mode", "events", "--json")) {
+		fmt.Println(event.describe())
+	}
+
+	// An `error` event ends the command with the events before it printed and
+	// the error where every command reports one.
+	failing := h.command("streams", "create", "--mode", "error", "--json")
+	var stdout, stderr strings.Builder
+	failing.Stdout, failing.Stderr = &stdout, &stderr
+	err := failing.Run()
+	for _, event := range streamEvents(stdout.String()) {
+		fmt.Println(event.describe())
+	}
+	fmt.Println(verdict("CLI_STREAM_ERROR", err != nil && strings.Contains(stderr.String(), "Mock stream error")))
+
+	refused := h.runExpectingFailure("streams", "create", "--mode", "refused", "--json")
+	fmt.Println(verdict("CLI_STREAM_REFUSED", strings.Contains(refused, "Mock stream refused")))
+
+	dropped := h.runExpectingFailure("streams", "create", "--mode", "dropped", "--json")
+	fmt.Println(verdict("CLI_STREAM_DROPPED", strings.Contains(dropped, "unexpected EOF")))
+
+	// The first event is read while the stream is still open, then the command
+	// is interrupted while the server is silent: it ends cleanly and the server
+	// sees the connection close.
+	first := h.interrupted(func(printed string) bool { return strings.Contains(printed, "\n") },
+		"streams", "create", "--mode", "quiet", "--json")
+	fmt.Println(streamEvents(first)[0].describe())
+	fmt.Println(h.value("streams", "get-closed"))
+
+	// Without --json an event is printed under its name. Text is written as it
+	// arrives, so the pieces of an open stream read as one line.
+	text := h.run("streams", "create", "--mode", "events")
+	named := strings.Contains(text, "progress\nstart\n") && strings.Contains(text, "message\nplain text\n")
+	joined := h.interrupted(func(printed string) bool { return strings.Contains(printed, "tick\n123") },
+		"streams", "create", "--mode", "endless")
+	plain := named && !strings.Contains(text+joined, "{")
+	if !plain {
+		fmt.Fprintf(os.Stderr, "stream output without --json:\n%s\n%s\n", text, joined)
+	}
+	fmt.Println(verdict("CLI_STREAM_TEXT", plain))
+	fmt.Println(h.value("streams", "get-closed"))
+}
+
+// interrupted runs a command that does not end by itself, reads what it
+// prints until enough is there, and interrupts it. The command has to end
+// without an error. Returns what it printed until then.
+func (h *harness) interrupted(enough func(printed string) bool, args ...string) string {
+	command := h.command(args...)
+	pipe, err := command.StdoutPipe()
+	if err != nil {
+		fail(err)
+	}
+	if err := command.Start(); err != nil {
+		fail(err)
+	}
+	watchdog := time.AfterFunc(20*time.Second, func() { _ = command.Process.Kill() })
+	defer watchdog.Stop()
+
+	var printed strings.Builder
+	buffer := make([]byte, 4096)
+	for !enough(printed.String()) {
+		read, err := pipe.Read(buffer)
+		printed.Write(buffer[:read])
+		if err != nil {
+			fail(fmt.Errorf("`%s` ended before it was interrupted: %w\n%s", strings.Join(args, " "), err, printed.String()))
+		}
+	}
+	if err := command.Process.Signal(os.Interrupt); err != nil {
+		fail(err)
+	}
+	_, _ = io.Copy(io.Discard, pipe)
+	if err := command.Wait(); err != nil {
+		fail(fmt.Errorf("an interrupted `%s` should end cleanly: %w", strings.Join(args, " "), err))
+	}
+
+	return printed.String()
+}
+
+func verdict(name string, passed bool) string {
+	if passed {
+		return name + ":passed"
+	}
+
+	return name + ":failed"
 }
 
 // initApns sets up APNs for a project folder against the mock API: both providers and the Apple

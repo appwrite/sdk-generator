@@ -52,6 +52,7 @@ final class Dart
                     ...Output::MAP_MODEL_DEFAULT_RESPONSES,
                     ...Output::NESTED_MODEL_DEFAULT_RESPONSES,
                     ...Output::EXCEPTION_RESPONSES,
+                    ...Output::STREAM_RESPONSES,
                     ...Output::ENDPOINT_RESPONSES,
                     ...Output::OAUTH_RESPONSES,
                     ...Output::QUERY_HELPER_RESPONSES,
@@ -77,7 +78,8 @@ final class Dart
             expected: [
                 ...Output::PING_RESPONSE,
                 ...Output::FOO_RESPONSES,
-                ...Output::BAR_RESPONSES
+                ...Output::BAR_RESPONSES,
+                ...Output::STREAM_RESPONSES
             ],
         );
     }

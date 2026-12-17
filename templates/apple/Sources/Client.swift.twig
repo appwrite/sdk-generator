@@ -53,6 +53,9 @@ open class Client {
 
     internal var http: HTTPClient
 
+    // A stream may stay quiet for longer than a call may take, so its client has no read timeout.
+    internal var httpForStream: HTTPClient
+
     private static let boundaryChars = "abcdefghijklmnopqrstuvwxyz1234567890"
 
     private static let boundary = randomBoundary()
@@ -63,6 +66,7 @@ open class Client {
 
     public init() {
         http = Client.createHTTP()
+        httpForStream = Client.createHTTP(readTimeout: nil)
         addUserAgentHeader()
         addOriginHeader()
     }
@@ -73,7 +77,7 @@ open class Client {
         maxRedirects: Int = 5,
         alloweRedirectCycles: Bool = false,
         connectTimeout: TimeAmount = .seconds(30),
-        readTimeout: TimeAmount = .seconds(30)
+        readTimeout: TimeAmount? = .seconds(30)
     ) -> HTTPClient {
         let timeout = HTTPClient.Configuration.Timeout(
             connect: connectTimeout,
@@ -105,6 +109,7 @@ open class Client {
     deinit {
         do {
             try http.syncShutdown()
+            try httpForStream.syncShutdown()
         } catch {
             FileHandle.standardError.write(Data("\(error)\n".utf8))
         }
@@ -156,6 +161,8 @@ open class Client {
         self.selfSigned = status
         try! http.syncShutdown()
         http = Client.createHTTP(selfSigned: status, compression: compression)
+        try! httpForStream.syncShutdown()
+        httpForStream = Client.createHTTP(selfSigned: status, compression: compression, readTimeout: nil)
         return self
     }
 
@@ -186,6 +193,8 @@ open class Client {
 
         try! http.syncShutdown()
         http = Client.createHTTP(selfSigned: selfSigned, compression: status)
+        try! httpForStream.syncShutdown()
+        httpForStream = Client.createHTTP(selfSigned: selfSigned, compression: status, readTimeout: nil)
         return self
     }
 
@@ -364,6 +373,64 @@ open class Client {
         sink: ((ByteBuffer) -> Void)? = nil,
         converter: ((Any) throws -> T)? = nil
     ) async throws -> T {
+        let request = try prepareRequest(
+            method: method,
+            path: path,
+            headers: headers,
+            params: params
+        )
+
+        return try await execute(request, withSink: sink, converter: converter)
+    }
+
+    ///
+    /// Call an endpoint that responds with server-sent events
+    ///
+    /// The request is sent when the returned stream is read, and each event is returned as it arrives.
+    ///
+    /// @param String method
+    /// @param String path
+    /// @param Dictionary<String, Any?> params
+    /// @param Dictionary<String, String> headers
+    /// @return EventStream
+    /// @throws Exception while the stream is read, when the request is refused or the stream sends an `error` event
+    ///
+    open func stream(
+        method: String,
+        path: String = "",
+        headers: [String: String] = [:],
+        params: [String: Any?] = [:]
+    ) -> EventStream {
+        return EventStream { [self] in
+            let request = try prepareRequest(
+                method: method,
+                path: path,
+                headers: headers,
+                params: params
+            )
+
+            // The time limit is for the response to start. The events may take as long as they need.
+            let response = try await httpForStream.execute(
+                request,
+                timeout: .seconds(30)
+            )
+
+            guard response.status.code < 400 else {
+                // Refused, so there is no stream: read as a call reads it, which throws the error.
+                let _: Bool = try await read(response, to: request)
+                return nil
+            }
+
+            return response.body
+        }
+    }
+
+    private func prepareRequest(
+        method: String,
+        path: String = "",
+        headers: [String: String] = [:],
+        params: [String: Any?] = [:]
+    ) throws -> HTTPClientRequest {
         let validParams =
             params
             .mapValues { flatten($0) }
@@ -388,13 +455,11 @@ open class Client {
 
         request.addDomainCookies()
 
-        if "GET" == method {
-            return try await execute(request, converter: converter)
+        if "GET" != method {
+            try buildBody(for: &request, with: validParams)
         }
 
-        try buildBody(for: &request, with: validParams)
-
-        return try await execute(request, withSink: sink, converter: converter)
+        return request
     }
 
     private func buildBody(
@@ -418,6 +483,14 @@ open class Client {
             timeout: .seconds(30)
         )
 
+        return try await read(response, to: request, converter: converter)
+    }
+
+    private func read<T>(
+        _ response: HTTPClientResponse,
+        to request: HTTPClientRequest,
+        converter: ((Any) throws -> T)? = nil
+    ) async throws -> T {
         if let warning = response.headers["x-{{ spec.info.title | lower }}-warning"].first {
             warning.split(separator: ";").forEach { warning in
                 fputs("Warning: \(warning)\n", stderr)

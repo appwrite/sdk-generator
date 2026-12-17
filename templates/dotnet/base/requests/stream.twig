@@ -1,0 +1,6 @@
+            return _client.Stream(
+                method: "{{ method.method.value | caseUpper }}",
+                path: apiPath,
+                headers: apiHeaders,
+                parameters: apiParameters.Where(it => it.Value != null).ToDictionary(it => it.Key, it => it.Value)!,
+                cancellationToken: cancellationToken);

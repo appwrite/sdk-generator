@@ -9,6 +9,7 @@ import 'enums.dart';
 import 'exception.dart';
 import 'client_base.dart';
 import 'input_file.dart';
+import 'stream_event.dart';
 import 'upload_progress.dart';
 import 'response.dart';
 
@@ -338,6 +339,30 @@ class ClientBrowser extends ClientBase with ClientMixin {
       }
       throw {{spec.info.title | caseUcfirst}}Exception(e.toString());
     }
+  }
+
+  @override
+  Stream<StreamEvent> stream(
+    HttpMethod method, {
+    String path = '',
+    Map<String, String> headers = const {},
+    Map<String, dynamic> params = const {},
+  }) {
+    return streamEvents((cancelled) async {
+      await init();
+
+      _httpClient.withCredentials = true;
+
+      final request = prepareRequest(
+        method,
+        uri: Uri.parse(_endPoint + path),
+        headers: {..._headers!, ...headers},
+        params: params,
+        abortTrigger: cancelled,
+      );
+
+      return _httpClient.send(request);
+    });
   }
 
   @override

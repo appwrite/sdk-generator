@@ -107,6 +107,8 @@ func Test{{ service.name | caseUcfirst }}(t *testing.T) {
 		mockData := []byte("image_data")
 {% elseif (method | textResponse) %}
 		mockResponse := "; café zone\nwww 3600 IN A 192.0.2.1\n"
+{% elseif (method | streamResponse) %}
+		mockResponse := ": ping\n\nevent: progress\ndata: {\"step\":1}\n\ndata: text\n\n"
 {% else %}
 {% set responseModels = method | getValidResponseModels %}
 {% set responseDiscriminator = (method | responseDiscriminator) %}
@@ -168,7 +170,7 @@ func Test{{ service.name | caseUcfirst }}(t *testing.T) {
 				t.Errorf("Expected method {{ method.method.value | upper }}, got %s", r.Method)
 			}
 
-			w.Header().Set("Content-Type", {% if (method | methodType) == 'location' %}"image/png"{% elseif (method | textResponse) %}"text/plain; charset=utf-8"{% else %}"application/json"{% endif %})
+			w.Header().Set("Content-Type", {% if (method | methodType) == 'location' %}"image/png"{% elseif (method | textResponse) %}"text/plain; charset=utf-8"{% elseif (method | streamResponse) %}"text/event-stream"{% else %}"application/json"{% endif %})
 			w.WriteHeader(http.StatusOK)
 {% if (method | methodType) == 'location' %}
 			_, _ = w.Write(mockData)
@@ -211,7 +213,9 @@ func Test{{ service.name | caseUcfirst }}(t *testing.T) {
 {% set params = params ~ val %}
 {% if not loop.last %}{% set params = params ~ ', ' %}{% endif %}
 {% endfor %}
-{% if responseModels|length > 1 or (method | textResponse) %}
+{% if (method | streamResponse) %}
+		stream, err := srv.{{ (method | methodName) | caseUcfirst }}({{ params }})
+{% elseif responseModels|length > 1 or (method | textResponse) %}
 		response, err := srv.{{ (method | methodName) | caseUcfirst }}({{ params }})
 {% else %}
 		_, err := srv.{{ (method | methodName) | caseUcfirst }}({{ params }})
@@ -219,6 +223,18 @@ func Test{{ service.name | caseUcfirst }}(t *testing.T) {
 		if err != nil {
 			t.Errorf("Method {{ (method | methodName) | caseUcfirst }} failed: %v", err)
 		}
+{% if (method | streamResponse) %}
+		if stream != nil {
+			defer stream.Close()
+			names := []string{}
+			for stream.Next() {
+				names = append(names, stream.Event().Name)
+			}
+			if stream.Err() != nil || len(names) != 2 || names[0] != "progress" || names[1] != "message" {
+				t.Errorf("Expected the events progress and message, got %v (%v)", names, stream.Err())
+			}
+		}
+{% endif %}
 {% if (method | textResponse) %}
 		if response == nil || *response != mockResponse {
 			t.Errorf("Expected exact text %q, got %v", mockResponse, response)

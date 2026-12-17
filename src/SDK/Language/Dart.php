@@ -290,6 +290,12 @@ class Dart extends Language
         return $name;
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     public function getFiles(): array
     {
         return [
@@ -357,6 +363,11 @@ class Dart extends Language
                 'scope'         => 'default',
                 'destination'   => '/lib/src/response.dart',
                 'template'      => 'dart/lib/src/response.dart.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '/lib/src/stream_event.dart',
+                'template'      => 'dart/lib/src/stream_event.dart.twig',
             ],
             [
                 'scope'         => 'default',

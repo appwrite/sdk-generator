@@ -24,6 +24,17 @@ describe('{{ service.name | caseUcfirst }}', () => {
         {%~ elseif (method | textResponse) %}
         const data = 'text';
         mockedFetch.mockImplementation(() => new Response(data));
+        {%~ elseif (method | streamResponse) %}
+        const data = [
+            { name: 'progress', data: { step: 1 } },
+            { name: 'message', data: 'text' },
+        ];
+        mockedFetch.mockImplementation(
+            () =>
+                new Response(
+                    ': ping\n\nevent: progress\ndata: {"step":1}\n\ndata: text\n\n',
+                ),
+        );
         {%~ else %}
         {%- set responseModels = method | getValidResponseModels -%}
         {%- set responseModelName = '' -%}
@@ -46,10 +57,18 @@ describe('{{ service.name | caseUcfirst }}', () => {
         {%~ endif %}
 
         {%- set callArgs = [] %}{% for parameter in (method | parameters('all')) | filter((param) => param.required) %}{% set argValue %}{% if (parameter | schemaType) == 'object' %}{}{% elseif (parameter | schemaType) == 'array' %}[]{% elseif (parameter | schemaType) == 'file' %}InputFile.fromBuffer(new Uint8Array(0), 'image.png'){% elseif (parameter | schemaType) == 'boolean' %}true{% elseif (parameter | schemaType) == 'string' %}{{ (((parameter | schemaExample) is not empty ? ((parameter | schemaExample) | escapeDollarSign) : parameter.name)) | jsString | raw }}{% elseif (parameter | schemaType) == 'integer' %}1{% elseif (parameter | schemaType) == 'number' %}1.0{% else %}{{ (parameter | schemaExample) }}{% endif %}{% endset %}{% set callArgs = callArgs|merge([argValue]) %}{% endfor %}
+        {%~ if (method | streamResponse) %}
+        const stream ={{ ((service.name | caseCamel) ~ '.' ~ ((method | methodName) | caseCamel)) | jsArgs(callArgs, 8, ';', 14) | raw }}
+        const response = [];
+        for await (const event of stream) {
+            response.push(event);
+        }
+        {%~ else %}
         const response ={{ ('await ' ~ (service.name | caseCamel) ~ '.' ~ ((method | methodName) | caseCamel)) | jsArgs(callArgs, 8, ';', 17) | raw }}
 
         // Remove custom toString method on the objects to allow for clean data comparison.
         delete response.toString;
+        {%~ endif %}
 
         expect(response).toEqual(data);
     });

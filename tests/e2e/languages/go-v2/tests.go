@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -283,6 +284,8 @@ func testGeneralService(client client.Client, stringInArray []string) {
 		printResponse(err)
 	}
 
+	testStreams(client)
+
 	general.Empty()
 
 	// Test Queries
@@ -304,6 +307,111 @@ func testGeneralService(client client.Client, stringInArray []string) {
 		fmt.Printf("general.Headers => error %v", err)
 	}
 	fmt.Printf("%s\n", headersResponse.Result)
+}
+
+func testStreams(clt client.Client) {
+	streams := appwrite.NewStreams(clt)
+
+	// The request timeout is shorter than the pause in the middle of this stream.
+	patient := appwrite.NewClient(
+		appwrite.WithTimeout(1*time.Second),
+		appwrite.WithProject("console"),
+	)
+	printStream(appwrite.NewStreams(patient).Create("events"))
+	printStream(streams.Create("error"))
+	printStream(streams.Create("refused"))
+
+	stream, err := streams.Create("endless")
+	if err != nil {
+		fmt.Printf("streams.Create => error %v", err)
+		return
+	}
+	if stream.Next() {
+		fmt.Println(describeEvent(stream.Event()))
+	}
+	stream.Close()
+
+	closed, err := streams.GetClosed()
+	if err != nil {
+		fmt.Printf("streams.GetClosed => error %v", err)
+		return
+	}
+	fmt.Printf("%s\n", closed.Result)
+
+	// Closed from another goroutine, while Next waits for an event that never comes.
+	stream, err = streams.Create("quiet")
+	if err != nil {
+		fmt.Printf("streams.Create => error %v", err)
+		return
+	}
+	time.AfterFunc(time.Second, func() { stream.Close() })
+	for stream.Next() {
+		fmt.Println(describeEvent(stream.Event()))
+	}
+	if stream.Err() != nil {
+		fmt.Printf("stream.Err => error %v", stream.Err())
+		return
+	}
+	closed, err = streams.GetClosed()
+	if err != nil {
+		fmt.Printf("streams.GetClosed => error %v", err)
+		return
+	}
+	fmt.Printf("%s\n", closed.Result)
+
+	stream, err = streams.Create("dropped")
+	if err != nil {
+		fmt.Printf("streams.Create => error %v", err)
+		return
+	}
+	defer stream.Close()
+	for stream.Next() {
+		fmt.Println(describeEvent(stream.Event()))
+	}
+	if stream.Err() != nil {
+		fmt.Println("STREAM_DROPPED:passed")
+	}
+}
+
+func printStream(stream *client.Stream, err error) {
+	if err == nil {
+		defer stream.Close()
+		for stream.Next() {
+			fmt.Println(describeEvent(stream.Event()))
+		}
+		err = stream.Err()
+	}
+
+	var failure *client.AppwriteError
+	if !errors.As(err, &failure) {
+		return
+	}
+	line := fmt.Sprintf("%s:%d", failure.GetMessage(), failure.GetStatusCode())
+	var response struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal([]byte(failure.GetResponse()), &response) == nil && response.Type != "" {
+		line += ":" + response.Type
+	}
+	fmt.Println(line)
+}
+
+func describeEvent(event client.StreamEvent) string {
+	if event.Name == "result" {
+		mock := models.Mock{}
+		if err := event.Decode(&mock); err != nil {
+			return err.Error()
+		}
+		return mock.Result
+	}
+
+	var data struct {
+		Label string `json:"label"`
+	}
+	if err := event.Decode(&data); err != nil {
+		return event.Name + ":" + string(event.Data)
+	}
+	return event.Name + ":" + data.Label
 }
 
 func testGeneralUpload(client client.Client, stringInArray []string) {

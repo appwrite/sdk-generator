@@ -201,6 +201,55 @@ void main() async {
     print(e.response);
   }
 
+  // Streams
+  final streams = Streams(client);
+  String describe(StreamEvent event) => event.name == 'result'
+      ? Mock.fromMap(event.data).result
+      : '${event.name}:${event.data['label'] ?? event.data['data']}';
+
+  await for (final event in streams.create(mode: 'events')) {
+    print(describe(event));
+  }
+
+  try {
+    await for (final event in streams.create(mode: 'error')) {
+      print(describe(event));
+    }
+  } on AppwriteException catch (e) {
+    print('${e.message}:${e.code}:${e.type}');
+  }
+
+  try {
+    await for (final event in streams.create(mode: 'refused')) {
+      print(describe(event));
+    }
+  } on AppwriteException catch (e) {
+    print('${e.message}:${e.code}');
+  }
+
+  final endless = streams.create(mode: 'endless');
+  await for (final event in endless) {
+    print(describe(event));
+    break;
+  }
+  print((await streams.getClosed()).result);
+
+  // Cancelled while it waits for an event that never comes.
+  final quiet = streams.create(mode: 'quiet').listen((event) {
+    print(describe(event));
+  });
+  await Future<void>.delayed(const Duration(seconds: 1));
+  await quiet.cancel();
+  print((await streams.getClosed()).result);
+
+  try {
+    await for (final event in streams.create(mode: 'dropped')) {
+      print(describe(event));
+    }
+  } on AppwriteException {
+    print('STREAM_DROPPED:passed');
+  }
+
   try {
     client.setEndpoint("htp://cloud.appwrite.io/v1");
   } on AppwriteException catch (e) {

@@ -1,3 +1,6 @@
+{% if (method | streamResponse) %}
+	return srv.client.Stream("{{ method.method.value | caseUpper }}", path, headers, params)
+{% else %}
 	resp, err := srv.client.Call("{{ method.method.value | caseUpper }}", path, headers, params)
 	if err != nil {
 		return nil, err
@@ -78,5 +81,6 @@
 		return nil, errors.New("unexpected response type")
 	}
 	return &parsed, nil
+{% endif %}
 {% endif %}
 {% endif %}

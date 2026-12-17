@@ -56,6 +56,7 @@ final class Flutter
                 ...Output::MAP_MODEL_DEFAULT_RESPONSES,
                 ...Output::NESTED_MODEL_DEFAULT_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::ENDPOINT_RESPONSES,
                 ...Output::REALTIME_RESPONSES,
                 ...Output::COOKIE_RESPONSES,
@@ -115,6 +116,7 @@ final class Flutter
                 ...Output::MAP_MODEL_DEFAULT_RESPONSES,
                 ...Output::NESTED_MODEL_DEFAULT_RESPONSES,
                 ...Output::EXCEPTION_RESPONSES,
+                ...Output::STREAM_RESPONSES,
                 ...Output::ENDPOINT_RESPONSES,
                 ...Output::REALTIME_RESPONSES,
                 ...Output::COOKIE_RESPONSES,
@@ -145,6 +147,7 @@ final class Flutter
             build: [],
             command: 'docker run --network="mockapi" --rm -v $(pwd):/app:rw -w /app/tests/e2e/languages/flutter ghcr.io/cirruslabs/flutter:stable sh run_web.sh',
             expected: [
+                ...Output::STREAM_RESPONSES,
                 ...Output::PUSH_RESPONSES,
                 ...Output::PUSH_SIGN_IN_SESSION_RESPONSES,
                 ...Output::PUSH_ERROR_RESPONSES,
@@ -161,6 +164,7 @@ final class Flutter
             build: [],
             command: 'docker run --network="mockapi" --rm -v $(pwd):/app:rw -w /app/tests/e2e/languages/flutter ghcr.io/cirruslabs/flutter:stable sh run_web.sh --wasm',
             expected: [
+                ...Output::STREAM_RESPONSES,
                 ...Output::PUSH_RESPONSES,
                 ...Output::PUSH_SIGN_IN_SESSION_RESPONSES,
                 ...Output::PUSH_ERROR_RESPONSES,

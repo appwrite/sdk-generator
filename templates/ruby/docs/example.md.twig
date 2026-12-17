@@ -26,12 +26,17 @@ client = Client.new
 
 {{ service.name | caseSnake }} = {{ service.name | caseUcfirst }}.new(client)
 
-result = {{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake }}({% if (method | parameters('all')) | length == 0 %}){% endif %}
+{% if not (method | streamResponse) %}result = {% endif %}{{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake }}({% if (method | parameters('all')) | length == 0 %}){% if (method | streamResponse) %} do |event|{% endif %}{% endif %}
 
     {%~ for parameter in (method | parameters('all')) %}
     {{ parameter.name | caseSnake }}: {% if (parameter | enumValues) | length > 0%}{{ parameter | enumExample }}{% else %}{{ parameter | paramExample }}{% endif %}{% if not loop.last %},{% endif %}{% if not parameter.required %} # optional{% endif %}
 
     {%~ endfor -%}
-{% if (method | parameters('all')) | length > 0 %})
+{% if (method | parameters('all')) | length > 0 %}){% if (method | streamResponse) %} do |event|{% endif %}
+
+{% endif %}
+{% if (method | streamResponse) %}
+    puts event.name, event.data
+end
 {% endif %}
 ```

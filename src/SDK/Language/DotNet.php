@@ -20,6 +20,12 @@ class DotNet extends Language
         return 'DotNet';
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -360,6 +366,11 @@ class DotNet extends Language
                 'scope'         => 'default',
                 'destination'   => '{{ spec.info.title | caseUcfirst }}/{{ spec.info.title | caseUcfirst }}Exception.cs',
                 'template'      => 'dotnet/Package/Exception.cs.twig',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => '{{ spec.info.title | caseUcfirst }}/StreamEvent.cs',
+                'template'      => 'dotnet/Package/StreamEvent.cs.twig',
             ],
             [
                 'scope'         => 'default',

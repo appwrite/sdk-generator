@@ -251,6 +251,61 @@ class Tests: XCTestCase {
             print(error.response)
         }
 
+        // Streams
+        let streams = Streams(client)
+        let describe: (StreamEvent) -> String = { event in
+            event.name == "result"
+                ? Mock.from(map: event.data).result
+                : "\(event.name):\(event.data["label"] ?? event.data["data"] ?? "")"
+        }
+
+        for try await event in streams.create(mode: "events") {
+            print(describe(event))
+        }
+
+        do {
+            for try await event in streams.create(mode: "error") {
+                print(describe(event))
+            }
+        } catch let error as AppwriteError {
+            print("\(error.message):\(error.code ?? 0):\(error.type ?? "")")
+        }
+
+        do {
+            for try await event in streams.create(mode: "refused") {
+                print(describe(event))
+            }
+        } catch let error as AppwriteError {
+            print("\(error.message):\(error.code ?? 0)")
+        }
+
+        let endless = streams.create(mode: "endless")
+        for try await event in endless {
+            print(describe(event))
+            break
+        }
+        print(try await streams.getClosed().result)
+        withExtendedLifetime(endless) {}
+
+        // Cancelled while the loop waits for an event that never comes.
+        let quiet = Task {
+            for try await event in streams.create(mode: "quiet") {
+                print(describe(event))
+            }
+        }
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        quiet.cancel()
+        _ = await quiet.result
+        print(try await streams.getClosed().result)
+
+        do {
+            for try await event in streams.create(mode: "dropped") {
+                print(describe(event))
+            }
+        } catch {
+            print("STREAM_DROPPED:passed")
+        }
+
         try! await general.empty()
 
         let url = try? await general.oauth2(

@@ -3,6 +3,7 @@ from appwrite.services.foo import Foo
 from appwrite.services.bar import Bar
 from appwrite.services.general import General
 from appwrite.services.plaintext import Plaintext
+from appwrite.services.streams import Streams
 from appwrite.exception import AppwriteException
 from appwrite.input_file import InputFile
 from appwrite.query import Query
@@ -13,8 +14,10 @@ from appwrite.topic import Topic
 from appwrite.operator import Operator, Condition
 from appwrite.enums.mock_type import MockType
 from appwrite.models.player import Player
+from appwrite.models.mock import Mock
 
 import os.path
+from threading import Timer
 
 client = Client()
 foo = Foo(client)
@@ -171,6 +174,52 @@ try:
 except AppwriteException as e:
     print(e.message)
     print(e.response)
+
+# Streams
+streams = Streams(client)
+
+
+def describe(event):
+    if event.name == 'result':
+        return Mock.from_dict(event.data).result
+
+    return f"{event.name}:{event.data['label'] if isinstance(event.data, dict) else event.data}"
+
+
+for event in streams.create('events'):
+    print(describe(event))
+
+try:
+    for event in streams.create('error'):
+        print(describe(event))
+except AppwriteException as e:
+    print(f'{e.message}:{e.code}:{e.type}')
+
+try:
+    for event in streams.create('refused'):
+        print(describe(event))
+except AppwriteException as e:
+    print(f'{e.message}:{e.code}')
+
+stream = streams.create('endless')
+for event in stream:
+    print(describe(event))
+    break
+print(streams.get_closed().result)
+
+# Closed from another thread, while the loop waits for an event that never comes.
+stream = streams.create('quiet')
+Timer(1, stream.close).start()
+with stream:
+    for event in stream:
+        print(describe(event))
+print(streams.get_closed().result)
+
+try:
+    for event in streams.create('dropped'):
+        print(describe(event))
+except AppwriteException:
+    print('STREAM_DROPPED:passed')
 
 try:
     client.set_endpoint("htp://cloud.appwrite.io/v1")

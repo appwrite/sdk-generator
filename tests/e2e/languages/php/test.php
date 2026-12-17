@@ -22,6 +22,9 @@ use Appwrite\Services\Bar;
 use Appwrite\Services\Foo;
 use Appwrite\Services\General;
 use Appwrite\Services\Plaintext;
+use Appwrite\Services\Streams;
+use Appwrite\StreamEvent;
+use Appwrite\Models\Mock;
 
 readonly class AdditionalPropsDataOnly
 {
@@ -311,6 +314,70 @@ try {
 } catch (AppwriteException $e) {
     echo "{$e->getMessage()}\n";
     echo "{$e->getResponse()}\n";
+}
+
+// Streams
+$streams = new Streams($client);
+$describe = static function (StreamEvent $event): string {
+    if ($event->name === 'result') {
+        return Mock::from($event->data)->result;
+    }
+
+    return $event->name . ':' . (is_array($event->data) ? $event->data['label'] : $event->data);
+};
+
+// The request timeout is shorter than the pause in the middle of this stream.
+$patient = new Client()->setProject('console')->setTimeout(1);
+foreach (new Streams($patient)->create('events') as $event) {
+    echo "{$describe($event)}\n";
+}
+
+try {
+    foreach ($streams->create('error') as $event) {
+        echo "{$describe($event)}\n";
+    }
+} catch (AppwriteException $e) {
+    echo "{$e->getMessage()}:{$e->getCode()}:{$e->getType()}\n";
+}
+
+try {
+    foreach ($streams->create('refused') as $event) {
+        echo "{$describe($event)}\n";
+    }
+} catch (AppwriteException $e) {
+    echo "{$e->getMessage()}:{$e->getCode()}\n";
+}
+
+$stream = $streams->create('endless');
+foreach ($stream as $event) {
+    echo "{$describe($event)}\n";
+    break;
+}
+echo "{$streams->getClosed()->result}\n";
+
+// A stream is read once, and closing it again does nothing.
+$stream->close();
+try {
+    foreach ($stream as $event) {
+        echo "{$describe($event)}\n";
+    }
+    echo "STREAM_READ_TWICE:failed\n";
+} catch (AppwriteException) {
+}
+
+$stream = $streams->create('quiet');
+foreach ($stream as $event) {
+    echo "{$describe($event)}\n";
+    $stream->close();
+}
+echo "{$streams->getClosed()->result}\n";
+
+try {
+    foreach ($streams->create('dropped') as $event) {
+        echo "{$describe($event)}\n";
+    }
+} catch (AppwriteException) {
+    echo "STREAM_DROPPED:passed\n";
 }
 
 try {

@@ -2,6 +2,7 @@
 
 namespace Appwrite\SDK\Language;
 
+use Override;
 use Utopia\OpenAPI\Model\Parameter;
 use Utopia\OpenAPI\Model\Schema;
 
@@ -10,6 +11,15 @@ class REST extends HTTP
     public function getName(): string
     {
         return 'REST';
+    }
+
+    /**
+     * A raw request is the same for a stream: only its Accept header differs.
+     */
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
     }
 
     public function getStaticAccessOperator(): string

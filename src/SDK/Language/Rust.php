@@ -38,6 +38,12 @@ class Rust extends Language
         return "Rust";
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -467,6 +473,9 @@ class Rust extends Language
     {
         if ($this->isTextResponse($method, $spec)) {
             return 'crate::error::Result<String>';
+        }
+        if ($this->isStreamResponse($method)) {
+            return 'crate::error::Result<crate::client::EventStream>';
         }
 
         return match ($this->getMethodType($method, $spec)) {

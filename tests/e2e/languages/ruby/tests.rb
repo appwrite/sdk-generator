@@ -1,4 +1,5 @@
 require_relative '../../sdks/ruby/lib/appwrite'
+require 'timeout'
 
 include Appwrite
 include Appwrite::Enums
@@ -187,6 +188,66 @@ begin
 rescue Exception => error
     puts error.message
     puts error.response
+end
+
+# Streams
+streams = Streams.new(client)
+describe = lambda do |event|
+    next Models::Mock.from(map: event.data).result if event.name == 'result'
+
+    "#{event.name}:#{event.data.is_a?(Hash) ? event.data['label'] : event.data}"
+end
+
+streams.create(mode: 'events') do |event|
+    puts describe.call(event)
+end
+
+begin
+    streams.create(mode: 'error').each do |event|
+        puts describe.call(event)
+    end
+rescue Exception => error
+    puts "#{error.message}:#{error.code}:#{error.type}"
+end
+
+begin
+    streams.create(mode: 'refused') do |event|
+        puts describe.call(event)
+    end
+rescue Exception => error
+    puts "#{error.message}:#{error.code}"
+end
+
+stream = streams.create(mode: 'endless')
+stream.each do |event|
+    puts describe.call(event)
+    break
+end
+puts streams.get_closed().result
+
+# Stopped from outside, while the block waits for an event that never comes.
+begin
+    Timeout.timeout(1) do
+        streams.create(mode: 'quiet') do |event|
+            puts describe.call(event)
+        end
+    end
+rescue Timeout::Error
+end
+puts streams.get_closed().result
+
+begin
+    streams.create(mode: 'dropped') do |event|
+        puts describe.call(event)
+    end
+rescue Appwrite::Exception
+    puts 'STREAM_DROPPED:passed'
+end
+
+# An error of the block reaches the caller as it was raised.
+begin
+    streams.create(mode: 'endless') { raise ArgumentError, 'block' }
+rescue ArgumentError
 end
 
 begin

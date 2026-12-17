@@ -8,6 +8,7 @@ import 'enums.dart';
 import 'exception.dart';
 import 'response.dart';
 import 'input_file.dart';
+import 'stream_event.dart';
 import 'upload_progress.dart';
 
 ClientBase createClient({
@@ -339,5 +340,27 @@ class ClientIO extends ClientBase with ClientMixin {
       }
       throw {{spec.info.title | caseUcfirst}}Exception(e.toString());
     }
+  }
+
+  @override
+  Stream<StreamEvent> stream(
+    HttpMethod method, {
+    String path = '',
+    Map<String, String> headers = const {},
+    Map<String, dynamic> params = const {},
+  }) {
+    return streamEvents((cancelled) {
+      final request = prepareRequest(
+        method,
+        uri: Uri.parse(_endPoint + path),
+        headers: {..._headers!, ...headers},
+        params: params,
+        abortTrigger: cancelled,
+      );
+      // Not followed: a redirect would carry the API key wherever it points.
+      request.followRedirects = false;
+
+      return _httpClient.send(request);
+    });
   }
 }

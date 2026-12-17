@@ -2,6 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+{% if (service | operations) | filter(method => method | streamResponse) is not empty %}
+using System.Threading;
+{% endif %}
 using System.Threading.Tasks;
 {% if definitions is not empty %}
 using {{ spec.info.title | caseUcfirst }}.Models;
@@ -32,14 +35,14 @@ namespace {{ spec.info.title | caseUcfirst }}.Services
         [Obsolete("This API has been deprecated.")]
         {%~ endif %}
         {%~ endif %}
-        public Task{% if (method | methodType) == "webAuth" %}<String>{% else %}<{{ utils.resultType(spec.info.title, method) }}>{% endif %} {{ (method | methodName) | caseUcfirst }}({{ utils.method_parameters((method | parameters('all')), (method | consumes)) }})
+        public {% if (method | streamResponse) %}IAsyncEnumerable<StreamEvent>{% else %}Task{% if (method | methodType) == "webAuth" %}<String>{% else %}<{{ utils.resultType(spec.info.title, method) }}>{% endif %}{% endif %} {{ (method | methodName) | caseUcfirst }}({{ utils.method_parameters((method | parameters('all')), (method | consumes), (method | streamResponse)) }})
         {
             {{- include('dotnet/base/guards.twig') }}
             var apiPath = "{{ method.path }}"{% if (method | parameters('path')) | length == 0 %};{% endif %}
 
             {{~ include('dotnet/base/params.twig') }}
 
-            {%~ if (method | responseModel) %}
+            {%~ if (method | responseModel) and not (method | streamResponse) %}
 {% set hasResponseDiscriminator = (method | responseDiscriminator) is not empty %}
 {% set responseDiscriminator = (method | responseDiscriminator) %}
             static {{ utils.resultType(spec.info.title, method) }} Convert(Dictionary<string, object> it)
@@ -70,6 +73,8 @@ namespace {{ spec.info.title | caseUcfirst }}.Services
             {{~ include('dotnet/base/requests/location.twig') }}
             {%~ elseif (method | methodType) == 'webAuth' %}
             {{~ include('dotnet/base/requests/oauth.twig') }}
+            {%~ elseif (method | streamResponse) %}
+            {{~ include('dotnet/base/requests/stream.twig') }}
             {%~ elseif 'multipart/form-data' in (method | consumes) %}
             {{~ include('dotnet/base/requests/file.twig') }}
             {%~ else %}

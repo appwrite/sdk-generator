@@ -4,13 +4,16 @@ import io.appwrite.coroutines.CoroutineCallback;
 import io.appwrite.exceptions.AppwriteException;
 import io.appwrite.models.InputFile;
 import io.appwrite.models.Profile;
+import io.appwrite.models.StreamEvent;
 import io.appwrite.services.General;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import kotlin.Unit;
 import kotlin.coroutines.intrinsics.IntrinsicsKt;
+import kotlinx.coroutines.flow.Flow;
 
 public final class JavaInterop {
     private JavaInterop() {
@@ -53,5 +56,29 @@ public final class JavaInterop {
         lines.add((String) data.get("result"));
 
         return lines;
+    }
+
+    public static List<String> stream(Flow<StreamEvent> stream) throws Exception {
+        List<String> names = new ArrayList<>();
+        CompletableFuture<List<String>> collected = new CompletableFuture<>();
+
+        Object returned = stream.collect(
+            (event, continuation) -> {
+                names.add(event.getName());
+                return Unit.INSTANCE;
+            },
+            new CoroutineCallback<>((result, error) -> {
+                if (error != null) {
+                    collected.completeExceptionally(error);
+                } else {
+                    collected.complete(names);
+                }
+            })
+        );
+        if (returned != IntrinsicsKt.getCOROUTINE_SUSPENDED()) {
+            collected.complete(names);
+        }
+
+        return collected.get(30, TimeUnit.SECONDS);
     }
 }

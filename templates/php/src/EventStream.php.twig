@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace | caseNamespace }};
+
+/**
+ * The events of a streamed response, read with `foreach`.
+ *
+ * The request is sent when the loop starts. The connection closes when the
+ * loop ends for any reason: the last event, a `break`, or an exception.
+ *
+ * @implements \IteratorAggregate<int, StreamEvent>
+ */
+final class EventStream implements \IteratorAggregate
+{
+    /** @var \Generator<int, StreamEvent>|null */
+    private ?\Generator $events = null;
+
+    private bool $started = false;
+
+    private bool $closed = false;
+
+    /**
+     * @param \Closure(self): \Generator<int, StreamEvent> $read Sends the request and yields the events of its response
+     */
+    public function __construct(private readonly \Closure $read)
+    {
+    }
+
+    /**
+     * Read the events as they arrive. A stream can be read once.
+     *
+     * @return \Generator<int, StreamEvent>
+     * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception When the request is refused, the connection is lost, or the stream sends an `error` event
+     */
+    public function getIterator(): \Generator
+    {
+        if ($this->started || $this->closed) {
+            throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception('The stream was already read or closed');
+        }
+
+        $this->started = true;
+
+        try {
+            // Only this object holds the generator, so letting go of it ends the request.
+            $this->events = ($this->read)($this);
+
+            while ($this->events?->valid()) { // @phpstan-ignore nullsafe.neverNull (close() may run between events)
+                yield $this->events->current();
+                $this->events?->next(); // @phpstan-ignore nullsafe.neverNull
+            }
+        } finally {
+            $this->close();
+        }
+    }
+
+    /**
+     * Close the connection. A loop that is still reading the stream ends.
+     */
+    public function close(): void
+    {
+        $this->closed = true;
+        $this->events = null;
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->closed;
+    }
+}

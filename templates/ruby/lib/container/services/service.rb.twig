@@ -35,17 +35,26 @@ module {{spec.info.title | caseUcfirst }}
         # @param [{{ parameter | typeName }}] {{ parameter.name | caseSnake | escapeKeyword }} {{ parameter.description | escapeComment | replace({'\n': '\n        # '}) | rtrimLines }}
 {% endfor %}
         #
-        # @return [{% set responseModels = method | getValidResponseModels %}{% if (method | textResponse) %}String{% elseif responseModels|length > 0 %}{% for responseModel in responseModels %}{{ responseModel | caseUcfirst }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}]
+{% if (method | streamResponse) %}
+        # @yield [StreamEvent] Each event of the response, as it arrives
+        #
+{% endif %}
+        # @return [{% set responseModels = method | getValidResponseModels %}{% if (method | streamResponse) %}Enumerator<StreamEvent>{% elseif (method | textResponse) %}String{% elseif responseModels|length > 0 %}{% for responseModel in responseModels %}{{ responseModel | caseUcfirst }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}]
+{% set isStream = method | streamResponse %}
 {% if methodParams | length == 0 and not isMultipart %}
-        def {{ (method | methodName) | caseSnake }}()
+        def {{ (method | methodName) | caseSnake }}({% if isStream %}&block{% endif %})
 {% else %}
         def {{ (method | methodName) | caseSnake }}(
 {% for parameter in methodParams %}
-            {{ parameter.name | caseSnake | escapeKeyword }}:{% if not parameter.required %} nil{% endif %}{% if not loop.last or isMultipart %},{% endif %}
+            {{ parameter.name | caseSnake | escapeKeyword }}:{% if not parameter.required %} nil{% endif %}{% if not loop.last or isMultipart or isStream %},{% endif %}
 
 {% endfor %}
 {% if isMultipart %}
-            on_progress: nil
+            on_progress: nil{% if isStream %},{% endif %}
+
+{% endif %}
+{% if isStream %}
+            &block
 {% endif %}
         )
 {% endif %}

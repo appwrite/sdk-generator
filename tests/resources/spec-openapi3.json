@@ -1584,6 +1584,89 @@
         }
       }
     },
+    "/mock/tests/streams": {
+      "post": {
+        "summary": "Create stream",
+        "operationId": "streamsCreate",
+        "tags": ["streams"],
+        "description": "Mock a response sent as server-sent events.",
+        "x-appwrite": {
+          "demo": "streams/create.md",
+          "platforms": ["client", "server"],
+          "scope": "public",
+          "auth": {
+            "Project": []
+          }
+        },
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mock",
+            "content": {
+              "text/event-stream": {
+                "schema": {"$ref": "#/components/schemas/mock"}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "description": "Stream scenario.",
+                    "example": "events"
+                  }
+                },
+                "required": ["mode"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mock/tests/streams/closed": {
+      "get": {
+        "summary": "Get stream closed",
+        "operationId": "streamsGetClosed",
+        "tags": ["streams"],
+        "description": "Mock a check that the last endless stream was closed by the client.",
+        "x-appwrite": {
+          "demo": "streams/get-closed.md",
+          "platforms": ["client", "server"],
+          "scope": "public",
+          "auth": {
+            "Project": []
+          }
+        },
+        "security": [
+          {
+            "Project": [],
+            "Key": [],
+            "JWT": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mock",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/mock"}
+              }
+            }
+          }
+        }
+      }
+    },
     "\/mock\/tests\/general\/download": {
       "get": {
         "summary": "Download File",

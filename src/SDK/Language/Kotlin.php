@@ -26,6 +26,12 @@ class Kotlin extends Language
         return \str_replace('$', '', $this->escapeKeyword($this->toIdentifier($name)));
     }
 
+    #[Override]
+    public function supportsStreams(): bool
+    {
+        return true;
+    }
+
     /**
      * Get Language Keywords List
      */
@@ -617,6 +623,11 @@ class Kotlin extends Language
                 'template'      => '/kotlin/src/main/kotlin/io/appwrite/models/UploadProgress.kt.twig',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => '/src/main/kotlin/{{ sdk.namespace | caseSlash }}/models/StreamEvent.kt',
+                'template'      => '/kotlin/src/main/kotlin/io/appwrite/models/StreamEvent.kt.twig',
+            ],
+            [
                 'scope'         => 'definition',
                 'destination'   => '/src/main/kotlin/{{ sdk.namespace | caseSlash }}/models/{{ definitionName | caseUcfirst }}.kt',
                 'template'      => '/kotlin/src/main/kotlin/io/appwrite/models/Model.kt.twig',
@@ -749,6 +760,10 @@ class Kotlin extends Language
     {
         return [
             new TwigFilter('returnType', function (Operation $method, Specification $spec, string $namespace, string $generic = 'T'): string {
+                if ($this->isStreamResponse($method)) {
+                    return 'kotlinx.coroutines.flow.Flow<' . $namespace . '.models.StreamEvent>';
+                }
+
                 $methodType = $this->getMethodType($method, $spec);
                 if ($methodType === self::METHOD_TYPE_WEB_AUTH || $this->isTextResponse($method, $spec)) {
                     return 'String';

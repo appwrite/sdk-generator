@@ -1,7 +1,9 @@
 package client
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -17,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"{{ sdk | goPackagePath }}/file"
@@ -487,8 +490,10 @@ func (client *Client) FileUpload(url string, headers map[string]interface{}, par
 	return result, nil
 }
 
-// Call an API using Client
-func (client *Client) Call(method string, path string, headers map[string]interface{}, params map[string]interface{}) (*ClientResponse, error) {
+// send builds the request of an API call and sends it. Reading the response
+// is left to the caller. A stream is given the means to end its request, and
+// is not bound by the client's timeout once the response has started.
+func (client *Client) send(method string, path string, headers map[string]interface{}, params map[string]interface{}, stream *Stream) (*http.Response, error) {
 	if params != nil {
 		// Work on a copy: the caller's map may be shared or reused
 		flattened := make(map[string]interface{}, len(params))
@@ -614,8 +619,37 @@ func (client *Client) Call(method string, path string, headers map[string]interf
 		req.Header.Set(key, toString(val))
 	}
 
+	if stream != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		stream.cancel = cancel
+		// The timeout of the client bounds the wait for the response to
+		// start. The stream that follows may stay quiet for longer.
+		timeout := httpClient.Timeout
+		unbounded := *httpClient
+		unbounded.Timeout = 0
+		httpClient = &unbounded
+		req = req.WithContext(ctx)
+
+		if timeout > 0 {
+			timer := time.AfterFunc(timeout, cancel)
+			resp, err := httpClient.Do(req)
+			if timer.Stop() {
+				return resp, err
+			}
+			if err == nil {
+				resp.Body.Close()
+			}
+			return nil, fmt.Errorf("no response within %s: %w", timeout, context.DeadlineExceeded)
+		}
+	}
+
 	// Make request
-	resp, err := httpClient.Do(req)
+	return httpClient.Do(req)
+}
+
+// Call an API using Client
+func (client *Client) Call(method string, path string, headers map[string]interface{}, params map[string]interface{}) (*ClientResponse, error) {
+	resp, err := client.send(method, path, headers, params, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -676,6 +710,183 @@ func (client *Client) Call(method string, path string, headers map[string]interf
 		Result:     responseData,
 		Type:       contentType,
 	}, nil
+}
+
+// StreamEvent is one event of a streamed response.
+type StreamEvent struct {
+	// Name of the event, "message" when the server sent none.
+	Name string
+	// Data of the event as the server sent it, which is JSON unless the
+	// endpoint says otherwise. Decode reads it into a value.
+	Data []byte
+}
+
+// Decode reads the JSON data of the event into value, a pointer to a model
+// or to any other value encoding/json can fill.
+func (event StreamEvent) Decode(value interface{}) error {
+	return json.Unmarshal(event.Data, value)
+}
+
+// Stream reads the events of a response sent as server-sent events:
+//
+//	defer stream.Close()
+//	for stream.Next() {
+//		event := stream.Event()
+//	}
+//	if err := stream.Err(); err != nil {
+//		// The connection failed, or the server sent an "error" event.
+//	}
+type Stream struct {
+	body   io.ReadCloser
+	reader *bufio.Reader
+	cancel context.CancelFunc
+	event  StreamEvent
+	err    error
+	closed int32
+}
+
+// Next waits for the next event and reports whether there is one. It
+// returns false once the stream has ended, failed or been closed; Err tells
+// these apart.
+func (stream *Stream) Next() bool {
+	if atomic.LoadInt32(&stream.closed) == 1 {
+		return false
+	}
+
+	name := ""
+	var data []byte
+	hasData := false
+
+	for {
+		line, err := stream.reader.ReadBytes('\n')
+		if err != nil {
+			// An event without the blank line that ends it is dropped.
+			if err != io.EOF && atomic.LoadInt32(&stream.closed) == 0 {
+				stream.err = err
+			}
+			stream.Close()
+			return false
+		}
+		line = bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r"))
+
+		if len(line) == 0 {
+			// A blank line ends the event; one without data is skipped.
+			if hasData {
+				if name == "error" {
+					stream.err = streamError(data, 0)
+					stream.Close()
+					return false
+				}
+				if name == "" {
+					name = "message"
+				}
+				stream.event = StreamEvent{Name: name, Data: data}
+				return true
+			}
+			name = ""
+			continue
+		}
+
+		// A line that starts with a colon is a comment, sent to keep the connection open.
+		if line[0] == ':' {
+			continue
+		}
+
+		field, value := line, []byte{}
+		if colon := bytes.IndexByte(line, ':'); colon >= 0 {
+			field, value = line[:colon], bytes.TrimPrefix(line[colon+1:], []byte(" "))
+		}
+
+		switch string(field) {
+		case "event":
+			name = string(value)
+		case "data":
+			if hasData {
+				data = append(data, '\n')
+			}
+			data = append(data, value...)
+			hasData = true
+		}
+	}
+}
+
+// Event returns the event the last call to Next read.
+func (stream *Stream) Event() StreamEvent {
+	return stream.event
+}
+
+// Err returns what ended the stream early: a failed connection, or the
+// "error" event of the server as an *{{ spec.info.title | caseUcfirst }}Error. It is nil when the stream
+// ended as intended or was closed.
+func (stream *Stream) Err() error {
+	return stream.err
+}
+
+// Close ends the request and closes its connection. It is safe to call more
+// than once, after the stream has ended, and from another goroutine to stop
+// a Next that is waiting for an event.
+func (stream *Stream) Close() error {
+	if !atomic.CompareAndSwapInt32(&stream.closed, 0, 1) {
+		return nil
+	}
+	stream.cancel()
+	return stream.body.Close()
+}
+
+// streamError turns the body of a refused request, or the data of an "error"
+// event, into the error of the client.
+func streamError(data []byte, statusCode int) *{{ spec.info.title | caseUcfirst }}Error {
+	var parsed map[string]interface{}
+	message := string(data)
+	if json.Unmarshal(data, &parsed) == nil {
+		if value, ok := parsed["message"].(string); ok {
+			message = value
+		}
+		if code, ok := parsed["code"].(float64); ok && statusCode == 0 {
+			statusCode = int(code)
+		}
+	}
+	return &{{ spec.info.title | caseUcfirst }}Error{
+		statusCode: statusCode,
+		message:    message,
+		response:   string(data),
+	}
+}
+
+// Stream calls an API that answers with server-sent events and returns the
+// stream of its events, to be closed by the caller. A request the server
+// refuses is returned as an error, as Call returns it.
+func (client *Client) Stream(method string, path string, headers map[string]interface{}, params map[string]interface{}) (*Stream, error) {
+	stream := &Stream{}
+	resp, err := client.send(method, path, headers, params, stream)
+	if err != nil {
+		if stream.cancel != nil {
+			stream.cancel()
+		}
+		return nil, err
+	}
+
+	stream.body = resp.Body
+	stream.reader = bufio.NewReader(resp.Body)
+	if resp.StatusCode < 300 {
+		return stream, nil
+	}
+
+	defer stream.Close()
+	responseData, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	// The API answers calls without redirecting; a redirect is reported, not followed.
+	if resp.StatusCode < 400 {
+		return nil, &{{ spec.info.title | caseUcfirst }}Error{
+			statusCode: resp.StatusCode,
+			message:    "Redirect to " + resp.Header.Get("location") + " not followed",
+			response:   string(responseData),
+		}
+	}
+	return nil, streamError(responseData, resp.StatusCode)
 }
 
 // ResponseBody returns the raw response body bytes.

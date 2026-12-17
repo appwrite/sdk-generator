@@ -19,6 +19,7 @@ import io.appwrite.models.InputFile
 import io.appwrite.models.Mock
 import io.appwrite.models.Player
 import io.appwrite.models.RealtimeSubscriptionUpdate
+import io.appwrite.models.StreamEvent
 import io.appwrite.services.Bar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import io.appwrite.services.Foo
@@ -27,12 +28,15 @@ import io.appwrite.services.Plaintext
 import io.appwrite.services.Push
 import io.appwrite.services.PushBackgroundStatus
 import io.appwrite.services.Realtime
+import io.appwrite.services.Streams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MultipartBody
 import okhttp3.Response
 import okio.Buffer
@@ -47,6 +51,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.util.concurrent.TimeUnit
 
 data class TestPayload(val response: String)
 
@@ -326,6 +331,60 @@ class ServiceTest {
             } catch (e: AppwriteException) {
                 writeToFile(e.message)
                 writeToFile(e.response)
+            }
+
+            // Streams
+            val streams = Streams(client)
+            val describe = { event: StreamEvent ->
+                if (event.name == "result") {
+                    Mock.from(event.data).result
+                } else {
+                    "${event.name}:${event.data["label"] ?: event.data["data"]}"
+                }
+            }
+
+            // The stream pauses for longer than these timeouts, which must not end it.
+            val http = client.http
+            client.http = http.newBuilder()
+                .readTimeout(1, TimeUnit.SECONDS)
+                .callTimeout(1, TimeUnit.SECONDS)
+                .build()
+            val names = mutableListOf<String>()
+            streams.create("events").collect {
+                names.add(it.name)
+                writeToFile(describe(it))
+            }
+            client.http = http
+
+            // Java cannot suspend, so it collects the same stream through a callback.
+            check(JavaInterop.stream(streams.create("events")) == names)
+
+            try {
+                streams.create("error").collect { writeToFile(describe(it)) }
+            } catch (e: AppwriteException) {
+                writeToFile("${e.message}:${e.code}:${e.type}")
+            }
+
+            try {
+                streams.create("refused").collect { writeToFile(describe(it)) }
+            } catch (e: AppwriteException) {
+                writeToFile("${e.message}:${e.code}")
+            }
+
+            val endless = streams.create("endless")
+            writeToFile(describe(endless.first()))
+            writeToFile(streams.getClosed().result)
+
+            // Cancelled while the collection waits for an event that never comes.
+            withTimeoutOrNull(1000) {
+                streams.create("quiet").collect { writeToFile(describe(it)) }
+            }
+            writeToFile(streams.getClosed().result)
+
+            try {
+                streams.create("dropped").collect { writeToFile(describe(it)) }
+            } catch (e: IOException) {
+                writeToFile("STREAM_DROPPED:passed")
             }
 
             try {

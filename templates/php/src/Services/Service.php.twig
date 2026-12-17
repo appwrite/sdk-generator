@@ -13,6 +13,10 @@ use {{ namespace | caseNamespace }}\Service;
 {% if 'multipart/form-data' in (method | consumes) %}
 {% set needsPart = true %}
 {% endif %}
+{% if (method | streamResponse) and 'EventStream' not in added %}
+use {{ namespace | caseNamespace }}\EventStream;
+{% set added = added|merge(['EventStream']) %}
+{% endif %}
 {% for parameter in (method | parameters('all')) %}
 {% if (parameter | schemaType) == 'file' and 'InputFile' not in added %}
 use {{ namespace | caseNamespace }}\InputFile;

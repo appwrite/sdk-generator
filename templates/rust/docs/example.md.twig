@@ -32,9 +32,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 {% endif %}
 {% endfor %}
 {% set resultType = method | returnType(spec, 'crate') | rustType %}
+{% set result = (method | streamResponse) ? 'let mut stream = ' : (resultType != 'crate::error::Result<()>' ? 'let result = ' : '') %}
 
 {% if (method | parameters('all')) | length == 0 %}
-    {% if resultType != 'crate::error::Result<()>' %}let result = {% endif %}{{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake | overrideIdentifier }}().await?;
+    {{ result }}{{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake | overrideIdentifier }}().await?;
 {% else %}
 {% set arguments = [] %}
 {% for parameter in (method | parameters('all')) %}
@@ -47,13 +48,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 {% endif %}
 {% set arguments = arguments | merge([argument]) %}
 {% endfor %}
-    {% if resultType != 'crate::error::Result<()>' %}let result = {% endif %}{{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake | overrideIdentifier }}(
+    {{ result }}{{ service.name | caseSnake }}.{{ (method | methodName) | caseSnake | overrideIdentifier }}(
         {{ arguments | join("\n        ") | raw }}
     ).await?;
 {% endif %}
 
+{% if (method | streamResponse) %}
+    while let Some(event) = stream.next().await? {
+        println!("{}: {}", event.name, event.data);
+    }
+
+    Ok(())
+{% else %}
     {% if resultType != 'crate::error::Result<()>' %}let _ = result;
 
     {% endif %}Ok(())
+{% endif %}
 }
 ```

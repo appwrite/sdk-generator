@@ -16,6 +16,15 @@ import 'src/enums.dart';
 import 'src/exception.dart';
 import 'src/service.dart';
 import 'src/input_file.dart';
+{% set usesStream = false %}
+{% for service in services %}
+{% for method in (service | operations) %}
+{% if (method | streamResponse) %}{% set usesStream = true %}{% endif %}
+{% endfor %}
+{% endfor %}
+{% if usesStream %}
+import 'src/stream_event.dart';
+{% endif %}
 import 'src/upload_progress.dart';
 import 'models.dart' as models;
 import 'enums.dart' as enums;
@@ -23,6 +32,7 @@ import 'enums.dart' as enums;
 export 'src/response.dart';
 export 'src/client.dart';
 export 'src/exception.dart';
+export 'src/stream_event.dart';
 export 'src/input_file.dart';
 export 'src/upload_progress.dart';
 

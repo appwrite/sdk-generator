@@ -285,6 +285,7 @@ public function getFiles(): array
 | Type mappings for a language | `src/SDK/Language/<Lang>.php` → `getTypeName()` |
 | Available Twig filters | `src/SDK/SDK.php` (around line 62) |
 | Vendor extensions the generator reads | `src/SDK/Extension.php` and `src/SDK/Extension/Appwrite.php`; add a case before reading a new key |
+| Methods that answer with server-sent events | `Language::isStreamResponse()` (a success response of `text/event-stream`) and the `streamResponse` Twig filter; a language gets them only when its `supportsStreams()` returns `true` |
 | Canonical spec parser and DTOs | `utopia-php/openapi` (VCS dependency) |
 | SDK grouping and filtering | `src/SDK/SDK.php` |
 | Generation orchestration | `src/SDK/SDK.php` → `generate()` |

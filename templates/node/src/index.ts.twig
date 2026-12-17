@@ -8,7 +8,7 @@ export {
 {% for service in services %}
 export { {{service.name | caseUcfirst}} } from './services/{{service.name | caseKebab}}';
 {% endfor %}
-export type { Models, Payload, UploadProgress } from './client';
+export type { Models, Payload, StreamEvent, UploadProgress } from './client';
 export type { QueryTypes, QueryTypesList, QueryInput } from './query';
 export { Permission } from './permission';
 export { Role } from './role';
