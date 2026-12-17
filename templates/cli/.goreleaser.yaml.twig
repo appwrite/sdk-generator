@@ -41,8 +41,7 @@ builds:
       - -trimpath
     ldflags:
       # -s -w drop the symbol table and DWARF data. The CLI has no use for a Go
-      # stack trace in a user's terminal, and this is most of the difference
-      # between a ~19 MB and a ~13 MB download.
+      # stack trace in a user's terminal, and dropping them shrinks the download.
       - -s -w
       # The version lives in internal/app, NOT in main. Getting this path wrong
       # does not fail the build -- the linker silently ignores an -X for a
