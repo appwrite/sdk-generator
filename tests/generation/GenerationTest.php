@@ -2077,7 +2077,7 @@ final class GenerationTest extends TestCase
     public static function streamMethods(): Iterator
     {
         foreach (['node' => 'server', 'web' => 'client', 'react-native' => 'client'] as $name => $platform) {
-            yield $name => [$name, $platform, 'src/services/streams.ts', 'create(params: { mode: string }): asyncgenerator<streamevent>;'];
+            yield $name => [$name, $platform, 'src/services/streams.ts', '}): asyncgenerator<streamevent, void, undefined>;'];
         }
         yield 'python' => ['python', 'server', 'appwrite/services/streams.py', ') -> eventstream:'];
         yield 'php' => ['php', 'server', 'src/Appwrite/Services/Streams.php', 'public function create(string $mode): eventstream'];

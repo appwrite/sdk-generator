@@ -502,7 +502,7 @@ class Web extends JS
     public function getReturn(Operation $method, Specification $spec): string
     {
         if ($this->isStreamResponse($method)) {
-            return 'AsyncGenerator<StreamEvent>';
+            return 'AsyncGenerator<StreamEvent, void, undefined>';
         }
 
         $type = $this->getMethodType($method, $spec);
