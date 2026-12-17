@@ -300,12 +300,13 @@ class ClientBrowser extends ClientBase with ClientMixin {
     Map<String, String> headers = const {},
     Map<String, dynamic> params = const {},
   }) {
-    return streamEvents(() {
+    return streamEvents((cancelled) {
       final request = prepareRequest(
         method,
         uri: Uri.parse(_endPoint + path),
         headers: {..._headers!, ...headers},
         params: params,
+        abortTrigger: cancelled,
       );
 
       return _httpClient.send(request);

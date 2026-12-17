@@ -470,10 +470,14 @@ func (h *harness) streams() {
 	refused := h.runExpectingFailure("streams", "create", "--mode", "refused", "--json")
 	fmt.Println(verdict("CLI_STREAM_REFUSED", strings.Contains(refused, "Mock stream refused")))
 
+	dropped := h.runExpectingFailure("streams", "create", "--mode", "dropped", "--json")
+	fmt.Println(verdict("CLI_STREAM_DROPPED", strings.Contains(dropped, "unexpected EOF")))
+
 	// The first event is read while the stream is still open, then the command
-	// is interrupted: it ends cleanly and the server sees the connection close.
+	// is interrupted while the server is silent: it ends cleanly and the server
+	// sees the connection close.
 	first := h.interrupted(func(printed string) bool { return strings.Contains(printed, "\n") },
-		"streams", "create", "--mode", "endless", "--json")
+		"streams", "create", "--mode", "quiet", "--json")
 	fmt.Println(streamEvents(first)[0].describe())
 	fmt.Println(h.value("streams", "get-closed"))
 

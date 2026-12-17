@@ -258,6 +258,31 @@ async fn test_streams(client: &Client) -> Result<(), Box<dyn std::error::Error>>
     drop(stream);
     println!("{}", streams.get_closed().await?.result);
 
+    // Stopped while next() waits for an event that never comes.
+    let quiet = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        let mut stream = streams.create("quiet").await?;
+        while let Some(event) = stream.next().await? {
+            println!("{}", describe_event(&event));
+        }
+        Ok::<(), Box<dyn std::error::Error>>(())
+    });
+    if quiet.await.is_ok() {
+        println!("The quiet stream ended");
+    }
+    println!("{}", streams.get_closed().await?.result);
+
+    let mut stream = streams.create("dropped").await?;
+    loop {
+        match stream.next().await {
+            Ok(Some(event)) => println!("{}", describe_event(&event)),
+            Ok(None) => break,
+            Err(_) => {
+                println!("STREAM_DROPPED:passed");
+                break;
+            },
+        }
+    }
+
     Ok(())
 }
 

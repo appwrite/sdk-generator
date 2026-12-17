@@ -379,14 +379,12 @@ class Client
     /**
      * Stream
      *
-     * Make an API call to an endpoint that answers with server-sent events,
-     * and yield each event as it arrives. Ending the loop early closes the
-     * connection.
+     * Make an API call to an endpoint that answers with server-sent events.
+     * The request is sent when the returned stream is read.
      *
      * A transport passed to the constructor is read to the end first: PSR-18
      * hands over a response only once it is complete.
      *
-     * @return \Generator<int, StreamEvent>
      * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
      */
     public function stream(
@@ -394,8 +392,20 @@ class Client
         string $path = '',
         array $headers = [],
         array $params = []
-    ): \Generator {
+    ): EventStream {
         $request = $this->createRequest($method, $path, $headers, $params);
+
+        return new EventStream(fn (EventStream $stream): \Generator => $this->readEvents($request, $stream));
+    }
+
+    /**
+     * Send a request and yield each event of its response as it arrives.
+     *
+     * @return \Generator<int, StreamEvent>
+     * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
+     */
+    private function readEvents(RequestInterface $request, EventStream $stream): \Generator
+    {
         $response = null;
         $body = '';
         $buffer = '';
@@ -403,7 +413,7 @@ class Client
         $data = [];
 
         try {
-            foreach ($this->receive($request) as [$response, $chunk]) {
+            foreach ($this->receive($request, $stream) as [$response, $chunk]) {
                 if ($response->getStatusCode() >= 300) {
                     $body .= $chunk;
                     continue;
@@ -472,8 +482,9 @@ class Client
      *
      * @return \Generator<int, array{ResponseInterface, string}>
      * @throws ClientExceptionInterface
+     * @throws {{ namespace | split('\\') | last | caseUcfirst}}Exception
      */
-    private function receive(RequestInterface $request): \Generator
+    private function receive(RequestInterface $request, EventStream $stream): \Generator
     {
         if ($this->transport instanceof ClientInterface) {
             $response = $this->transport->sendRequest($request);
@@ -483,24 +494,32 @@ class Client
             return;
         }
 
-        $stopped = false;
+        $expired = false;
         $response = null;
         $received = false;
+        $timeout = $this->timeout ?? 0;
+        $deadline = microtime(true) + $timeout;
 
         // The transfer runs in a fiber that pauses with each part of the body.
         // It has its own connection: the shared one is busy until the fiber ends.
         $client = $this->createHttpClient([
             CURLOPT_NOPROGRESS => false,
             // cURL asks between reads whether to go on, which is how a transfer ends early.
-            CURLOPT_XFERINFOFUNCTION => static function () use (&$stopped): int {
-                return (int) $stopped;
+            CURLOPT_XFERINFOFUNCTION => static function (\CurlHandle $handle) use ($stream, $timeout, $deadline, &$expired): int {
+                // The timeout bounds the wait for the response to start, not the stream itself.
+                $expired = $timeout > 0 && microtime(true) > $deadline && curl_getinfo($handle, CURLINFO_RESPONSE_CODE) === 0;
+
+                return (int) ($expired || $stream->isClosed());
             },
         ])->withTimeout(0);
-        $fiber = new \Fiber(static function () use ($client, $request, &$response): void {
+        $fiber = new \Fiber(static function () use ($client, $request, $stream, &$response): void {
             $client->stream(
                 $request,
-                static function (string $chunk): void {
-                    \Fiber::suspend($chunk);
+                static function (string $chunk) use ($stream): void {
+                    // cURL may hand over what it has already read before it asks whether to go on.
+                    if (!$stream->isClosed()) {
+                        \Fiber::suspend($chunk);
+                    }
                 },
                 static function (ResponseInterface $headers) use (&$response): void {
                     $response = $headers;
@@ -518,9 +537,17 @@ class Client
             if (!$received) {
                 yield [$response, ''];
             }
+        } catch (ClientExceptionInterface $e) {
+            if ($expired) {
+                throw new {{ namespace | split('\\') | last | caseUcfirst}}Exception('Timed out after ' . $timeout . ' seconds waiting for the response to start', CURLE_OPERATION_TIMEDOUT);
+            }
+
+            if (!$stream->isClosed()) {
+                throw $e;
+            }
         } finally {
             if (!$fiber->isTerminated()) {
-                $stopped = true;
+                $stream->close();
 
                 try {
                     $fiber->resume();

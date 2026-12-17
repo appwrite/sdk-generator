@@ -224,6 +224,11 @@ class Swift extends Language
             ],
             [
                 'scope'         => 'default',
+                'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/EventStream.swift',
+                'template'      => 'swift/Sources/EventStream.swift.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => '/Sources/{{ spec.info.title | caseUcfirst}}/Models/StreamEvent.swift',
                 'template'      => 'swift/Sources/Models/StreamEvent.swift.twig',
             ],
@@ -568,7 +573,7 @@ class Swift extends Language
     protected function getReturnType(Operation $method, Specification $spec, string $generic = 'T'): string
     {
         if ($this->isStreamResponse($method)) {
-            return 'AsyncThrowingStream<StreamEvent, Swift.Error>';
+            return 'EventStream';
         }
 
         $methodType = $this->getMethodType($method, $spec);

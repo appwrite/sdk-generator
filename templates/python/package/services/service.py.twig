@@ -1,12 +1,12 @@
 from ..service import Service
 from urllib.parse import quote
 {% set hasStream = false %}{% for method in (service | operations) %}{% if (method | streamResponse) %}{% set hasStream = true %}{% endif %}{% endfor %}
-from typing import Any, Dict, {% if hasStream %}Iterator, {% endif %}List, Optional, Union{% set hasGenericModel = false %}{% for method in (service | operations) %}{% if (method | responseModel) and (method | responseModel) != 'any' and (method | responseModel) | hasGenericType(spec) %}{% set hasGenericModel = true %}{% endif %}{% endfor %}{% if hasGenericModel %}, Type, TypeVar{% endif %}
+from typing import Any, Dict, List, Optional, Union{% set hasGenericModel = false %}{% for method in (service | operations) %}{% if (method | responseModel) and (method | responseModel) != 'any' and (method | responseModel) | hasGenericType(spec) %}{% set hasGenericModel = true %}{% endif %}{% endfor %}{% if hasGenericModel %}, Type, TypeVar{% endif %}
 
-from ..exception import AppwriteException
 {% if hasStream %}
-from ..stream_event import StreamEvent
+from ..event_stream import EventStream
 {% endif %}
+from ..exception import AppwriteException
 from {{ namespace | caseSnake }}.utils.deprecated import deprecated
 {% set added = [] %}
 {% for method in (service | operations) %}
@@ -99,7 +99,7 @@ class {{ service.name | caseUcfirst }}(Service):
 {% endif %}
 {% set returnType %}
 {% if (method | streamResponse) %}
-Iterator[StreamEvent]
+EventStream
 {% elseif (method | methodType) == 'webAuth' %}
 str
 {% elseif (method | methodType) == 'location' %}
@@ -146,7 +146,7 @@ Dict[str, Any]
 
 {% endif %}{% endif %}        Returns
         -------
-{% if (method | streamResponse) %}        Iterator[StreamEvent]
+{% if (method | streamResponse) %}        EventStream
             Events of the response, each as it arrives
 {% elseif (method | methodType) == 'webAuth' %}        str
             Authentication response as a string

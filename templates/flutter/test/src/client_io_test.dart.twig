@@ -286,6 +286,7 @@ void main() {
     var contentType = 'text/event-stream';
     var pieces = <List<int>>[];
     var ends = true;
+    var responds = true;
 
     // A bare socket, so each piece of the body is its own read on the client
     // and the test sees the client close the connection.
@@ -293,6 +294,7 @@ void main() {
       status = '200 OK';
       contentType = 'text/event-stream';
       ends = true;
+      responds = true;
       closed = Completer<void>();
       events = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       events.listen((socket) {
@@ -303,6 +305,9 @@ void main() {
               return;
             }
             answered = true;
+            if (!responds) {
+              return;
+            }
             request = latin1.decode(bytes);
             socket.write(
               'HTTP/1.1 $status\r\n'
@@ -407,6 +412,18 @@ void main() {
               .having((error) => error.type, 'type', 'general_refused'),
         ),
       );
+    });
+
+    test('closes the connection when cancelled before the response', () async {
+      responds = false;
+
+      final subscription = client
+          .stream(HttpMethod.post, path: '/events')
+          .listen(null);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await subscription.cancel();
+
+      await closed.future.timeout(const Duration(seconds: 5));
     });
 
     test('closes the connection when the subscription is cancelled', () async {

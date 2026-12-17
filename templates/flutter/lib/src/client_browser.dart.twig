@@ -348,7 +348,7 @@ class ClientBrowser extends ClientBase with ClientMixin {
     Map<String, String> headers = const {},
     Map<String, dynamic> params = const {},
   }) {
-    return streamEvents(() async {
+    return streamEvents((cancelled) async {
       await init();
 
       _httpClient.withCredentials = true;
@@ -358,6 +358,7 @@ class ClientBrowser extends ClientBase with ClientMixin {
         uri: Uri.parse(_endPoint + path),
         headers: {..._headers!, ...headers},
         params: params,
+        abortTrigger: cancelled,
       );
 
       return _httpClient.send(request);

@@ -344,15 +344,13 @@ open class Client {
     ///
     /// Call an endpoint that responds with server-sent events
     ///
-    /// The request is sent as `call` sends it, and each event is yielded as it arrives.
-    /// The connection is closed when the stream ends, when it is released, as on leaving the loop
-    /// that reads it, or when the task that reads it is cancelled.
+    /// The request is sent when the returned stream is read, and each event is returned as it arrives.
     ///
     /// @param String method
     /// @param String path
     /// @param Dictionary<String, Any?> params
     /// @param Dictionary<String, String> headers
-    /// @return AsyncThrowingStream<StreamEvent, Swift.Error>
+    /// @return EventStream
     /// @throws Exception while the stream is read, when the request is refused or the stream sends an `error` event
     ///
     open func stream(
@@ -360,47 +358,28 @@ open class Client {
         path: String = "",
         headers: [String: String] = [:],
         params: [String: Any?] = [:]
-    ) -> AsyncThrowingStream<StreamEvent, Swift.Error> {
-        return AsyncThrowingStream { continuation in
-            let request: HTTPClientRequest
-            do {
-                request = try prepareRequest(
-                    method: method,
-                    path: path,
-                    headers: headers,
-                    params: params
-                )
-            } catch {
-                return continuation.finish(throwing: error)
+    ) -> EventStream {
+        return EventStream { [self] in
+            let request = try prepareRequest(
+                method: method,
+                path: path,
+                headers: headers,
+                params: params
+            )
+
+            // The time limit is for the response to start. The events may take as long as they need.
+            let response = try await httpForStream.execute(
+                request,
+                timeout: .seconds(30)
+            )
+
+            guard response.status.code < 300 else {
+                // Refused, so there is no stream: read as a call reads it, which throws the error.
+                let _: Bool = try await read(response)
+                return nil
             }
 
-            let http = httpForStream
-            let task = Task {
-                do {
-                    // The time limit is for the response to start. The events may take as long as they need.
-                    let response = try await http.execute(
-                        request,
-                        timeout: .seconds(30)
-                    )
-
-                    guard response.status.code < 300 else {
-                        // Refused, so there is no stream: read as a call reads it, which throws the error.
-                        let _: Bool = try await read(response)
-                        return continuation.finish()
-                    }
-
-                    var parser = StreamEventParser()
-                    for try await buffer in response.body {
-                        try parser.read(buffer.readableBytesView) { continuation.yield($0) }
-                    }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-
-            // Cancelling the request closes the connection.
-            continuation.onTermination = { _ in task.cancel() }
+            return response.body
         }
     }
 

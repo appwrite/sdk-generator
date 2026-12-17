@@ -349,12 +349,13 @@ class ClientIO extends ClientBase with ClientMixin {
     Map<String, String> headers = const {},
     Map<String, dynamic> params = const {},
   }) {
-    return streamEvents(() {
+    return streamEvents((cancelled) {
       final request = prepareRequest(
         method,
         uri: Uri.parse(_endPoint + path),
         headers: {..._headers!, ...headers},
         params: params,
+        abortTrigger: cancelled,
       );
       // Not followed: a redirect would carry the API key wherever it points.
       request.followRedirects = false;

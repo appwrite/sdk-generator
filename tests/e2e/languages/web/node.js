@@ -268,11 +268,28 @@ async function start() {
         console.log(`${error.message}:${error.code}`);
     }
 
-    for await (const event of streams.create('endless')) {
+    const held = streams.create('endless');
+    for await (const event of held) {
         console.log(describe(event));
         break;
     }
     console.log((await streams.getClosed()).result);
+
+    // Stopped from outside the loop, which waits for an event that never comes.
+    const waiting = streams.create('quiet');
+    for await (const event of waiting) {
+        console.log(describe(event));
+        setTimeout(() => waiting.return(), 200);
+    }
+    console.log((await streams.getClosed()).result);
+
+    try {
+        for await (const event of streams.create('dropped')) {
+            console.log(describe(event));
+        }
+    } catch (error) {
+        console.log('STREAM_DROPPED:passed');
+    }
 
     try {
         client.setEndpoint("htp://cloud.appwrite.io/v1");

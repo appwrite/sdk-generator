@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 from urllib.parse import quote
 from .input_file import InputFile
+from .event_stream import EventStream
 from .exception import {{spec.info.title | caseUcfirst}}Exception
 from .encoders.value_class_encoder import ValueClassEncoder
 from .query import Query
@@ -165,12 +166,15 @@ class Client:
 
     def stream(self, method, path='', headers=None, params=None):
         """
-        Call an endpoint that answers with server-sent events and yield each event as it arrives.
-        Closing the generator, or leaving it unfinished, closes the connection.
+        Call an endpoint that answers with server-sent events. The request is sent when the first event is read.
         """
+        return EventStream(lambda stream: self._read_events(stream, method, path, headers, params))
+
+    def _read_events(self, stream, method, path, headers, params):
         response = None
         try:
             response = self._send(method, path, headers, params, stream=True)
+            stream._response = response
 
             if 300 <= response.status_code < 400:
                 message = f"Redirect to {response.headers.get('Location', '')} not followed"
@@ -183,6 +187,9 @@ class Client:
             name = ''
             data = []
             for chunk in response.iter_content(chunk_size=None):
+                if stream.closed:
+                    return
+
                 buffer += chunk
                 *lines, buffer = buffer.split(b'\n')
 
@@ -212,6 +219,9 @@ class Client:
                     elif field == 'data':
                         data.append(value)
         except requests.RequestException as e:
+            if stream.closed:
+                return
+
             raise {{spec.info.title | caseUcfirst}}Exception(e)
         finally:
             if response is not None:

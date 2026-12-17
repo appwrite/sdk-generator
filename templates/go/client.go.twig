@@ -624,13 +624,23 @@ func (client *Client) send(method string, path string, headers map[string]interf
 		stream.cancel = cancel
 		// The timeout of the client bounds the wait for the response to
 		// start. The stream that follows may stay quiet for longer.
-		if httpClient.Timeout > 0 {
-			defer time.AfterFunc(httpClient.Timeout, cancel).Stop()
-		}
+		timeout := httpClient.Timeout
 		unbounded := *httpClient
 		unbounded.Timeout = 0
 		httpClient = &unbounded
 		req = req.WithContext(ctx)
+
+		if timeout > 0 {
+			timer := time.AfterFunc(timeout, cancel)
+			resp, err := httpClient.Do(req)
+			if timer.Stop() {
+				return resp, err
+			}
+			if err == nil {
+				resp.Body.Close()
+			}
+			return nil, fmt.Errorf("no response within %s: %w", timeout, context.DeadlineExceeded)
+		}
 	}
 
 	// Make request

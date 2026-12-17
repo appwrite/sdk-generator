@@ -23,6 +23,7 @@ import io.appwrite.services.Plaintext
 import io.appwrite.services.Streams
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MultipartBody
 import okhttp3.Response
 import okio.Buffer
@@ -276,8 +277,21 @@ class ServiceTest {
                 writeToFile("${e.message}:${e.code}")
             }
 
-            writeToFile(describe(streams.create("endless").first()))
+            val endless = streams.create("endless")
+            writeToFile(describe(endless.first()))
             writeToFile(streams.getClosed().result)
+
+            // Cancelled while the collection waits for an event that never comes.
+            withTimeoutOrNull(1000) {
+                streams.create("quiet").collect { writeToFile(describe(it)) }
+            }
+            writeToFile(streams.getClosed().result)
+
+            try {
+                streams.create("dropped").collect { writeToFile(describe(it)) }
+            } catch (e: IOException) {
+                writeToFile("STREAM_DROPPED:passed")
+            }
 
             try {
                 client.setEndpoint("htp://cloud.appwrite.io/v1")

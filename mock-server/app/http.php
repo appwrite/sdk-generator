@@ -1063,7 +1063,7 @@ App::post('/v1/mock/tests/streams')
     ->label('scope', 'public')
     ->param('mode', '', new Text(16), 'Stream scenario')
     ->inject('response')
-    ->action(function (string $mode, UtopiaSwooleResponse $response) {
+    ->action(function (string $mode, UtopiaSwooleResponse $response) use ($adapter) {
         if ($mode === 'refused') {
             throw new Exception(Exception::GENERAL_MOCK, 'Mock stream refused');
         }
@@ -1078,7 +1078,7 @@ App::post('/v1/mock/tests/streams')
                 "event: error\ndata: {\"message\":\"Mock stream error\",\"code\":503,\"type\":\"general_mock\"}\n\n",
                 "event: progress\ndata: {\"label\":\"unreachable\"}\n\n",
             ],
-            'endless' => [],
+            'endless', 'quiet', 'dropped' => [],
             default => [
                 ": stream\n\nid: 1\nevent: progress\ndata: {\"label\":\"start\"}\n\n",
                 // Sent after a pause longer than the request timeout the drivers set.
@@ -1103,6 +1103,30 @@ App::post('/v1/mock/tests/streams')
             return;
         }
 
+        // One event and then silence, so a client that stops is one that stopped waiting.
+        if ($mode === 'quiet') {
+            @\unlink(APP_STREAM_CLOSED);
+            $response->chunk("event: tick\ndata: {\"label\":\"1\"}\n\n");
+            for ($wait = 1; $wait <= 400; $wait++) {
+                if (!$adapter->getNative()->exists($response->getSwooleResponse()->fd)) {
+                    \touch(APP_STREAM_CLOSED);
+                    return;
+                }
+                \usleep(50_000);
+            }
+            $response->end();
+            return;
+        }
+
+        // The connection is lost after one event, without the end of the response.
+        if ($mode === 'dropped') {
+            $response->chunk("event: tick\ndata: {\"label\":\"1\"}\n\n");
+            // A browser throws away what it has not handed over yet when a connection is lost.
+            \usleep(200_000);
+            $response->getSwooleResponse()->close();
+            return;
+        }
+
         foreach ($pieces as $index => $piece) {
             if ($index > 0) {
                 \usleep($mode === 'events' && $index === 1 ? 1_200_000 : 50_000);
@@ -1111,7 +1135,7 @@ App::post('/v1/mock/tests/streams')
         }
     });
 
-// Passes once the client has closed the connection of the last endless stream.
+// Passes once the client has closed the connection of the last endless or quiet stream.
 App::get('/v1/mock/tests/streams/closed')
     ->desc('Get stream closed')
     ->groups(['mock'])

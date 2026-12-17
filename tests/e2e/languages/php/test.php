@@ -348,11 +348,37 @@ try {
     echo "{$e->getMessage()}:{$e->getCode()}\n";
 }
 
-foreach ($streams->create('endless') as $event) {
+$stream = $streams->create('endless');
+foreach ($stream as $event) {
     echo "{$describe($event)}\n";
     break;
 }
 echo "{$streams->getClosed()->result}\n";
+
+// A stream is read once, and closing it again does nothing.
+$stream->close();
+try {
+    foreach ($stream as $event) {
+        echo "{$describe($event)}\n";
+    }
+    echo "STREAM_READ_TWICE:failed\n";
+} catch (AppwriteException) {
+}
+
+$stream = $streams->create('quiet');
+foreach ($stream as $event) {
+    echo "{$describe($event)}\n";
+    $stream->close();
+}
+echo "{$streams->getClosed()->result}\n";
+
+try {
+    foreach ($streams->create('dropped') as $event) {
+        echo "{$describe($event)}\n";
+    }
+} catch (AppwriteException) {
+    echo "STREAM_DROPPED:passed\n";
+}
 
 try {
     $client->setEndpoint("htp://cloud.appwrite.io/v1");

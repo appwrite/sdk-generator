@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -263,12 +264,42 @@ namespace AppwriteTests
                 TestContext.WriteLine($"{e.Message}:{e.Code}");
             }
 
-            await foreach (var streamEvent in streams.Create("endless"))
+            var endless = streams.Create("endless");
+            await foreach (var streamEvent in endless)
             {
                 TestContext.WriteLine(Describe(streamEvent));
                 break;
             }
+            // Disposing the response alone would keep the connection for two more seconds.
+            var closing = System.Diagnostics.Stopwatch.StartNew();
             TestContext.WriteLine((await streams.GetClosed()).Result);
+            Assert.That(closing.ElapsedMilliseconds, Is.LessThan(1500), "The connection was closed late");
+
+            // Cancelled while the loop waits for an event that never comes.
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            try
+            {
+                await foreach (var streamEvent in streams.Create("quiet", cancellation.Token))
+                {
+                    TestContext.WriteLine(Describe(streamEvent));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            TestContext.WriteLine((await streams.GetClosed()).Result);
+
+            try
+            {
+                await foreach (var streamEvent in streams.Create("dropped"))
+                {
+                    TestContext.WriteLine(Describe(streamEvent));
+                }
+            }
+            catch (Exception)
+            {
+                TestContext.WriteLine("STREAM_DROPPED:passed");
+            }
 
             try
             {

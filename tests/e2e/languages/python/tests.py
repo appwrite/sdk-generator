@@ -17,6 +17,7 @@ from appwrite.models.player import Player
 from appwrite.models.mock import Mock
 
 import os.path
+from threading import Timer
 
 client = Client()
 foo = Foo(client)
@@ -200,10 +201,25 @@ try:
 except AppwriteException as e:
     print(f'{e.message}:{e.code}')
 
-for event in streams.create('endless'):
+stream = streams.create('endless')
+for event in stream:
     print(describe(event))
     break
 print(streams.get_closed().result)
+
+# Closed from another thread, while the loop waits for an event that never comes.
+stream = streams.create('quiet')
+Timer(1, stream.close).start()
+with stream:
+    for event in stream:
+        print(describe(event))
+print(streams.get_closed().result)
+
+try:
+    for event in streams.create('dropped'):
+        print(describe(event))
+except AppwriteException:
+    print('STREAM_DROPPED:passed')
 
 try:
     client.set_endpoint("htp://cloud.appwrite.io/v1")

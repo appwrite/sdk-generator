@@ -107,6 +107,9 @@ impl EventStream {
     /// Wait for the next event. It is `None` once the server has ended the
     /// stream. A failed connection and an `error` event of the server are
     /// returned as an error, and end the stream too.
+    ///
+    /// Dropping the returned future loses no event, so it can be used with
+    /// `tokio::select!` and `tokio::time::timeout`.
     pub async fn next(&mut self) -> Result<Option<StreamEvent>> {
         loop {
             // Lines that have arrived are read before waiting for more.

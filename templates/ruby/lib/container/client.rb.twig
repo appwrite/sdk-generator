@@ -135,6 +135,7 @@ module {{ spec.info.title | caseUcfirst }}
 
         # Send the HTTP request to an endpoint that answers with server-sent events,
         # and yield each event as it arrives. Leaving the block closes the connection.
+        # An enumerator sends the request each time it is read.
         #
         # @param [String] method The HTTP method for the request
         # @param [String] path The path for the request
@@ -148,8 +149,7 @@ module {{ spec.info.title | caseUcfirst }}
             method:,
             path: '',
             headers: {},
-            params: {},
-            &block
+            params: {}
         )
             unless block_given?
                 return to_enum(:stream, method: method, path: path, headers: headers, params: params)
@@ -161,25 +161,36 @@ module {{ spec.info.title | caseUcfirst }}
             uri = URI.parse(@endpoint + path + ((method == "GET" && params.length) ? separator + encode(params) : ''))
 
             http, payload, headers = prepare(method, uri, headers, params)
-            # A quiet stream only carries a comment now and then, so no pause ends it.
-            http.read_timeout = nil
+            # Net::HTTP sends a GET again when its connection is lost, which would start the stream over.
+            http.max_retries = 0
             request = Net::HTTPGenericRequest.new(method, true, true, uri.request_uri, headers)
+            yielding = false
 
             begin
                 http.start do
                     http.request(request, payload) do |response|
+                        # A quiet stream only carries a comment now and then, so no pause ends it.
+                        http.read_timeout = nil
+
                         if response.is_a?(Net::HTTPRedirection)
                             raise {{spec.info.title | caseUcfirst}}::Exception.new("Redirect to #{response['location']} not followed", response.code, nil, response.body)
                         end
 
                         raise stream_error(response.body.to_s, response.code) if response.code.to_i >= 400
 
-                        read_events(response, &block)
+                        read_events(response) do |event|
+                            yielding = true
+                            yield event
+                            yielding = false
+                        end
                     end
                 end
             rescue {{spec.info.title | caseUcfirst}}::Exception
                 raise
             rescue => error
+                # An error of the block is the caller's own, not a failed request.
+                raise if yielding
+
                 raise {{spec.info.title | caseUcfirst}}::Exception.new(error.message)
             end
 

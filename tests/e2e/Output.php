@@ -265,7 +265,9 @@ final class Output
     // data over two lines, an event without a name whose data is not JSON, lines and a UTF-8
     // character split between reads, a pause longer than the request timeout, and the last
     // event read as the response model. Then an `error` event thrown mid-stream, a request
-    // refused before the stream starts, and a stream left early, which the server sees close.
+    // refused before the stream starts, and two streams stopped early, which the server sees
+    // close: one by leaving the loop while the stream is still held in a variable, one by
+    // closing it while the server is silent. Last a connection lost mid-stream, which throws.
     public const array STREAM_RESPONSES = [
         'progress:start',
         'progress:café',
@@ -276,11 +278,15 @@ final class Output
         'Mock stream refused:400',
         'tick:1',
         'GET:/v1/mock/tests/streams/closed:passed',
+        'tick:1',
+        'GET:/v1/mock/tests/streams/closed:passed',
+        'tick:1',
+        'STREAM_DROPPED:passed',
     ];
 
     // The CLI prints a stream as it arrives: one JSON object per event with --json, the events
-    // before an `error` event and then a failed command, a refused request as a failed command,
-    // an interrupt that closes the connection, and without --json each event under its name,
+    // before an `error` event and then a failed command, a refused request and a lost connection
+    // as failed commands, an interrupt that closes the connection, and without --json each event under its name,
     // with text joined as it was sent while the stream is open.
     public const array CLI_STREAM_RESPONSES = [
         'progress:start',
@@ -290,6 +296,7 @@ final class Output
         'progress:start',
         'CLI_STREAM_ERROR:passed',
         'CLI_STREAM_REFUSED:passed',
+        'CLI_STREAM_DROPPED:passed',
         'tick:1',
         'GET:/v1/mock/tests/streams/closed:passed',
         'CLI_STREAM_TEXT:passed',

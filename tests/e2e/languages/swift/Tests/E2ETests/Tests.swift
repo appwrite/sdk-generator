@@ -279,11 +279,32 @@ class Tests: XCTestCase {
             print("\(error.message):\(error.code ?? 0)")
         }
 
-        for try await event in streams.create(mode: "endless") {
+        let endless = streams.create(mode: "endless")
+        for try await event in endless {
             print(describe(event))
             break
         }
         print(try await streams.getClosed().result)
+        withExtendedLifetime(endless) {}
+
+        // Cancelled while the loop waits for an event that never comes.
+        let quiet = Task {
+            for try await event in streams.create(mode: "quiet") {
+                print(describe(event))
+            }
+        }
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        quiet.cancel()
+        _ = await quiet.result
+        print(try await streams.getClosed().result)
+
+        do {
+            for try await event in streams.create(mode: "dropped") {
+                print(describe(event))
+            }
+        } catch {
+            print("STREAM_DROPPED:passed")
+        }
 
         try! await general.empty()
 

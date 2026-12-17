@@ -244,6 +244,11 @@ class Python extends Language
             ],
             [
                 'scope' => 'default',
+                'destination' => '{{ namespace | caseSnake}}/event_stream.py',
+                'template' => 'python/package/event_stream.py.twig',
+            ],
+            [
+                'scope' => 'default',
                 'destination' => '{{ namespace | caseSnake}}/stream_event.py',
                 'template' => 'python/package/stream_event.py.twig',
             ],

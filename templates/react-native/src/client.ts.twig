@@ -991,21 +991,42 @@ class Client {
 
     /**
      * Call an endpoint that answers with server-sent events, and yield each
-     * event as it arrives. Leaving the loop closes the connection.
+     * event as it arrives. The request is sent when the first event is read.
+     * Leaving the loop closes the connection, and so does calling `return()`,
+     * also while the loop waits for an event.
      *
      * @throws {{ '{' }}{{spec.info.title | caseUcfirst}}Exception} When the request is refused, or the stream sends an `error` event
      */
-    async *stream(
+    stream(
         method: string,
         url: URL,
         headers: Headers = {},
         params: Payload = {},
     ): AsyncGenerator<StreamEvent, void, undefined> {
-        const options = this.prepareRequest(method, url, headers, params);
-
         // React Native's fetch hands over a response once it is complete, so
         // the stream is read off a request whose text grows as events arrive.
         const request = new XMLHttpRequest();
+        const events = this.readEvents(method, url, headers, params, request);
+        const end = events.return.bind(events);
+
+        // A generator queues return() behind a read that waits for the next
+        // event, so the request is ended first.
+        events.return = (value) => {
+            request.abort();
+            return end(value);
+        };
+
+        return events;
+    }
+
+    private async *readEvents(
+        method: string,
+        url: URL,
+        headers: Headers,
+        params: Payload,
+        request: XMLHttpRequest,
+    ): AsyncGenerator<StreamEvent, void, undefined> {
+        const options = this.prepareRequest(method, url, headers, params);
         let ended = false;
         let failed = false;
         let signal = false;

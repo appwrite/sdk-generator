@@ -337,6 +337,40 @@ func testStreams(clt client.Client) {
 		return
 	}
 	fmt.Printf("%s\n", closed.Result)
+
+	// Closed from another goroutine, while Next waits for an event that never comes.
+	stream, err = streams.Create("quiet")
+	if err != nil {
+		fmt.Printf("streams.Create => error %v", err)
+		return
+	}
+	time.AfterFunc(time.Second, func() { stream.Close() })
+	for stream.Next() {
+		fmt.Println(describeEvent(stream.Event()))
+	}
+	if stream.Err() != nil {
+		fmt.Printf("stream.Err => error %v", stream.Err())
+		return
+	}
+	closed, err = streams.GetClosed()
+	if err != nil {
+		fmt.Printf("streams.GetClosed => error %v", err)
+		return
+	}
+	fmt.Printf("%s\n", closed.Result)
+
+	stream, err = streams.Create("dropped")
+	if err != nil {
+		fmt.Printf("streams.Create => error %v", err)
+		return
+	}
+	defer stream.Close()
+	for stream.Next() {
+		fmt.Println(describeEvent(stream.Event()))
+	}
+	if stream.Err() != nil {
+		fmt.Println("STREAM_DROPPED:passed")
+	}
 }
 
 func printStream(stream *client.Stream, err error) {

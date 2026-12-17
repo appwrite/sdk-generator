@@ -16,12 +16,17 @@ mixin ClientMixin {
     required Uri uri,
     required Map<String, String> headers,
     required Map<String, dynamic> params,
+    Future<void>? abortTrigger,
   }) {
     params = <String, dynamic>{
       for (final entry in params.entries) entry.key: _flattenValue(entry.value),
     };
 
-    http.BaseRequest request = http.Request(method.name(), uri);
+    http.BaseRequest request = http.AbortableRequest(
+      method.name(),
+      uri,
+      abortTrigger: abortTrigger,
+    );
     if (headers['content-type'] == 'multipart/form-data') {
       request = http.MultipartRequest(method.name(), uri);
       if (params.isNotEmpty) {
@@ -78,7 +83,11 @@ mixin ClientMixin {
         queryParameters: {...uri.queryParameters, ...params},
         port: uri.port,
       );
-      request = http.Request(method.name(), uri);
+      request = http.AbortableRequest(
+        method.name(),
+        uri,
+        abortTrigger: abortTrigger,
+      );
     } else {
       (request as http.Request).body = jsonEncode(params);
     }
@@ -169,13 +178,14 @@ mixin ClientMixin {
   /// Reads the response to [send] as server-sent events.
   ///
   /// Nothing is sent before the stream is listened to, and cancelling the
-  /// subscription closes the connection.
+  /// subscription closes the connection. The future given to [send] completes
+  /// then, to abort a request that has no response yet.
   Stream<StreamEvent> streamEvents(
-    Future<http.StreamedResponse> Function() send,
+    Future<http.StreamedResponse> Function(Future<void> cancelled) send,
   ) {
     late final StreamController<StreamEvent> controller;
     StreamSubscription<String>? subscription;
-    var cancelled = false;
+    final cancelled = Completer<void>();
     var buffer = '';
     var name = '';
     var data = <String>[];
@@ -242,8 +252,8 @@ mixin ClientMixin {
 
     Future<void> start() async {
       try {
-        final response = await send();
-        if (cancelled) {
+        final response = await send(cancelled.future);
+        if (cancelled.isCompleted) {
           // Cancelled while the request was on its way: let the connection go.
           await response.stream.listen(null).cancel();
           return;
@@ -273,7 +283,9 @@ mixin ClientMixin {
       onPause: () => subscription?.pause(),
       onResume: () => subscription?.resume(),
       onCancel: () {
-        cancelled = true;
+        if (subscription == null) {
+          cancelled.complete();
+        }
         return subscription?.cancel();
       },
     );

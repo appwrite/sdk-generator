@@ -1,0 +1,75 @@
+import AsyncHTTPClient
+import NIO
+
+/// The events of a streamed response, read with `for try await`.
+///
+/// The request is sent when the loop starts, so each loop sends its own. The connection is closed when
+/// the loop ends for any reason: the stream is over, the loop is left early, an error is thrown, or the
+/// task it runs in is cancelled.
+public struct EventStream: AsyncSequence {
+
+    public typealias Element = StreamEvent
+
+    private let open: () async throws -> HTTPClientResponse.Body?
+
+    /// - Parameter open: Sends the request and returns the body of the response, or throws why it was refused
+    init(open: @escaping () async throws -> HTTPClientResponse.Body?) {
+        self.open = open
+    }
+
+    public func makeAsyncIterator() -> AsyncIterator {
+        return AsyncIterator(open: open)
+    }
+
+    public struct AsyncIterator: AsyncIteratorProtocol {
+
+        private let open: () async throws -> HTTPClientResponse.Body?
+
+        private var isOpened = false
+
+        // Letting go of the body closes the connection.
+        private var body: HTTPClientResponse.Body.AsyncIterator?
+
+        private var parser = StreamEventParser()
+
+        private var events: [StreamEvent] = []
+
+        private var failure: Swift.Error?
+
+        init(open: @escaping () async throws -> HTTPClientResponse.Body?) {
+            self.open = open
+        }
+
+        /// Waits for the next event.
+        ///
+        /// - Throws: {{ spec.info.title | caseUcfirst }}Error when the request is refused or the server sent an `error` event
+        /// - Returns: The event, or `nil` once the stream is over
+        public mutating func next() async throws -> StreamEvent? {
+            if !isOpened {
+                isOpened = true
+                body = try await open()?.makeAsyncIterator()
+            }
+
+            while events.isEmpty {
+                if let failure = failure {
+                    self.failure = nil
+                    throw failure
+                }
+
+                do {
+                    guard let buffer = try await body?.next() else {
+                        body = nil
+                        return nil
+                    }
+                    try parser.read(buffer.readableBytesView) { events.append($0) }
+                } catch {
+                    // The events that came before it are read first.
+                    failure = error
+                    body = nil
+                }
+            }
+
+            return events.removeFirst()
+        }
+    }
+}

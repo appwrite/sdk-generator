@@ -2079,8 +2079,8 @@ final class GenerationTest extends TestCase
         foreach (['node' => 'server', 'web' => 'client', 'react-native' => 'client'] as $name => $platform) {
             yield $name => [$name, $platform, 'src/services/streams.ts', 'create(params: { mode: string }): asyncgenerator<streamevent>;'];
         }
-        yield 'python' => ['python', 'server', 'appwrite/services/streams.py', ') -> iterator[streamevent]:'];
-        yield 'php' => ['php', 'server', 'src/Appwrite/Services/Streams.php', 'public function create(string $mode): \generator'];
+        yield 'python' => ['python', 'server', 'appwrite/services/streams.py', ') -> eventstream:'];
+        yield 'php' => ['php', 'server', 'src/Appwrite/Services/Streams.php', 'public function create(string $mode): eventstream'];
         yield 'ruby' => ['ruby', 'server', 'lib/appwrite/services/streams.rb', "@client.stream(\n                method: 'post',"];
         yield 'go' => ['go', 'server', 'streams/streams.go', 'func (srv *streams) create(mode string) (*client.stream, error) {'];
         foreach (['dart' => 'server', 'flutter' => 'client'] as $name => $platform) {
@@ -2089,7 +2089,7 @@ final class GenerationTest extends TestCase
         yield 'kotlin' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/services/Streams.kt', '): kotlinx.coroutines.flow.flow<io.appwrite.models.streamevent> {'];
         yield 'android' => ['android', 'client', 'library/src/main/java/io/appwrite/services/Streams.kt', '): kotlinx.coroutines.flow.flow<io.appwrite.models.streamevent> {'];
         foreach (['swift' => 'server', 'apple' => 'client'] as $name => $platform) {
-            yield $name => [$name, $platform, 'Sources/Appwrite/Services/Streams.swift', ') -> asyncthrowingstream<streamevent, swift.error> {'];
+            yield $name => [$name, $platform, 'Sources/Appwrite/Services/Streams.swift', ') -> eventstream {'];
         }
         yield 'dotnet' => ['dotnet', 'server', 'Appwrite/Services/Streams.cs', 'public iasyncenumerable<streamevent> create(string mode, cancellationtoken cancellationtoken = default)'];
         yield 'rust' => ['rust', 'server', 'src/services/streams.rs', ') -> crate::error::result<crate::client::eventstream> {'];

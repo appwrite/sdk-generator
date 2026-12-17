@@ -50,6 +50,10 @@ use Mockery\MockInterface;
 use PHPUnit\Framework\TestCase;
 {% set added = [] %}
 {% for method in (service | operations) %}
+{% if (method | streamResponse) and 'EventStream' not in added %}
+use {{ namespace | caseNamespace }}\EventStream;
+{% set added = added|merge(['EventStream']) %}
+{% endif %}
 {% for parameter in (method | parameters('all')) %}
 {% if (parameter | schemaType) == 'file' and 'InputFile' not in added %}
 use {{ namespace | caseNamespace }}\InputFile;
@@ -103,7 +107,7 @@ final class {{ service.name | caseUcfirst }}Test extends TestCase
     public function testMethod{{ (method | methodName) | caseUcfirst }}(): void
     {
 {% if (method | streamResponse) %}
-        $data = (static fn () => yield from [])();
+        $data = new EventStream(static fn (): \Generator => yield from []);
 {% elseif responseModels | length > 0 %}
 {% if responseModels | length > 1 and responseDefinitionName and responseDiscriminator[responseDefinitionName] is defined %}
         $data = array_replace(

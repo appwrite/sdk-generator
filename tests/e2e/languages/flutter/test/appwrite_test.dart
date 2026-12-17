@@ -294,11 +294,28 @@ void main() async {
     print('${e.message}:${e.code}');
   }
 
-  await for (final event in streams.create(mode: 'endless')) {
+  final endless = streams.create(mode: 'endless');
+  await for (final event in endless) {
     print(describe(event));
     break;
   }
   print((await streams.getClosed()).result);
+
+  // Cancelled while it waits for an event that never comes.
+  final quiet = streams.create(mode: 'quiet').listen((event) {
+    print(describe(event));
+  });
+  await Future<void>.delayed(const Duration(seconds: 1));
+  await quiet.cancel();
+  print((await streams.getClosed()).result);
+
+  try {
+    await for (final event in streams.create(mode: 'dropped')) {
+      print(describe(event));
+    }
+  } on AppwriteException {
+    print('STREAM_DROPPED:passed');
+  }
 
   try {
     client.setEndpoint("htp://cloud.appwrite.io/v1");

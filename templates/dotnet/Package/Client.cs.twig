@@ -467,81 +467,128 @@ namespace {{ spec.info.title | caseUcfirst }}
             var buffer = new byte[8192];
             var name = "";
             var data = new List<string>();
+            var ended = false;
 
-            while (true)
+            try
             {
-                var read = await content.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
-                if (read == 0)
+                while (true)
                 {
-                    break;
-                }
-
-                // Lines are cut on bytes and decoded whole, so a character split
-                // between two reads is put back together first.
-                var start = 0;
-                while (start < read)
-                {
-                    var end = Array.IndexOf(buffer, (byte)'\n', start, read - start);
-                    if (end == -1)
+                    var read = await content.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
+                    if (read == 0)
                     {
-                        pending.Write(buffer, start, read - start);
+                        ended = true;
                         break;
                     }
 
-                    pending.Write(buffer, start, end - start);
-                    start = end + 1;
-
-                    var length = (int)pending.Length;
-                    if (length > 0 && pending.GetBuffer()[length - 1] == (byte)'\r')
+                    // Lines are cut on bytes and decoded whole, so a character split
+                    // between two reads is put back together first.
+                    var start = 0;
+                    while (start < read)
                     {
-                        length--;
-                    }
-
-                    var line = Encoding.UTF8.GetString(pending.GetBuffer(), 0, length);
-                    pending.SetLength(0);
-
-                    if (line.Length == 0)
-                    {
-                        // A blank line ends the event; one without data is skipped.
-                        if (data.Count > 0)
+                        var end = Array.IndexOf(buffer, (byte)'\n', start, read - start);
+                        if (end == -1)
                         {
-                            var text = string.Join("\n", data);
-                            if (name == "error")
-                            {
-                                throw StreamError(text);
-                            }
-
-                            yield return new StreamEvent(name.Length > 0 ? name : "message", StreamData(text));
+                            pending.Write(buffer, start, read - start);
+                            break;
                         }
 
-                        name = "";
-                        data.Clear();
-                        continue;
-                    }
+                        pending.Write(buffer, start, end - start);
+                        start = end + 1;
 
-                    // A line that starts with a colon is a comment, sent to keep the connection open.
-                    if (line[0] == ':')
-                    {
-                        continue;
-                    }
+                        var length = (int)pending.Length;
+                        if (length > 0 && pending.GetBuffer()[length - 1] == (byte)'\r')
+                        {
+                            length--;
+                        }
 
-                    var colon = line.IndexOf(':');
-                    var field = colon == -1 ? line : line.Substring(0, colon);
-                    var value = colon == -1 ? "" : line.Substring(colon + 1);
-                    if (value.Length > 0 && value[0] == ' ')
-                    {
-                        value = value.Substring(1);
-                    }
+                        var line = Encoding.UTF8.GetString(pending.GetBuffer(), 0, length);
+                        pending.SetLength(0);
 
-                    if (field == "event")
-                    {
-                        name = value;
-                    }
-                    else if (field == "data")
-                    {
-                        data.Add(value);
+                        if (line.Length == 0)
+                        {
+                            // A blank line ends the event; one without data is skipped.
+                            if (data.Count > 0)
+                            {
+                                var text = string.Join("\n", data);
+                                if (name == "error")
+                                {
+                                    throw StreamError(text);
+                                }
+
+                                yield return new StreamEvent(name.Length > 0 ? name : "message", StreamData(text));
+                            }
+
+                            name = "";
+                            data.Clear();
+                            continue;
+                        }
+
+                        // A line that starts with a colon is a comment, sent to keep the connection open.
+                        if (line[0] == ':')
+                        {
+                            continue;
+                        }
+
+                        var colon = line.IndexOf(':');
+                        var field = colon == -1 ? line : line.Substring(0, colon);
+                        var value = colon == -1 ? "" : line.Substring(colon + 1);
+                        if (value.Length > 0 && value[0] == ' ')
+                        {
+                            value = value.Substring(1);
+                        }
+
+                        if (field == "event")
+                        {
+                            name = value;
+                        }
+                        else if (field == "data")
+                        {
+                            data.Add(value);
+                        }
                     }
                 }
+            }
+            finally
+            {
+                if (!ended)
+                {
+                    EndTransfer(content, buffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Closes the connection of a response that is not over. Disposing the
+        /// response would first read on for up to two seconds, to reuse the
+        /// connection; a read that is cancelled closes it at once.
+        /// </summary>
+        private static void EndTransfer(Stream content, byte[] buffer)
+        {
+            using var cancellation = new CancellationTokenSource();
+
+            try
+            {
+                // What has already arrived is read without waiting, and only a waiting read can be cancelled.
+                for (var attempt = 0; attempt < 16; attempt++)
+                {
+                    var read = content.ReadAsync(buffer, 0, buffer.Length, cancellation.Token);
+                    if (read.IsCompleted)
+                    {
+                        if (read.GetAwaiter().GetResult() == 0)
+                        {
+                            return;
+                        }
+                        continue;
+                    }
+
+                    cancellation.Cancel();
+                    _ = read.ContinueWith(task => task.Exception, TaskScheduler.Default);
+                    return;
+                }
+            }
+            catch (Exception)
+            {
+                // The connection is already closed.
             }
         }
 

@@ -9,12 +9,12 @@ open class Service {
     /// Returns the stream that `make` returns. An error thrown while making it is thrown to whoever reads
     /// the stream instead, so a stream method reports every error in one place.
     internal func stream(
-        _ make: () throws -> AsyncThrowingStream<StreamEvent, Swift.Error>
-    ) -> AsyncThrowingStream<StreamEvent, Swift.Error> {
+        _ make: () throws -> EventStream
+    ) -> EventStream {
         do {
             return try make()
         } catch {
-            return AsyncThrowingStream { $0.finish(throwing: error) }
+            return EventStream { throw error }
         }
     }
 }

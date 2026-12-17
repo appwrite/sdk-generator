@@ -961,15 +961,44 @@ class Client {
 
     /**
      * Call an endpoint that answers with server-sent events, and yield each
-     * event as it arrives. Leaving the loop closes the connection.
+     * event as it arrives. The request is sent when the first event is read.
+     * Leaving the loop closes the connection, and so does calling `return()`,
+     * also while the loop waits for an event.
      *
      * @throws {{ '{' }}{{spec.info.title | caseUcfirst}}Exception} When the request is refused, or the stream sends an `error` event
      */
-    async *stream(
+    stream(
         method: string,
         url: URL,
         headers: Headers = {},
         params: Payload = {},
+    ): AsyncGenerator<StreamEvent, void, undefined> {
+        const controller = new AbortController();
+        const events = this.readEvents(
+            method,
+            url,
+            headers,
+            params,
+            controller,
+        );
+        const end = events.return.bind(events);
+
+        // A generator queues return() behind a read that waits for the next
+        // event, so the request is ended first.
+        events.return = (value) => {
+            controller.abort();
+            return end(value);
+        };
+
+        return events;
+    }
+
+    private async *readEvents(
+        method: string,
+        url: URL,
+        headers: Headers,
+        params: Payload,
+        controller: AbortController,
     ): AsyncGenerator<StreamEvent, void, undefined> {
         const { uri, options } = this.prepareRequest(
             method,
@@ -977,7 +1006,6 @@ class Client {
             headers,
             params,
         );
-        const controller = new AbortController();
 
         try {
             // Not followed: a redirect would carry the API key wherever it points.
@@ -1057,6 +1085,11 @@ class Client {
                         data.push(value);
                     }
                 }
+            }
+        } catch (error) {
+            // Aborted by return(), which ends the stream rather than failing it.
+            if (!controller.signal.aborted) {
+                throw error;
             }
         } finally {
             controller.abort();
