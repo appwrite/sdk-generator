@@ -1,0 +1,184 @@
+//go:build !browser
+
+package cmd
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sigstore/sigstore-go/pkg/testing/ca"
+	"github.com/sigstore/sigstore-go/pkg/verify"
+)
+
+const signedManifest = "5f4dcc3b5aa765d61d8327deb882cf99a1b2c3d4e5f60718293a4b5c6d7e8f90  appwrite-cli-linux-x64\n"
+
+func newVirtualSigstore(t *testing.T) *ca.VirtualSigstore {
+	t.Helper()
+
+	virtualSigstore, err := ca.NewVirtualSigstore()
+	if err != nil {
+		t.Fatalf("cannot create a virtual Sigstore: %v", err)
+	}
+
+	return virtualSigstore
+}
+
+func signManifest(t *testing.T, virtualSigstore *ca.VirtualSigstore, identity, issuer string) *ca.TestEntity {
+	t.Helper()
+
+	entity, err := virtualSigstore.Sign(identity, issuer, []byte(signedManifest))
+	if err != nil {
+		t.Fatalf("cannot sign the manifest: %v", err)
+	}
+
+	return entity
+}
+
+// The virtual Sigstore issues certificates without embedded SCTs, so the
+// identity policy is exercised through a verifier that drops only that
+// requirement. TestTheProductionVerifierRequiresSCTs pins it back on.
+func newVirtualVerifier(t *testing.T, virtualSigstore *ca.VirtualSigstore) *verify.Verifier {
+	t.Helper()
+
+	verifier, err := verify.NewVerifier(virtualSigstore,
+		verify.WithTransparencyLog(1),
+		verify.WithObserverTimestamps(1))
+	if err != nil {
+		t.Fatalf("cannot create a verifier: %v", err)
+	}
+
+	return verifier
+}
+
+func TestReleaseSigningIdentityIsThePublishWorkflowAtTheBareTag(t *testing.T) {
+	want := repositoryURL + "/.github/workflows/publish.yml@refs/tags/25.1.0"
+
+	for _, version := range []string{"25.1.0", "v25.1.0"} {
+		if got := releaseSigningIdentity(version); got != want {
+			t.Errorf("releaseSigningIdentity(%q) = %q, want %q", version, got, want)
+		}
+	}
+}
+
+func TestReleaseSigningIdentityMatchesTheReleaseRepository(t *testing.T) {
+	if !strings.HasPrefix(releasesPageURL, repositoryURL+"/") {
+		t.Errorf("releases page %q is not under the signing repository %q", releasesPageURL, repositoryURL)
+	}
+}
+
+func TestSignedChecksumsVerify(t *testing.T) {
+	virtualSigstore := newVirtualSigstore(t)
+	entity := signManifest(t, virtualSigstore, releaseSigningIdentity("25.1.0"), releaseSigningIssuer)
+
+	for _, version := range []string{"25.1.0", "v25.1.0"} {
+		err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(signedManifest), version)
+		if err != nil {
+			t.Errorf("a manifest signed by the release workflow for %s was rejected: %v", version, err)
+		}
+	}
+}
+
+func TestSignedChecksumsRejectTheWrongSigner(t *testing.T) {
+	tests := []struct {
+		name     string
+		identity string
+		issuer   string
+	}{
+		{
+			name:     "another release replayed",
+			identity: releaseSigningIdentity("25.0.0"),
+			issuer:   releaseSigningIssuer,
+		},
+		{
+			name:     "a prerelease of the same version",
+			identity: releaseSigningIdentity("25.1.0-rc.1"),
+			issuer:   releaseSigningIssuer,
+		},
+		{
+			name:     "another repository",
+			identity: "https://github.com/someone/else/.github/workflows/publish.yml@refs/tags/25.1.0",
+			issuer:   releaseSigningIssuer,
+		},
+		{
+			name:     "another workflow",
+			identity: repositoryURL + "/.github/workflows/ci.yml@refs/tags/25.1.0",
+			issuer:   releaseSigningIssuer,
+		},
+		{
+			name:     "a branch instead of the tag",
+			identity: repositoryURL + "/.github/workflows/publish.yml@refs/heads/25.1.0",
+			issuer:   releaseSigningIssuer,
+		},
+		{
+			name:     "another issuer",
+			identity: releaseSigningIdentity("25.1.0"),
+			issuer:   "https://accounts.google.com",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			virtualSigstore := newVirtualSigstore(t)
+			entity := signManifest(t, virtualSigstore, test.identity, test.issuer)
+
+			err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(signedManifest), "25.1.0")
+			if err == nil {
+				t.Fatalf("a manifest signed by %s (%s) verified as the 25.1.0 release", test.identity, test.issuer)
+			}
+		})
+	}
+}
+
+func TestSignedChecksumsRejectATamperedManifest(t *testing.T) {
+	virtualSigstore := newVirtualSigstore(t)
+	entity := signManifest(t, virtualSigstore, releaseSigningIdentity("25.1.0"), releaseSigningIssuer)
+	tampered := strings.Replace(signedManifest, "5f4d", "0000", 1)
+
+	err := verifySignedChecksums(newVirtualVerifier(t, virtualSigstore), entity, []byte(tampered), "25.1.0")
+	if err == nil {
+		t.Fatal("a manifest altered after signing verified")
+	}
+}
+
+func TestTheProductionVerifierRequiresSCTs(t *testing.T) {
+	virtualSigstore := newVirtualSigstore(t)
+	entity := signManifest(t, virtualSigstore, releaseSigningIdentity("25.1.0"), releaseSigningIssuer)
+
+	verifier, err := newChecksumsVerifier(virtualSigstore)
+	if err != nil {
+		t.Fatalf("newChecksumsVerifier: %v", err)
+	}
+
+	err = verifySignedChecksums(verifier, entity, []byte(signedManifest), "25.1.0")
+	if err == nil {
+		t.Fatal("a certificate without signed certificate timestamps verified")
+	}
+	if !strings.Contains(err.Error(), "signed certificate timestamp") {
+		t.Errorf("rejected for something other than the missing SCT: %v", err)
+	}
+}
+
+func TestChecksumsSignatureRejectsAMissingOrInvalidBundle(t *testing.T) {
+	tests := []struct {
+		name   string
+		bundle []byte
+	}{
+		{name: "missing", bundle: nil},
+		{name: "empty", bundle: []byte("")},
+		{name: "not JSON", bundle: []byte("<html>Not Found</html>")},
+		{name: "empty object", bundle: []byte("{}")},
+		{name: "unsupported media type", bundle: []byte(`{"mediaType":"application/json"}`)},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := verifyChecksumsSignature([]byte(signedManifest), test.bundle, "25.1.0", newVirtualSigstore(t))
+			if err == nil {
+				t.Fatal("verified without a usable signature bundle")
+			}
+			if !strings.Contains(err.Error(), checksumsSignatureAsset) {
+				t.Errorf("the error does not name %s: %v", checksumsSignatureAsset, err)
+			}
+		})
+	}
+}

@@ -1,0 +1,115 @@
+//go:build !browser
+
+package cmd
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/app"
+	"github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/internal/config"
+	"github.com/sigstore/sigstore-go/pkg/bundle"
+	"github.com/sigstore/sigstore-go/pkg/root"
+	"github.com/sigstore/sigstore-go/pkg/tuf"
+	"github.com/sigstore/sigstore-go/pkg/verify"
+)
+
+const (
+	releaseSigningIssuer    = "https://token.actions.githubusercontent.com"
+	releaseWorkflowPath     = "/.github/workflows/publish.yml"
+	checksumsSignatureAsset = checksumsAsset + ".sigstore.json"
+)
+
+func releaseSigningIdentity(version string) string {
+	return repositoryURL + releaseWorkflowPath + "@refs/tags/" + releaseTag(version)
+}
+
+// fetchSignedChecksums returns checksums.txt only after its signature checks
+// out. The verified bytes are the ones returned, never a second download.
+func fetchSignedChecksums(version string) ([]byte, error) {
+	checksums, err := downloadAll(releaseAssetURL(version, checksumsAsset))
+	if err != nil {
+		return nil, err
+	}
+	signature, err := downloadAll(releaseAssetURL(version, checksumsSignatureAsset))
+	if err != nil {
+		return nil, err
+	}
+	trusted, err := fetchTrustedRoot()
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyChecksumsSignature(checksums, signature, version, trusted); err != nil {
+		return nil, err
+	}
+
+	return checksums, nil
+}
+
+func fetchTrustedRoot() (root.TrustedMaterial, error) {
+	trusted, err := root.FetchTrustedRootWithOptions(trustedRootOptions())
+	if err != nil {
+		return nil, fmt.Errorf("cannot fetch the Sigstore trusted root: %w", err)
+	}
+
+	return trusted, nil
+}
+
+func trustedRootOptions() *tuf.Options {
+	options := tuf.DefaultOptions()
+
+	directory, err := config.GlobalDirectory(app.ExecutableName)
+	if err != nil {
+		return options.WithDisableLocalCache()
+	}
+	cache := filepath.Join(directory, "sigstore")
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		return options.WithDisableLocalCache()
+	}
+	if err := checkWritable(cache); err != nil {
+		return options.WithDisableLocalCache()
+	}
+
+	return options.WithCachePath(cache)
+}
+
+func newChecksumsVerifier(trusted root.TrustedMaterial) (*verify.Verifier, error) {
+	return verify.NewVerifier(trusted,
+		verify.WithSignedCertificateTimestamps(1),
+		verify.WithTransparencyLog(1),
+		verify.WithObserverTimestamps(1))
+}
+
+func verifyChecksumsSignature(checksums []byte, bundleJSON []byte, version string, trusted root.TrustedMaterial) error {
+	signed := &bundle.Bundle{}
+	if err := signed.UnmarshalJSON(bundleJSON); err != nil {
+		return fmt.Errorf("cannot read %s: %w", checksumsSignatureAsset, err)
+	}
+
+	verifier, err := newChecksumsVerifier(trusted)
+	if err != nil {
+		return err
+	}
+
+	return verifySignedChecksums(verifier, signed, checksums, version)
+}
+
+func verifySignedChecksums(verifier *verify.Verifier, entity verify.SignedEntity, checksums []byte, version string) error {
+	identity, err := verify.NewShortCertificateIdentity(
+		releaseSigningIssuer, "", releaseSigningIdentity(version), "")
+	if err != nil {
+		return err
+	}
+
+	policy := verify.NewPolicy(
+		verify.WithArtifact(bytes.NewReader(checksums)),
+		verify.WithCertificateIdentity(identity))
+	if _, err := verifier.Verify(entity, policy); err != nil {
+		return fmt.Errorf("%s is not signed by the release workflow for %s: %w",
+			checksumsAsset, releaseTag(version), err)
+	}
+
+	return nil
+}

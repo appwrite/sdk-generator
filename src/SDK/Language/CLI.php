@@ -1160,9 +1160,19 @@ class CLI extends Go
                 'template'      => 'cli/internal/cmd/update.go.twig',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/updatesignature.go',
+                'template'      => 'cli/internal/cmd/updatesignature.go.twig',
+            ],
+            [
                 'scope'         => 'copy',
                 'destination'   => 'internal/cmd/updateasset_test.go',
                 'template'      => 'cli/internal/cmd/updateasset_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/updatesignature_test.go',
+                'template'      => 'cli/internal/cmd/updatesignature_test.go',
             ],
             [
                 'scope'         => 'copy',
