@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 ## <script src="/dist/scripts/cli-bash.js"></script>
 ## <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.16.0/themes/prism-okaidia.min.css" rel="stylesheet" />
@@ -28,6 +28,7 @@
 {{ spec.info.title | upper }}_TEMP_DIR=$(mktemp -d) || exit 1
 {{ spec.info.title | upper }}_TEMP_NAME="${{ spec.info.title | upper }}_TEMP_DIR/${{ spec.info.title | upper }}_EXECUTABLE_NAME"
 trap 'rm -rf "${{ spec.info.title | upper }}_TEMP_DIR"' EXIT
+trap 'exit 130' INT TERM
 
 # {{ spec.info.title | caseUcfirst }} CLI image name
 GITHUB_REPOSITORY_NAME={{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}
@@ -46,11 +47,11 @@ YELLOW='\033[0;33m'
 NC='\033[0m' # No Color
 
 greeting() {
-    echo -e "${RED}"
+    printf '%b\n' "$RED"
     cat << "EOF"
 {{ language.params.logoUnescaped | raw }}
 EOF
-    echo -e "${NC}\n"
+    printf '%b\n\n' "$NC"
     echo "🔥 Welcome to the {{ spec.info.title | caseUcfirst }} CLI install shield 🛡"
 }
 
@@ -69,20 +70,22 @@ getSystemInfo() {
     OS=$(uname | tr '[:upper:]' '[:lower:]')
 
     # Need root access if its a linux system
-    if [ "$OS" == "linux" ] && [ "${{ spec.info.title | upper }}_INSTALL_DIR" == "/usr/local/bin" ]; then
+    if [ "$OS" = "linux" ] && [ "${{ spec.info.title | upper }}_INSTALL_DIR" = "/usr/local/bin" ]; then
         USE_SUDO="true"
     fi
     
     # Need root access if its Apple Silicon
-    if [ "$OS" == "darwin" ] && [[ "$(uname -a)" = *ARM64* ]]; then
-        USE_SUDO="true"
+    if [ "$OS" = "darwin" ]; then
+        case "$(uname -a)" in
+            *ARM64*) USE_SUDO="true" ;;
+        esac
     fi
 
     printf '%b\nOS : %s \nARCH : %s \nREQUIRES ROOT : %s\n\n%b' "$GREEN" "$OS" "$ARCH" "$USE_SUDO" "$NC"
 }
 
 runAsRoot() {
-    if [ "$EUID" -ne 0 ] && [ "$USE_SUDO" = "true" ]; then
+    if [ "$(id -u)" -ne 0 ] && [ "$USE_SUDO" = "true" ]; then
         sudo "$@"
     else
         "$@"
@@ -129,10 +132,12 @@ downloadBinary() {
 
     printf '%b🚦 Downloading {{ spec.info.title | caseUcfirst }} CLI %s ... %b\n' "$GREEN" "$GITHUB_LATEST_VERSION" "$NC"
     res=$(curl -s "$GITHUB_URL")
-    if [[ "$res" == *"Not Found"* ]]; then
-        printError "Couldn't find executable for $OS ($ARCH). Please contact the {{ spec.info.title | caseUcfirst }} team"
-        exit 1
-    fi
+    case "$res" in
+        *"Not Found"*)
+            printError "Couldn't find executable for $OS ($ARCH). Please contact the {{ spec.info.title | caseUcfirst }} team"
+            exit 1
+            ;;
+    esac
     curl -L -o "${{ spec.info.title | upper }}_TEMP_NAME" "$GITHUB_URL"
     printSuccess
 
@@ -161,7 +166,7 @@ verifyChecksumsSignature() {
         --certificate-identity "$SIGNING_IDENTITY" \
         --certificate-oidc-issuer "$SIGSTORE_ISSUER" 2>&1); then
         echo "$COSIGN_OUTPUT"
-        printError "checksums.txt failed Sigstore verification against $SIGNING_IDENTITY. The bundle needs cosign v3 or later; run 'cosign version' to check."
+        printError "Sigstore verification failed (cosign output above). cosign older than v3 cannot read this bundle."
         exit 1
     fi
     printSuccess

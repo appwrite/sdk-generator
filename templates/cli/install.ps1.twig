@@ -12,6 +12,8 @@
 # This script contains hidden JS code to allow better readability and syntax highlighting
 # You can use "View source" of this page to see the full script.
 
+$ProgressPreference = 'SilentlyContinue'
+
 # REPO
 $GITHUB_RELEASE_URL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/releases/download/{{ sdk.version }}"
 $GITHUB_x64_FILE = "{{ language.params.npmPackage }}-win-x64.exe"
@@ -55,34 +57,41 @@ function CheckSystemInfo {
 function Fail([string]$Message) {
     Write-Host "❌ $Message" -ForegroundColor red
     Remove-Item -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -Recurse -Force -ErrorAction SilentlyContinue
-    exit 1
+    throw $Message
 }
 
 function VerifyChecksumsSignature {
     if (-not (Get-Command cosign -ErrorAction SilentlyContinue)) {
-        Write-Host "cosign not found, so checksums.txt is trusted without its Sigstore signature. To verify it, download checksums.txt and checksums.txt.sigstore.json from $GITHUB_RELEASE_URL and run, with cosign v3 or later:" -ForegroundColor yellow
+        Write-Warning "cosign not found, so checksums.txt is trusted without its Sigstore signature. To verify it, download checksums.txt and checksums.txt.sigstore.json from $GITHUB_RELEASE_URL and run, with cosign v3 or later:"
         Write-Host "  cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-identity $SIGNING_IDENTITY --certificate-oidc-issuer $SIGSTORE_ISSUER"
         return
     }
 
     Write-Host "🔏 Verifying the checksums signature ... " -ForegroundColor green
     try {
-        Invoke-WebRequest -Uri "$GITHUB_RELEASE_URL/checksums.txt.sigstore.json" -OutFile $CHECKSUMS_BUNDLE_PATH -ErrorAction Stop
+        Invoke-WebRequest -UseBasicParsing -Uri "$GITHUB_RELEASE_URL/checksums.txt.sigstore.json" -OutFile $CHECKSUMS_BUNDLE_PATH -ErrorAction Stop
     } catch {
         Fail "Couldn't download $GITHUB_RELEASE_URL/checksums.txt.sigstore.json"
     }
 
-    $output = & cosign verify-blob $CHECKSUMS_PATH --bundle $CHECKSUMS_BUNDLE_PATH --certificate-identity $SIGNING_IDENTITY --certificate-oidc-issuer $SIGSTORE_ISSUER 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & cosign verify-blob $CHECKSUMS_PATH --bundle $CHECKSUMS_BUNDLE_PATH --certificate-identity $SIGNING_IDENTITY --certificate-oidc-issuer $SIGSTORE_ISSUER 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($exitCode -ne 0) {
         $output | ForEach-Object { Write-Host $_ }
-        Fail "checksums.txt failed Sigstore verification against $SIGNING_IDENTITY. The bundle needs cosign v3 or later; run 'cosign version' to check."
+        Fail "Sigstore verification failed (cosign output above). cosign older than v3 cannot read this bundle."
     }
 }
 
 function VerifyChecksum([string]$File) {
     Write-Host "🔐 Verifying checksum ... " -ForegroundColor green
     try {
-        Invoke-WebRequest -Uri "$GITHUB_RELEASE_URL/checksums.txt" -OutFile $CHECKSUMS_PATH -ErrorAction Stop
+        Invoke-WebRequest -UseBasicParsing -Uri "$GITHUB_RELEASE_URL/checksums.txt" -OutFile $CHECKSUMS_PATH -ErrorAction Stop
     } catch {
         Fail "Couldn't download $GITHUB_RELEASE_URL/checksums.txt"
     }
@@ -115,7 +124,7 @@ function DownloadBinary {
 
     New-Item -ItemType Directory -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -Force | Out-Null
     try {
-        Invoke-WebRequest -Uri "$GITHUB_RELEASE_URL/$file" -OutFile ${{ spec.info.title | upper }}_DOWNLOAD_PATH -ErrorAction Stop
+        Invoke-WebRequest -UseBasicParsing -Uri "$GITHUB_RELEASE_URL/$file" -OutFile ${{ spec.info.title | upper }}_DOWNLOAD_PATH -ErrorAction Stop
     } catch {
         Fail "Couldn't download $GITHUB_RELEASE_URL/$file"
     }
@@ -123,7 +132,11 @@ function DownloadBinary {
     VerifyChecksum $file
 
     New-Item -ItemType Directory -Path ${{ spec.info.title | upper }}_INSTALL_DIR -Force | Out-Null
-    Move-Item -Path ${{ spec.info.title | upper }}_DOWNLOAD_PATH -Destination ${{ spec.info.title | upper }}_INSTALL_PATH -Force
+    try {
+        Move-Item -Path ${{ spec.info.title | upper }}_DOWNLOAD_PATH -Destination ${{ spec.info.title | upper }}_INSTALL_PATH -Force -ErrorAction Stop
+    } catch {
+        Fail "Couldn't install to ${{ spec.info.title | upper }}_INSTALL_PATH"
+    }
 }
 
 function Install {
