@@ -72,6 +72,9 @@ void main() async {
     print('${e.code}:${e.message}');
   }
 
+  response = await general.deleteBodyless();
+  print(response.result);
+
   for (final ids in [['', '0'], ['0', '']]) {
     try {
       await general.validatePath(id: ids[0], plain: ids[1]);

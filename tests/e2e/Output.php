@@ -43,6 +43,12 @@ final class Output
         'Missing cookie value',
     ];
 
+    // The mock rejects any request body, so Dart/Flutter pass only by sending
+    // a DELETE without params with no body at all.
+    public const array BODYLESS_DELETE_RESPONSE = [
+        'DELETE:/v1/mock/tests/general/bodyless:passed',
+    ];
+
     public const array LOCATION_RESPONSES = [
         'GET:/v1/mock/tests/general/download:passed',
         'GET:/v1/mock/tests/general/download:passed:as:impersonated',

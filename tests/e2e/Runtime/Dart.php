@@ -31,6 +31,7 @@ final class Dart
                     ...Output::FOO_RESPONSES,
                     ...Output::BAR_RESPONSES,
                     ...Output::SERVER_REDIRECT_RESPONSES,
+                    ...Output::BODYLESS_DELETE_RESPONSE,
                     ...Output::PATH_VALIDATION_RESPONSES,
                     ...Output::NULL_PATH_RESPONSE,
                     ...Output::PATH_PARAM_RESPONSES,
