@@ -60,7 +60,7 @@ These skills work with {{ spec.info.title }} Review, which reviews GitHub pull r
 | `/{{ name }}:review-status` | Read the current tier, open findings, and filtered-out comments. Does not start a review. |
 | `/{{ name }}:review-loop` | Fix the pull request until {{ spec.info.title }} Review grades it **Tier S** and no comments are left open. |
 | `/{{ name }}:review-learn` | Reply on a finding with a lasting rule so {{ spec.info.title }} Review remembers it. |
-| `/{{ name }}:review-setup` | Write `.hansi.json` and open a pull request onto the base branch. |
+| `/{{ name }}:review-setup` | Write `appwrite.review.json` and open a pull request onto the base branch. |
 
 `review-threads` is not invoked directly: it keeps Claude from resolving review threads that {{ spec.info.title }} Review clears itself after a fix or a dismissal.
 
