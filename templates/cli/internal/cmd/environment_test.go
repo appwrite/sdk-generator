@@ -295,6 +295,32 @@ func TestSettingsRunWithoutAnEnvironment(t *testing.T) {
 	}
 }
 
+// The settings of a project are addressed by the project ID in the config, so
+// an override that names the console would split one command across two targets.
+func TestSettingsRefuseTheConsoleProject(t *testing.T) {
+	directory := t.TempDir()
+	inDirectory(t, directory)
+	t.Setenv(sdk.EnvEnvironmentID, "")
+
+	local, err := config.LoadOrCreateLocal(filepath.Join(directory, config.LocalFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	local.SetProject("my-project", "")
+
+	for _, verb := range []string{"push", "pull"} {
+		t.Setenv(sdk.EnvProjectID, config.ProjectConsole)
+		if err := refuseSettingsInEnvironment(verb, local); err == nil {
+			t.Errorf("%s settings accepted the console project", verb)
+		}
+
+		t.Setenv(sdk.EnvProjectID, "")
+		if err := refuseSettingsInEnvironment(verb, local); err != nil {
+			t.Errorf("%s settings refused a project: %v", verb, err)
+		}
+	}
+}
+
 // `client --environment-id` writes where project commands read it, and an
 // empty one clears it.
 func TestClientEnvironmentIDIsWrittenAndCleared(t *testing.T) {

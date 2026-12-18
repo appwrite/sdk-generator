@@ -78,7 +78,19 @@ var errSettingsInEnvironment = errors.New("project settings belong to the projec
 // has no project ID of its own, so those routes reach the project it belongs
 // to: `push settings` from a directory pointed at staging would rename and
 // reconfigure the project, while its policies went to staging.
+//
+// It also refuses the console project: the settings of a project are read and
+// written by the project ID in appwrite.config.json, while the project clients
+// follow APPWRITE_PROJECT_ID, so a console override would send the policy calls
+// to the console and the project calls to the configured project.
 func refuseSettingsInEnvironment(verb string, local *config.Local) error {
+	if sdk.IsConsole(linkedProjectID(local)) {
+		return fmt.Errorf(
+			"`%s %s settings` needs a project, but the project is the console. "+
+				"Unset %s or point it at a project",
+			app.ExecutableName, verb, sdk.EnvProjectID)
+	}
+
 	environmentID := linkedEnvironmentID(local)
 	if environmentID == "" {
 		return nil
