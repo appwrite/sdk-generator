@@ -63,10 +63,12 @@ func main() {
 		return
 	}
 
-	// Point the CLI at the mock API. Every command below reads this.
+	// Point the CLI at the mock API. Every command below reads this. The project
+	// is an ordinary one: "console" is the console project, which a key cannot
+	// act on and which the CLI sends without admin mode.
 	harness.run("client",
 		"--endpoint", "http://mockapi/v1",
-		"--project-id", "console",
+		"--project-id", "conformance",
 		"--key", "35y3h5h345",
 		"--self-signed", "true",
 	)
@@ -111,6 +113,16 @@ func main() {
 		if !strings.Contains(strings.ToLower(output), "finite") {
 			fail(fmt.Errorf("%s with a non-finite value should be rejected, got: %s", flag, output))
 		}
+	}
+
+	// A call aimed at the console project with only the key from `client --key`
+	// is refused locally, before a request that the API would reject for admin
+	// mode or for the key.
+	consoleCall := harness.command("general", "headers")
+	consoleCall.Env = append(consoleCall.Env, "APPWRITE_PROJECT_ID=console")
+	consoleOutput, consoleErr := consoleCall.CombinedOutput()
+	if consoleErr == nil || !strings.Contains(string(consoleOutput), "API keys work for project commands") {
+		fail(fmt.Errorf("a console target with only an API key should be refused, got %v: %s", consoleErr, consoleOutput))
 	}
 
 	harness.configValidation()

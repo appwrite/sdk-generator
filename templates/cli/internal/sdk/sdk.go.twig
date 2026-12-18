@@ -206,6 +206,12 @@ func (c *Context) ForConsole() (sdkclient.Client, error) {
 		return sdkclient.Client{}, err
 	}
 
+	return c.consoleAt(endpoint)
+}
+
+// consoleAt builds a console client against endpoint: the session or bearer as
+// the signed-in user, never an API key and never the admin mode header.
+func (c *Context) consoleAt(endpoint string) (sdkclient.Client, error) {
 	client := c.base(endpoint)
 	client.Config["project"] = config.ProjectConsole
 	client.AddHeader("X-Appwrite-Project", config.ProjectConsole)
@@ -264,6 +270,12 @@ func (c *Context) ForSessionProject(projectID, projectEndpoint string) (sdkclien
 			projectEndpoint, sessionEndpoint)
 	}
 
+	// The console is a project of its own kind: it answers a session, not admin
+	// mode or a key.
+	if IsConsole(projectID) {
+		return c.consoleAt(projectEndpoint)
+	}
+
 	client := c.base(projectEndpoint)
 	client.Config["project"] = projectID
 	client.AddHeader("X-Appwrite-Project", projectID)
@@ -295,6 +307,13 @@ func (c *Context) ForProject(projectID string) (sdkclient.Client, error) {
 		return sdkclient.Client{}, ErrProjectNotSet
 	}
 
+	// A service that exists on both platforms can be pointed at the console
+	// project with --project-id. The API refuses admin mode there, so the call
+	// takes the console path: no mode header, no key, no environment.
+	if IsConsole(projectID) {
+		return c.consoleAt(endpoint)
+	}
+
 	client := c.base(endpoint)
 	client.Config["project"] = projectID
 	client.AddHeader("X-Appwrite-Project", projectID)
@@ -311,6 +330,13 @@ func (c *Context) ForProject(projectID string) (sdkclient.Client, error) {
 	}
 
 	return client, nil
+}
+
+// IsConsole reports whether projectID names the console project, which every
+// project client builder must send down the console path instead of the
+// project one.
+func IsConsole(projectID string) bool {
+	return projectID == config.ProjectConsole
 }
 
 // EnvironmentFor returns the environment of projectID that a project call
