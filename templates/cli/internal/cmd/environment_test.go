@@ -321,6 +321,29 @@ func TestSettingsRefuseTheConsoleProject(t *testing.T) {
 	}
 }
 
+// The config can name the console while the override names a project: the
+// settings would be read from the console and the policies sent to the project.
+func TestSettingsRefuseTheConsoleProjectInTheConfig(t *testing.T) {
+	directory := t.TempDir()
+	inDirectory(t, directory)
+	t.Setenv(sdk.EnvEnvironmentID, "")
+
+	local, err := config.LoadOrCreateLocal(filepath.Join(directory, config.LocalFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	local.SetProject(config.ProjectConsole, "")
+
+	for _, verb := range []string{"push", "pull"} {
+		for _, override := range []string{"", "my-project"} {
+			t.Setenv(sdk.EnvProjectID, override)
+			if err := refuseSettingsInEnvironment(verb, local); !errors.Is(err, errSettingsOnConsole) {
+				t.Errorf("%s settings with APPWRITE_PROJECT_ID=%q: got %v, want the console refusal", verb, override, err)
+			}
+		}
+	}
+}
+
 // A bulk push or pull skips the settings of the console project and carries on.
 func TestEverythingSkipsSettingsOnTheConsoleProject(t *testing.T) {
 	for _, verb := range []string{"push", "pull"} {
