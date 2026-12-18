@@ -56,9 +56,10 @@ part 'operator.dart';
 part 'services/{{service.name | caseSnake}}.dart';
 {% endfor %}
 
-String _encodePath(String value) {
-  if (value == '.' || value == '..') {
+String _encodePath(Object value) {
+  final segment = value.toString();
+  if (segment == '.' || segment == '..') {
     throw {{spec.info.title | caseUcfirst}}Exception('Path parameter cannot be "." or ".."');
   }
-  return Uri.encodeComponent(value);
+  return Uri.encodeComponent(segment);
 }
