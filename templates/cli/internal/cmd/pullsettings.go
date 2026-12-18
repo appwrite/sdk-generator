@@ -95,7 +95,7 @@ func refuseSettingsInEnvironment(verb string, local *config.Local) error {
 		return fmt.Errorf(
 			"%w: `%s %s settings` would act on the console project. "+
 				"Point %s and projectId in %s at a project",
-			errSettingsOnConsole, app.ExecutableName, verb, sdk.EnvProjectID, config.LocalFileName)
+			errSettingsOnConsole, app.ExecutableName, verb, sdk.EnvProjectID, local.Path())
 	}
 
 	environmentID := linkedEnvironmentID(local)
