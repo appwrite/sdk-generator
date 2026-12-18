@@ -944,7 +944,10 @@ func AddQueryParam(q url.Values, key string, value interface{}) {
 // Iteration is over bytes, not runes: every byte of a multi-byte character fails
 // the unreserved test and is emitted as %XX, which is how UTF-8 is percent-
 // encoded -- `é` becomes %C3%A9. A rune-wise loop would emit %E9 and be wrong.
-func EncodePath(value string) string {
+//
+// It takes any value, because a path parameter can be an integer, such as a port.
+func EncodePath(input any) string {
+	value := fmt.Sprint(input)
 	const unreserved = "-_.!~*'()"
 	const hex = "0123456789ABCDEF"
 
