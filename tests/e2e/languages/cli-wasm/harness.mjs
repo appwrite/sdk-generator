@@ -56,7 +56,7 @@ function fail(message) {
 
 run('client',
     '--endpoint', 'http://mockapi/v1',
-    '--project-id', 'console',
+    '--project-id', 'conformance',
     '--key', '35y3h5h345',
     '--self-signed', 'true',
 )

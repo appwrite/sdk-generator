@@ -295,6 +295,53 @@ func TestSettingsRunWithoutAnEnvironment(t *testing.T) {
 	}
 }
 
+// The settings of a project are addressed by the project ID in the config, so
+// an override that names the console would split one command across two targets.
+func TestSettingsRefuseTheConsoleProject(t *testing.T) {
+	directory := t.TempDir()
+	inDirectory(t, directory)
+	t.Setenv(sdk.EnvEnvironmentID, "")
+
+	local, err := config.LoadOrCreateLocal(filepath.Join(directory, config.LocalFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	local.SetProject("my-project", "")
+
+	for _, verb := range []string{"push", "pull"} {
+		t.Setenv(sdk.EnvProjectID, config.ProjectConsole)
+		if err := refuseSettingsInEnvironment(verb, local); err == nil {
+			t.Errorf("%s settings accepted the console project", verb)
+		}
+
+		t.Setenv(sdk.EnvProjectID, "")
+		if err := refuseSettingsInEnvironment(verb, local); err != nil {
+			t.Errorf("%s settings refused a project: %v", verb, err)
+		}
+	}
+}
+
+// A bulk push or pull skips the settings of the console project and carries on.
+func TestEverythingSkipsSettingsOnTheConsoleProject(t *testing.T) {
+	for _, verb := range []string{"push", "pull"} {
+		t.Run(verb, func(t *testing.T) {
+			isolateGlobalAll(t)
+
+			server, _ := recordingServer(t)
+			inLinkedProject(t, server, `{"projectId":"console"}`)
+			preferencesWith(t, `{"current":"ci","ci":{"endpoint":"`+server.URL+`","cookie":"a_session=1"}}`)
+
+			output, err := runRoot(t, verb, "all", "--force")
+			if err != nil {
+				t.Fatalf("`%s all` stopped at settings: %v\n%s", verb, err, output)
+			}
+			if !strings.Contains(output, "Skipping settings") {
+				t.Errorf("the skipped settings were not reported:\n%s", output)
+			}
+		})
+	}
+}
+
 // `client --environment-id` writes where project commands read it, and an
 // empty one clears it.
 func TestClientEnvironmentIDIsWrittenAndCleared(t *testing.T) {

@@ -70,6 +70,11 @@ func newPullSettingsCommand() *cobra.Command {
 // to run in a project environment; the fan-outs skip settings on it.
 var errSettingsInEnvironment = errors.New("project settings belong to the project, not to one of its environments")
 
+// errSettingsOnConsole is returned by a settings command whose project is the
+// console, which has no project settings. The fan-outs skip it like the
+// environment one.
+var errSettingsOnConsole = errors.New("project settings need a project, not the console")
+
 // refuseSettingsInEnvironment fails a settings command while a project
 // environment is in effect.
 //
@@ -78,7 +83,19 @@ var errSettingsInEnvironment = errors.New("project settings belong to the projec
 // has no project ID of its own, so those routes reach the project it belongs
 // to: `push settings` from a directory pointed at staging would rename and
 // reconfigure the project, while its policies went to staging.
+//
+// It also refuses the console project: the settings of a project are read and
+// written by the project ID in appwrite.config.json, while the project clients
+// follow APPWRITE_PROJECT_ID, so a console override would send the policy calls
+// to the console and the project calls to the configured project.
 func refuseSettingsInEnvironment(verb string, local *config.Local) error {
+	if sdk.IsConsole(linkedProjectID(local)) {
+		return fmt.Errorf(
+			"%w: `%s %s settings` would act on the console project. "+
+				"Unset %s or point it at a project",
+			errSettingsOnConsole, app.ExecutableName, verb, sdk.EnvProjectID)
+	}
+
 	environmentID := linkedEnvironmentID(local)
 	if environmentID == "" {
 		return nil
@@ -94,7 +111,7 @@ func refuseSettingsInEnvironment(verb string, local *config.Local) error {
 // skipsInEnvironment reports whether a fan-out should skip a resource that
 // refused to run in a project environment, and says so.
 func skipsInEnvironment(command *cobra.Command, resource string, err error) bool {
-	if !errors.Is(err, errSettingsInEnvironment) {
+	if !errors.Is(err, errSettingsInEnvironment) && !errors.Is(err, errSettingsOnConsole) {
 		return false
 	}
 
