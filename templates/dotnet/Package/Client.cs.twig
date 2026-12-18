@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -31,14 +32,15 @@ namespace {{ spec.info.title | caseUcfirst }}
         /// and -_.!~*'() is escaped, as encodeURIComponent does, so a value
         /// fills exactly the segment it replaces.
         /// </summary>
-        internal static string EncodePath(string? value)
+        internal static string EncodePath(object? value)
         {
-            if (value == "." || value == "..")
+            var segment = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+            if (segment == "." || segment == "..")
             {
                 throw new {{ spec.info.title | caseUcfirst }}Exception("Path parameter cannot be \".\" or \"..\"");
             }
 
-            return Uri.EscapeDataString(value ?? string.Empty)
+            return Uri.EscapeDataString(segment)
                 .Replace("%21", "!")
                 .Replace("%2A", "*")
                 .Replace("%27", "'")

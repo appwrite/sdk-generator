@@ -84,12 +84,13 @@ class Client @JvmOverloads constructor(
          * and -_.!~*'() is escaped, as encodeURIComponent does, so a value
          * fills exactly the segment it replaces.
          */
-        internal fun encodePath(value: String): String {
-            if (value == "." || value == "..") {
+        internal fun encodePath(value: Any): String {
+            val segment = value.toString()
+            if (segment == "." || segment == "..") {
                 throw {{ spec.info.title | caseUcfirst }}Exception("Path parameter cannot be \".\" or \"..\"")
             }
             return URLEncoder
-                .encode(value, "UTF-8")
+                .encode(segment, "UTF-8")
                 .replace("+", "%20")
                 .replace("%21", "!")
                 .replace("%27", "'")

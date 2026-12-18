@@ -112,11 +112,12 @@ open class Client {
     ///
     /// @return String
     ///
-    internal static func encodePath(_ value: String) throws -> String {
-        if value == "." || value == ".." {
+    internal static func encodePath(_ value: CustomStringConvertible) throws -> String {
+        let segment = value.description
+        if segment == "." || segment == ".." {
             throw {{ spec.info.title | caseUcfirst }}Error(message: "Path parameter cannot be \".\" or \"..\"")
         }
-        return value.addingPercentEncoding(withAllowedCharacters: pathSegmentAllowed) ?? ""
+        return segment.addingPercentEncoding(withAllowedCharacters: pathSegmentAllowed) ?? ""
     }
 
     {%~ for headerKey, header in globalHeaders %}
