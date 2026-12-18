@@ -194,8 +194,14 @@ func projectAPI(global *config.Global, local *config.Local) (*client.Client, err
 	api := client.New(endpoint, app.Version).
 		WithoutResponseFormat().
 		SetProject(projectID).
-		SetEnvironment(linkedEnvironmentID(local)).
 		SetLocale("en-US")
+
+	// The console project answers a session without a mode, an environment or a
+	// key, exactly as sdk.Context.ForProject sends it.
+	console := sdk.IsConsole(projectID)
+	if !console {
+		api.SetEnvironment(linkedEnvironmentID(local))
+	}
 
 	switch {
 	case session.GetString(config.PreferenceAccessToken) != "":
@@ -203,9 +209,19 @@ func projectAPI(global *config.Global, local *config.Local) (*client.Client, err
 		if err != nil {
 			return nil, err
 		}
-		api.SetBearer(token).SetMode(config.ModeAdmin)
+		api.SetBearer(token)
+		if !console {
+			api.SetMode(config.ModeAdmin)
+		}
 	case session.GetString(config.PreferenceCookie) != "":
-		api.SetCookie(session.GetString(config.PreferenceCookie)).SetMode(config.ModeAdmin)
+		api.SetCookie(session.GetString(config.PreferenceCookie))
+		if !console {
+			api.SetMode(config.ModeAdmin)
+		}
+	case console && session.GetString(config.PreferenceKey) != "":
+		return nil, fmt.Errorf(
+			"the console project needs a signed-in session. Run `%s login`; an API key is scoped to one project",
+			app.ExecutableName)
 	case session.GetString(config.PreferenceKey) != "":
 		api.SetKey(session.GetString(config.PreferenceKey)).SetMode(config.ModeDefault)
 	default:

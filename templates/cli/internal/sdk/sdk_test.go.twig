@@ -303,3 +303,102 @@ func TestReasonReachesConsoleAndProjectCalls(t *testing.T) {
 		}
 	}
 }
+
+// A service available on both platforms can be pointed at the console project.
+// The API refuses admin mode there, so every way of naming the console -- the
+// flag or argument, the project config and the environment -- takes the console
+// path: the session as the user, no mode, no key, no environment.
+func TestConsoleTargetIsNotAdminMode(t *testing.T) {
+	for name, setup := range map[string]func(*testing.T) (*Context, string){
+		"argument": func(t *testing.T) (*Context, string) {
+			inProject(t, `{"projectId": "p", "environmentId": "staging"}`)
+			return withSession(t, map[string]any{"endpoint": localEndpoint, "cookie": "session=1", "key": "secret"}), "console"
+		},
+		"config": func(t *testing.T) (*Context, string) {
+			context := withSession(t, map[string]any{"endpoint": localEndpoint, "cookie": "session=1", "key": "secret"})
+			inProject(t, `{"projectId": "console", "environmentId": "staging"}`)
+			return context, ""
+		},
+		"environment": func(t *testing.T) (*Context, string) {
+			t.Setenv(EnvProjectID, "console")
+			t.Setenv(EnvEnvironmentID, "preview")
+			return withSession(t, map[string]any{"endpoint": localEndpoint, "cookie": "session=1", "key": "secret"}), ""
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			context, projectID := setup(t)
+
+			client, err := context.ForProject(projectID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := client.Headers["X-Appwrite-Project"]; got != config.ProjectConsole {
+				t.Errorf("project = %q, want %q", got, config.ProjectConsole)
+			}
+			if got := client.Headers["Cookie"]; got != "session=1" {
+				t.Errorf("session cookie = %q, want it sent", got)
+			}
+			for _, header := range []string{"X-Appwrite-Mode", "X-Appwrite-Key", "X-Appwrite-Environment"} {
+				if got, ok := client.Headers[header]; ok {
+					t.Errorf("console call sent %s = %q", header, got)
+				}
+			}
+		})
+	}
+}
+
+// The console answers a session, so an API key alone is refused with the same
+// explanation a console-only command gives, and the key is never sent.
+func TestConsoleTargetRefusesAnAPIKeyAlone(t *testing.T) {
+	context := withSession(t, map[string]any{"endpoint": localEndpoint, "key": "secret"})
+
+	for name, build := range map[string]func() error{
+		"project": func() error { _, err := context.ForProject("console"); return err },
+		"discovered": func() error {
+			_, err := context.ForSessionProject("console", localEndpoint)
+			return err
+		},
+	} {
+		err := build()
+		if err == nil {
+			t.Fatalf("%s: a console call with only an API key should be refused", name)
+		}
+		if !strings.Contains(err.Error(), "API keys work for project commands") {
+			t.Errorf("%s: error %q should explain why the key is not enough", name, err)
+		}
+	}
+}
+
+// A discovered console target is held to the same endpoint guard as any other
+// project: the console path does not skip it.
+func TestConsoleTargetKeepsTheEndpointGuard(t *testing.T) {
+	context := withSession(t, map[string]any{"endpoint": localEndpoint, "cookie": "session=1"})
+
+	if _, err := context.ForSessionProject("console", "https://elsewhere.test/v1"); err == nil {
+		t.Fatal("a console target on an unrelated endpoint should be refused")
+	}
+	t.Setenv(EnvEndpoint, "https://elsewhere.test/v1")
+	if _, err := context.ForProject("console"); err == nil {
+		t.Fatal("a console target on an endpoint that does not match the session should be refused")
+	}
+}
+
+// The inverse: a project that merely has "console" in its name, or any other
+// ID, keeps admin mode, an environment and its key.
+func TestOtherProjectsKeepAdminMode(t *testing.T) {
+	context := withSession(t, map[string]any{"endpoint": localEndpoint, "cookie": "session=1"})
+	inProject(t, `{"projectId": "p", "environmentId": "staging"}`)
+
+	for _, id := range []string{"p", "console2", "my-console", "Console"} {
+		client, err := context.ForProject(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := client.Headers["X-Appwrite-Mode"]; got != config.ModeAdmin {
+			t.Errorf("%s: mode = %q, want %q", id, got, config.ModeAdmin)
+		}
+	}
+	if client, _ := context.ForProject(""); client.Headers["X-Appwrite-Environment"] != "staging" {
+		t.Error("the configured project lost its environment")
+	}
+}
