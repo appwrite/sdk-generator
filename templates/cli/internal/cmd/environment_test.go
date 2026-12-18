@@ -321,6 +321,27 @@ func TestSettingsRefuseTheConsoleProject(t *testing.T) {
 	}
 }
 
+// A bulk push or pull skips the settings of the console project and carries on.
+func TestEverythingSkipsSettingsOnTheConsoleProject(t *testing.T) {
+	for _, verb := range []string{"push", "pull"} {
+		t.Run(verb, func(t *testing.T) {
+			isolateGlobalAll(t)
+
+			server, _ := recordingServer(t)
+			inLinkedProject(t, server, `{"projectId":"console"}`)
+			preferencesWith(t, `{"current":"ci","ci":{"endpoint":"`+server.URL+`","cookie":"a_session=1"}}`)
+
+			output, err := runRoot(t, verb, "all", "--force")
+			if err != nil {
+				t.Fatalf("`%s all` stopped at settings: %v\n%s", verb, err, output)
+			}
+			if !strings.Contains(output, "Skipping settings") {
+				t.Errorf("the skipped settings were not reported:\n%s", output)
+			}
+		})
+	}
+}
+
 // `client --environment-id` writes where project commands read it, and an
 // empty one clears it.
 func TestClientEnvironmentIDIsWrittenAndCleared(t *testing.T) {
