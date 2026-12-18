@@ -1958,20 +1958,25 @@ final class GenerationTest extends TestCase
         yield 'php path' => ['php', 'server', 'src/Appwrite/Services/General.php', "['{pathid}'],\n            [self::encodepath(\$pathid)],"];
         yield 'php encoder' => ['php', 'server', 'src/Appwrite/Service.php', "return strtr(rawurlencode(\$segment), ["];
         yield 'dotnet path' => ['dotnet', 'server', 'Appwrite/Services/General.cs', '.replace("{pathid}", client.encodepath(pathid));'];
-        yield 'dotnet encoder' => ['dotnet', 'server', 'Appwrite/Client.cs', "return uri.escapedatastring(value ?? string.empty)\n                .replace(\"%21\", \"!\")"];
+        yield 'dotnet encoder' => ['dotnet', 'server', 'Appwrite/Client.cs', "return uri.escapedatastring(segment)\n                .replace(\"%21\", \"!\")"];
         yield 'dotnet resume' => ['dotnet', 'server', 'Appwrite/Client.cs', 'var uploadpath = encodepath(uploadid);'];
         yield 'unity path' => ['unity', 'client', 'Runtime/Core/Services/General.cs', '.replace("{pathid}", client.encodepath(pathid));'];
         yield 'unity resume' => ['unity', 'client', 'Runtime/Core/Client.cs', 'var uploadpath = encodepath(parameters[idparamname!]?.tostring());'];
         yield 'kotlin path' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/services/General.kt', '.replace("{pathid}", client.encodepath(pathid))'];
-        yield 'kotlin encoder' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/Client.kt', "urlencoder\n                .encode(value, \"utf-8\")\n                .replace(\"+\", \"%20\")"];
+        yield 'kotlin encoder' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/Client.kt', "urlencoder\n                .encode(segment, \"utf-8\")\n                .replace(\"+\", \"%20\")"];
         yield 'kotlin resume' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/Client.kt', 'path = "$path/${encodepath(provideduploadid)}",'];
         yield 'android path' => ['android', 'client', 'library/src/main/java/io/appwrite/services/General.kt', '.replace("{pathid}", client.encodepath(pathid))'];
-        yield 'android encoder' => ['android', 'client', 'library/src/main/java/io/appwrite/Client.kt', "urlencoder\n                .encode(value, \"utf-8\")\n                .replace(\"+\", \"%20\")"];
+        yield 'android encoder' => ['android', 'client', 'library/src/main/java/io/appwrite/Client.kt', "urlencoder\n                .encode(segment, \"utf-8\")\n                .replace(\"+\", \"%20\")"];
         yield 'android resume' => ['android', 'client', 'library/src/main/java/io/appwrite/Client.kt', 'path = "$path/${encodepath(provideduploadid)}",'];
+        // Integer path parameters, such as a port, reach the encoder unconverted, so it takes any value
+        yield 'dotnet non-string' => ['dotnet', 'server', 'Appwrite/Client.cs', 'var segment = convert.tostring(value, cultureinfo.invariantculture) ?? string.empty;'];
+        yield 'kotlin non-string' => ['kotlin', 'server', 'src/main/kotlin/io/appwrite/Client.kt', "internal fun encodepath(value: any): string {\n            val segment = value.tostring()"];
+        yield 'android non-string' => ['android', 'client', 'library/src/main/java/io/appwrite/Client.kt', "internal fun encodepath(value: any): string {\n            val segment = value.tostring()"];
         foreach (['swift' => 'server', 'apple' => 'client'] as $name => $platform) {
             yield "{$name} path" => [$name, $platform, 'Sources/Appwrite/Services/General.swift', '.replacingoccurrences(of: "{pathid}", with: try client.encodepath(pathid))'];
             yield "{$name} encoder" => [$name, $platform, 'Sources/Appwrite/Client.swift', "charactersin: \"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()\""];
             yield "{$name} resume" => [$name, $platform, 'Sources/Appwrite/Client.swift', 'let uploadpath = try client.encodepath(uploadid)'];
+            yield "{$name} non-string" => [$name, $platform, 'Sources/Appwrite/Client.swift', "internal static func encodepath(_ value: customstringconvertible) throws -> string {\n        let segment = value.description"];
         }
         yield 'rust path' => ['rust', 'server', 'src/services/general.rs', '.replace("{pathid}", &client::encode_path(&path_id))'];
         yield 'rust encoder' => ['rust', 'server', 'src/client.rs', "if byte.is_ascii_alphanumeric() || b\"-_.!~*'()\".contains(&byte) {"];
