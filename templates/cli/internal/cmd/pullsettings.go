@@ -87,13 +87,15 @@ var errSettingsOnConsole = errors.New("project settings need a project, not the 
 // It also refuses the console project: the settings of a project are read and
 // written by the project ID in appwrite.config.json, while the project clients
 // follow APPWRITE_PROJECT_ID, so a console override would send the policy calls
-// to the console and the project calls to the configured project.
+// to the console and the project calls to the configured project. The same
+// split happens the other way round, when the config names the console and the
+// override names a project, so both IDs are checked.
 func refuseSettingsInEnvironment(verb string, local *config.Local) error {
-	if sdk.IsConsole(linkedProjectID(local)) {
+	if sdk.IsConsole(linkedProjectID(local)) || sdk.IsConsole(local.Data.GetString("projectId")) {
 		return fmt.Errorf(
 			"%w: `%s %s settings` would act on the console project. "+
-				"Unset %s or point it at a project",
-			errSettingsOnConsole, app.ExecutableName, verb, sdk.EnvProjectID)
+				"Point %s and projectId in %s at a project",
+			errSettingsOnConsole, app.ExecutableName, verb, sdk.EnvProjectID, config.LocalFileName)
 	}
 
 	environmentID := linkedEnvironmentID(local)
