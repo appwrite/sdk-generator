@@ -1,11 +1,11 @@
 ---
 name: {{ 'review-setup' | skillName(spec) }}
-description: Creates or updates .hansi.json for {{ spec.info.title }} Review. Sets path filters, profile, and instructions, then opens a pull request so the file lands on the base branch. Use when the user wants to configure {{ spec.info.title }} Review for a repository, add review instructions, exclude paths, or run review-setup.
+description: Creates or updates appwrite.review.json for {{ spec.info.title }} Review. Sets path filters, profile, and instructions, then opens a pull request so the file lands on the base branch. Use when the user wants to configure {{ spec.info.title }} Review for a repository, add review instructions, exclude paths, or run review-setup.
 ---
 
 # {{ spec.info.title }} Review setup
 
-Write `.hansi.json` at the repository root and get it onto the pull request's base branch. {{ spec.info.title }} Review reads that file, and the guideline files, from the base branch only. A copy that exists solely on a feature branch does nothing until it is merged.
+Write `appwrite.review.json` at the repository root and get it onto the pull request's base branch. {{ spec.info.title }} Review reads that file, and the guideline files, from the base branch only. A copy that exists solely on a feature branch does nothing until it is merged.
 
 Settings that are not in the file, such as which repositories a project reviews and how hard (the review strength), live under Review in the {{ spec.info.title }} Console. Do not request a review. Do not push to the default branch. Do not enable `reviews.approveOutsideContributors` unless the user explicitly asks.
 
@@ -54,10 +54,10 @@ gh repo view <PARENT> --json defaultBranchRef -q .defaultBranchRef.name
 
 If there is no pull request and this checkout is not a fork, `<BASE_REPO>` is `repo` and `<BASE>` is `defaultBranch`. `<HEAD_REPO>` is `repo`. `<HEAD_OWNER>` is the owner of `<HEAD_REPO>`.
 
-Read `.hansi.json` from `<BASE_REPO>`:
+Read `appwrite.review.json` from `<BASE_REPO>`:
 
 ```bash
-gh api "repos/<BASE_REPO>/contents/.hansi.json?ref=<BASE>" --jq .content | base64 -d
+gh api "repos/<BASE_REPO>/contents/appwrite.review.json?ref=<BASE>" --jq .content | base64 -d
 ```
 
 A 404 means there is no file yet. Also list which guideline files exist on that same ref. {{ spec.info.title }} Review includes each of these in full when it is present: `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`. Do not copy them into `instructions`.
@@ -119,10 +119,10 @@ git checkout -b review-config "<REMOTE>/<BASE>"
 
 If `review-config` already exists, pick another branch name. Use the branch you created as `<BRANCH>`.
 
-Write `.hansi.json` at the repository root. Commit only that file. Push `<BRANCH>` to `<HEAD_REPO>` through a remote that already authenticates to that repository; call it `<HEAD_REMOTE>`. When `origin` is `<HEAD_REPO>`, `<HEAD_REMOTE>` is `origin`. When it is not, use or add a remote for `<HEAD_REPO>` the same way as the fetch above. Do not push to a raw HTTPS URL that this environment has no credentials for.
+Write `appwrite.review.json` at the repository root. Commit only that file. Push `<BRANCH>` to `<HEAD_REPO>` through a remote that already authenticates to that repository; call it `<HEAD_REMOTE>`. When `origin` is `<HEAD_REPO>`, `<HEAD_REMOTE>` is `origin`. When it is not, use or add a remote for `<HEAD_REPO>` the same way as the fetch above. Do not push to a raw HTTPS URL that this environment has no credentials for.
 
 ```bash
-git add .hansi.json
+git add appwrite.review.json
 git commit -m "Configure {{ spec.info.title }} Review."
 git push -u <HEAD_REMOTE> HEAD
 ```
@@ -132,7 +132,7 @@ Open the pull request on `<BASE_REPO>`. When `<HEAD_REPO>` and `<BASE_REPO>` are
 ```bash
 gh pr create --repo "<BASE_REPO>" --base "<BASE>" --head "<BRANCH>" \
   --title "Configure {{ spec.info.title }} Review" \
-  --body "Adds .hansi.json. {{ spec.info.title }} Review reads it from the base branch after merge."
+  --body "Adds appwrite.review.json. {{ spec.info.title }} Review reads it from the base branch after merge."
 ```
 
 When they differ, the head is the fork branch `<HEAD_OWNER>:<BRANCH>`:
@@ -140,7 +140,7 @@ When they differ, the head is the fork branch `<HEAD_OWNER>:<BRANCH>`:
 ```bash
 gh pr create --repo "<BASE_REPO>" --base "<BASE>" --head "<HEAD_OWNER>:<BRANCH>" \
   --title "Configure {{ spec.info.title }} Review" \
-  --body "Adds .hansi.json. {{ spec.info.title }} Review reads it from the base branch after merge."
+  --body "Adds appwrite.review.json. {{ spec.info.title }} Review reads it from the base branch after merge."
 ```
 
 If the user asked to include it in the current pull request, commit it on that branch instead and say it takes effect once that pull request merges into `<BASE>` on `<BASE_REPO>`.

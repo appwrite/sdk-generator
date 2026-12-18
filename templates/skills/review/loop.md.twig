@@ -126,7 +126,7 @@ Stop when **all** of these are true:
 - {{ spec.info.title }} Review has **no unresolved threads**, and the summary has no findings still open
 - You are not waiting on a review of commits you just pushed
 
-Then, if the latest `Hansi` check on this head is `failure` (the pull request is still in "changes requested"), request **one** `@<slug> review` and wait for it, so {{ spec.info.title }} Review can submit the approval. Do not repeat that extra review. If the follow-up still does not approve, stop and report the summary note. A withheld approval or `reviews.approve: false` in `.hansi.json` will not become an approval.
+Then, if the latest `Hansi` check on this head is `failure` (the pull request is still in "changes requested"), request **one** `@<slug> review` and wait for it, so {{ spec.info.title }} Review can submit the approval. Do not repeat that extra review. If the follow-up still does not approve, stop and report the summary note. A withheld approval or `reviews.approve: false` in `appwrite.review.json` will not become an approval.
 
 Also stop when the fifth iteration finishes. Report whatever is left.
 

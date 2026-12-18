@@ -12,4 +12,4 @@ When a pull request has a summary comment from {{ spec.info.title }} Review (its
 
 - Do not call `resolveReviewThread`, and do not resolve those threads in the GitHub UI. A resolved thread stays open in {{ spec.info.title }} Review's summary, so the tier stays capped.
 - Fix the code, or reply on that thread. {{ spec.info.title }} Review resolves the thread when a later review sees the fix, or when it dismisses the finding after the reply.
-- `{{ 'review-status' | skillName(spec) }}` reads the review. `{{ 'review-learn' | skillName(spec) }}` saves a lasting rule. `{{ 'review-setup' | skillName(spec) }}` changes `.hansi.json`. `{{ 'review-loop' | skillName(spec) }}` fixes until Tier S.
+- `{{ 'review-status' | skillName(spec) }}` reads the review. `{{ 'review-learn' | skillName(spec) }}` saves a lasting rule. `{{ 'review-setup' | skillName(spec) }}` changes `appwrite.review.json`. `{{ 'review-loop' | skillName(spec) }}` fixes until Tier S.
