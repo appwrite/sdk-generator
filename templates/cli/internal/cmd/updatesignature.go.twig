@@ -1,0 +1,145 @@
+//go:build !browser
+
+package cmd
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/sigstore/sigstore-go/pkg/bundle"
+	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
+	"github.com/sigstore/sigstore-go/pkg/root"
+	"github.com/sigstore/sigstore-go/pkg/tuf"
+	"github.com/sigstore/sigstore-go/pkg/util"
+	"github.com/sigstore/sigstore-go/pkg/verify"
+	"github.com/sigstore/sigstore/pkg/httpretry"
+	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
+)
+
+const (
+	releaseSigningIssuer     = "https://token.actions.githubusercontent.com"
+	releaseWorkflowPath      = "/.github/workflows/publish.yml"
+	releaseWorkflowTrigger   = "{{ language.params.releaseWorkflowTrigger }}"
+	releaseRunnerEnvironment = "{{ language.params.releaseRunnerEnvironment }}"
+	checksumsSignatureAsset  = checksumsAsset + ".sigstore.json"
+	trustedRootTimeout       = time.Minute
+)
+
+func releaseSigningIdentity(version string) string {
+	return repositoryURL + releaseWorkflowPath + "@refs/tags/" + releaseTag(version)
+}
+
+func releaseCertificateIdentity(version string) (verify.CertificateIdentity, error) {
+	return workflowCertificateIdentity(releaseSigningIdentity(version), releaseTag(version), releaseWorkflowTrigger)
+}
+
+// workflowCertificateIdentity is a GitHub Actions workflow run on a GitHub
+// hosted runner, triggered by trigger, for the tag, signing as subject.
+func workflowCertificateIdentity(subject, tag, trigger string) (verify.CertificateIdentity, error) {
+	subjectMatcher, err := verify.NewSANMatcher(subject, "")
+	if err != nil {
+		return verify.CertificateIdentity{}, err
+	}
+	issuerMatcher, err := verify.NewIssuerMatcher(releaseSigningIssuer, "")
+	if err != nil {
+		return verify.CertificateIdentity{}, err
+	}
+
+	return verify.NewCertificateIdentity(subjectMatcher, issuerMatcher, certificate.Extensions{
+		SourceRepositoryRef: "refs/tags/" + tag,
+		BuildTrigger:        trigger,
+		RunnerEnvironment:   releaseRunnerEnvironment,
+	})
+}
+
+// fetchSignedChecksums returns checksums.txt only after its signature checks
+// out. The verified bytes are the ones returned, never a second download.
+func fetchSignedChecksums(version string) ([]byte, error) {
+	checksums, err := downloadAll(releaseAssetURL(version, checksumsAsset))
+	if err != nil {
+		return nil, err
+	}
+	signature, err := downloadAll(releaseAssetURL(version, checksumsSignatureAsset))
+	if errors.Is(err, errReleaseAssetMissing) {
+		return nil, fmt.Errorf("release %s publishes no %s, so it cannot be verified",
+			releaseTag(version), checksumsSignatureAsset)
+	}
+	if err != nil {
+		return nil, err
+	}
+	identity, err := releaseCertificateIdentity(version)
+	if err != nil {
+		return nil, err
+	}
+	trusted, err := fetchTrustedRoot()
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyChecksumsSignature(checksums, signature, identity, trusted); err != nil {
+		return nil, err
+	}
+
+	return checksums, nil
+}
+
+// fetchTrustedRoot refreshes the Sigstore trusted root online on every call
+// and keeps no cache: go-tuf treats a failed cache write as fatal, so a cache
+// directory the user cannot write would otherwise block every update.
+func fetchTrustedRoot() (root.TrustedMaterial, error) {
+	options := tuf.DefaultOptions().
+		WithDisableLocalCache().
+		WithFetcher(trustedRootFetcher())
+
+	trusted, err := root.FetchTrustedRootWithOptions(options)
+	if err != nil {
+		return nil, fmt.Errorf("cannot fetch the Sigstore trusted root: %w", err)
+	}
+
+	return trusted, nil
+}
+
+func trustedRootFetcher() fetcher.Fetcher {
+	client := httpretry.NewClient()
+	client.Timeout = trustedRootTimeout
+
+	tufFetcher := fetcher.NewDefaultFetcher()
+	tufFetcher.SetHTTPUserAgent(util.ConstructUserAgent())
+	tufFetcher.SetHTTPClient(client)
+
+	return tufFetcher
+}
+
+func newChecksumsVerifier(trusted root.TrustedMaterial) (*verify.Verifier, error) {
+	return verify.NewVerifier(trusted,
+		verify.WithSignedCertificateTimestamps(1),
+		verify.WithTransparencyLog(1),
+		verify.WithObserverTimestamps(1))
+}
+
+func verifyChecksumsSignature(checksums []byte, bundleJSON []byte, identity verify.CertificateIdentity, trusted root.TrustedMaterial) error {
+	signed := &bundle.Bundle{}
+	if err := signed.UnmarshalJSON(bundleJSON); err != nil {
+		return fmt.Errorf("cannot read %s: %w", checksumsSignatureAsset, err)
+	}
+
+	verifier, err := newChecksumsVerifier(trusted)
+	if err != nil {
+		return err
+	}
+
+	return verifySignedChecksums(verifier, signed, checksums, identity)
+}
+
+func verifySignedChecksums(verifier *verify.Verifier, entity verify.SignedEntity, checksums []byte, identity verify.CertificateIdentity) error {
+	policy := verify.NewPolicy(
+		verify.WithArtifact(bytes.NewReader(checksums)),
+		verify.WithCertificateIdentity(identity))
+	if _, err := verifier.Verify(entity, policy); err != nil {
+		return fmt.Errorf("%s is not signed by %s: %w",
+			checksumsAsset, identity.SubjectAlternativeName.SubjectAlternativeName, err)
+	}
+
+	return nil
+}

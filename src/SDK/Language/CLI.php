@@ -30,6 +30,14 @@ class CLI extends Go
     public const string SDK_MODULE = 'github.com/appwrite/sdk-for-go/v7';
 
     /**
+     * Release certificate claims the publish workflow checks on its own
+     * signature and the clients pin, so the two can never disagree.
+     */
+    public const string RELEASE_WORKFLOW_TRIGGER = 'release';
+
+    public const string RELEASE_RUNNER_ENVIRONMENT = 'github-hosted';
+
+    /**
      * @var array
      */
     #[Override]
@@ -51,6 +59,8 @@ class CLI extends Go
         'homebrewTapOwner' => 'appwrite',
         'homebrewTapName' => 'appwrite',
         'homebrewTapBranch' => 'main',
+        'releaseWorkflowTrigger' => self::RELEASE_WORKFLOW_TRIGGER,
+        'releaseRunnerEnvironment' => self::RELEASE_RUNNER_ENVIRONMENT,
     ];
 
     #[Override]
@@ -1175,9 +1185,34 @@ class CLI extends Go
                 'template'      => 'cli/internal/cmd/update.go.twig',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/updatesignature.go',
+                'template'      => 'cli/internal/cmd/updatesignature.go.twig',
+            ],
+            [
                 'scope'         => 'copy',
                 'destination'   => 'internal/cmd/updateasset_test.go',
                 'template'      => 'cli/internal/cmd/updateasset_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/updatesignature_test.go',
+                'template'      => 'cli/internal/cmd/updatesignature_test.go',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/testdata/releasesignature/checksums.txt',
+                'template'      => 'cli/internal/cmd/testdata/releasesignature/checksums.txt',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/testdata/releasesignature/checksums.txt.sigstore.json',
+                'template'      => 'cli/internal/cmd/testdata/releasesignature/checksums.txt.sigstore.json',
+            ],
+            [
+                'scope'         => 'copy',
+                'destination'   => 'internal/cmd/testdata/releasesignature/trusted_root.json',
+                'template'      => 'cli/internal/cmd/testdata/releasesignature/trusted_root.json',
             ],
             [
                 'scope'         => 'copy',

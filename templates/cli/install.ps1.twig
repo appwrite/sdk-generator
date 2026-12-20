@@ -12,14 +12,23 @@
 # This script contains hidden JS code to allow better readability and syntax highlighting
 # You can use "View source" of this page to see the full script.
 
+$ProgressPreference = 'SilentlyContinue'
+
 # REPO
-$GITHUB_x64_URL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/releases/download/{{ sdk.version }}/{{ language.params.npmPackage }}-win-x64.exe"
-$GITHUB_arm64_URL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/releases/download/{{ sdk.version }}/{{ language.params.npmPackage }}-win-arm64.exe"
+$GITHUB_RELEASE_URL = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/releases/download/{{ sdk.version }}"
+$GITHUB_x64_FILE = "{{ language.params.npmPackage }}-win-x64.exe"
+$GITHUB_arm64_FILE = "{{ language.params.npmPackage }}-win-arm64.exe"
+
+$SIGNING_IDENTITY = "https://github.com/{{ sdk.gitUserName }}/{{ sdk.gitRepoName | caseDash }}/.github/workflows/publish.yml@refs/tags/{{ sdk.version }}"
+$SIGSTORE_ISSUER = "https://token.actions.githubusercontent.com"
 
 ${{ spec.info.title | upper }}_BINARY_NAME = "{{ language.params.executableName }}.exe"
 
 # {{ spec.info.title | caseUcfirst }} download directory
-${{ spec.info.title | upper }}_DOWNLOAD_DIR = Join-Path -Path $env:TEMP -ChildPath ${{ spec.info.title | upper }}_BINARY_NAME
+${{ spec.info.title | upper }}_DOWNLOAD_DIR = Join-Path -Path $env:TEMP -ChildPath ([System.Guid]::NewGuid().ToString())
+${{ spec.info.title | upper }}_DOWNLOAD_PATH = Join-Path -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -ChildPath ${{ spec.info.title | upper }}_BINARY_NAME
+$CHECKSUMS_PATH = Join-Path -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -ChildPath "checksums.txt"
+$CHECKSUMS_BUNDLE_PATH = Join-Path -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -ChildPath "checksums.txt.sigstore.json"
 
 # {{ spec.info.title | caseUcfirst }} CLI location
 ${{ spec.info.title | upper }}_INSTALL_DIR = Join-Path -Path $env:LOCALAPPDATA -ChildPath "{{ spec.info.title | caseUcfirst }}"
@@ -45,18 +54,89 @@ function CheckSystemInfo {
     }
 }
 
+function Fail([string]$Message) {
+    Write-Host "❌ $Message" -ForegroundColor red
+    Remove-Item -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -Recurse -Force -ErrorAction SilentlyContinue
+    throw $Message
+}
+
+function VerifyChecksumsSignature {
+    if (-not (Get-Command cosign -ErrorAction SilentlyContinue)) {
+        Write-Warning "cosign not found, so checksums.txt is trusted without its Sigstore signature. To verify it, download checksums.txt and checksums.txt.sigstore.json from $GITHUB_RELEASE_URL and run, with cosign v3 or later:"
+        Write-Host "  cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-identity $SIGNING_IDENTITY --certificate-oidc-issuer $SIGSTORE_ISSUER"
+        return
+    }
+
+    Write-Host "🔏 Verifying the checksums signature ... " -ForegroundColor green
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri "$GITHUB_RELEASE_URL/checksums.txt.sigstore.json" -OutFile $CHECKSUMS_BUNDLE_PATH -ErrorAction Stop
+    } catch {
+        Fail "Couldn't download $GITHUB_RELEASE_URL/checksums.txt.sigstore.json"
+    }
+
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & cosign verify-blob $CHECKSUMS_PATH --bundle $CHECKSUMS_BUNDLE_PATH --certificate-identity $SIGNING_IDENTITY --certificate-oidc-issuer $SIGSTORE_ISSUER 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($exitCode -ne 0) {
+        $output | ForEach-Object { Write-Host $_ }
+        Fail "Sigstore verification failed (cosign output above). cosign older than v3 cannot read this bundle."
+    }
+}
+
+function VerifyChecksum([string]$File) {
+    Write-Host "🔐 Verifying checksum ... " -ForegroundColor green
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri "$GITHUB_RELEASE_URL/checksums.txt" -OutFile $CHECKSUMS_PATH -ErrorAction Stop
+    } catch {
+        Fail "Couldn't download $GITHUB_RELEASE_URL/checksums.txt"
+    }
+
+    VerifyChecksumsSignature
+
+    $expected = Get-Content -Path $CHECKSUMS_PATH | ForEach-Object {
+        $fields = $_ -split '\s+'
+        if ($fields.Count -ge 2 -and $fields[1] -eq $File) { $fields[0] }
+    } | Select-Object -First 1
+    if (-not $expected) {
+        Fail "Couldn't find a checksum for $File in $GITHUB_RELEASE_URL/checksums.txt"
+    }
+
+    $actual = (Get-FileHash -Algorithm SHA256 -Path ${{ spec.info.title | upper }}_DOWNLOAD_PATH).Hash
+    if ($actual -ine $expected) {
+        Fail "Checksum mismatch for ${File}: expected $expected, got $actual"
+    }
+}
+
 function DownloadBinary {
     Write-Host "[2/4] Downloading {{ spec.info.title | caseUcfirst }} CLI binary ..."
     Write-Host "🚦 Fetching latest version ... " -ForegroundColor green
 
     if((Get-CimInstance Win32_operatingsystem).OSArchitecture -like '*ARM*') {
-      Invoke-WebRequest -Uri $GITHUB_arm64_URL -OutFile ${{ spec.info.title | upper }}_DOWNLOAD_DIR
+      $file = $GITHUB_arm64_FILE
     } else {
-      Invoke-WebRequest -Uri $GITHUB_x64_URL -OutFile ${{ spec.info.title | upper }}_DOWNLOAD_DIR
+      $file = $GITHUB_x64_FILE
     }
 
-    New-Item -ItemType Directory -Path ${{ spec.info.title | upper }}_INSTALL_DIR
-    Move-Item ${{ spec.info.title | upper }}_DOWNLOAD_DIR ${{ spec.info.title | upper }}_INSTALL_PATH
+    New-Item -ItemType Directory -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -Force | Out-Null
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri "$GITHUB_RELEASE_URL/$file" -OutFile ${{ spec.info.title | upper }}_DOWNLOAD_PATH -ErrorAction Stop
+    } catch {
+        Fail "Couldn't download $GITHUB_RELEASE_URL/$file"
+    }
+
+    VerifyChecksum $file
+
+    New-Item -ItemType Directory -Path ${{ spec.info.title | upper }}_INSTALL_DIR -Force | Out-Null
+    try {
+        Move-Item -Path ${{ spec.info.title | upper }}_DOWNLOAD_PATH -Destination ${{ spec.info.title | upper }}_INSTALL_PATH -Force -ErrorAction Stop
+    } catch {
+        Fail "Couldn't install to ${{ spec.info.title | upper }}_INSTALL_PATH"
+    }
 }
 
 function Install {
@@ -72,6 +152,7 @@ function Install {
 
 function CleanUp {
     Write-Host "Cleaning up mess ..."
+    Remove-Item -Path ${{ spec.info.title | upper }}_DOWNLOAD_DIR -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 function InstallCompleted {
