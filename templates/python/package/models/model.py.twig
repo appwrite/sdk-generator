@@ -99,9 +99,10 @@ class {{ definitionName | caseUcfirst }}(AppwriteModel{% if isGeneric %}, Generi
 {% for property in definition.properties %}            '{{ (property | schemaName) }}',
 {% endfor %}        }
         internal_fields = {k: v for k, v in data.items() if k in internal_aliases}
-        user_data = {k: v for k, v in data.items() if k not in internal_aliases and k != '{{ 'data' }}'}
         nested = data.get('{{ 'data' }}')
+        user_data = {k: v for k, v in data.items() if k not in internal_aliases}
         if isinstance(nested, dict):
+            user_data.pop('{{ 'data' }}', None)
             user_data = {**nested, **user_data}
         instance = cls.model_validate(internal_fields)
 {% else %}
