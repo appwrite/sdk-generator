@@ -24,7 +24,11 @@ allprojects {
 }
 
 apply plugin: "com.android.library"
-apply plugin: "kotlin-android"
+
+// AGP 9 compiles Kotlin itself. Flutter warns about any `apply plugin` line for KGP, even inside a condition.
+if (extensions.findByName("kotlin") == null) {
+    pluginManager.apply("kotlin-android")
+}
 
 android {
     namespace = "io.{{ spec.info.title | caseLower }}.flutter"
@@ -35,10 +39,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     sourceSets {
         main.java.srcDirs += "src/main/kotlin"
     }
@@ -47,6 +47,12 @@ android {
         minSdk = 24
         // R8 rules for the bundled MQTT client, applied to the app.
         consumerProguardFiles("consumer-rules.pro")
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
