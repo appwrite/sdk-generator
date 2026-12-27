@@ -64,7 +64,7 @@ jobs:
         EOF
 
     - name: Upload to the CDN
-      uses: docker://rclone/rclone@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466 # 1.75.1
+      uses: docker://rclone/rclone@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 # 1.75.1
       with:
         args: 'copy dist/cdn r2:appwrite-sdk/{{ language.params.cdnPath }}/${{ '{{' }} env.VERSION {{ '}}' }} --immutable --checksum --header-upload "Cache-Control: public, max-age=31536000, immutable"'
       env:
