@@ -38,7 +38,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function equal(string $attribute, mixed $value): string
     {
-        return new Query('equal', $attribute, $value)->__toString();
+        return new self('equal', $attribute, $value)->__toString();
     }
 
     /**
@@ -46,7 +46,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notEqual(string $attribute, mixed $value): string
     {
-        return new Query('notEqual', $attribute, $value)->__toString();
+        return new self('notEqual', $attribute, $value)->__toString();
     }
 
     /**
@@ -54,7 +54,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function lessThan(string $attribute, mixed $value): string
     {
-        return new Query('lessThan', $attribute, $value)->__toString();
+        return new self('lessThan', $attribute, $value)->__toString();
     }
 
     /**
@@ -62,7 +62,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function lessThanEqual(string $attribute, mixed $value): string
     {
-        return new Query('lessThanEqual', $attribute, $value)->__toString();
+        return new self('lessThanEqual', $attribute, $value)->__toString();
     }
 
     /**
@@ -70,7 +70,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function greaterThan(string $attribute, mixed $value): string
     {
-        return new Query('greaterThan', $attribute, $value)->__toString();
+        return new self('greaterThan', $attribute, $value)->__toString();
     }
 
     /**
@@ -78,7 +78,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function greaterThanEqual(string $attribute, mixed $value): string
     {
-        return new Query('greaterThanEqual', $attribute, $value)->__toString();
+        return new self('greaterThanEqual', $attribute, $value)->__toString();
     }
 
     /**
@@ -86,7 +86,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function search(string $attribute, string $value): string
     {
-        return new Query('search', $attribute, $value)->__toString();
+        return new self('search', $attribute, $value)->__toString();
     }
 
     /**
@@ -94,7 +94,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function isNull(string $attribute): string
     {
-        return new Query('isNull', $attribute)->__toString();
+        return new self('isNull', $attribute)->__toString();
     }
 
     /**
@@ -102,7 +102,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function isNotNull(string $attribute): string
     {
-        return new Query('isNotNull', $attribute)->__toString();
+        return new self('isNotNull', $attribute)->__toString();
     }
 
     /**
@@ -110,7 +110,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function between(string $attribute, mixed $start, mixed $end): string
     {
-        return new Query('between', $attribute, [$start, $end])->__toString();
+        return new self('between', $attribute, [$start, $end])->__toString();
     }
 
     /**
@@ -118,7 +118,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function startsWith(string $attribute, string $value): string
     {
-        return new Query('startsWith', $attribute, $value)->__toString();
+        return new self('startsWith', $attribute, $value)->__toString();
     }
 
     /**
@@ -126,7 +126,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function endsWith(string $attribute, string $value): string
     {
-        return new Query('endsWith', $attribute, $value)->__toString();
+        return new self('endsWith', $attribute, $value)->__toString();
     }
 
     /**
@@ -134,7 +134,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function select(array $attributes): string
     {
-        return new Query('select', null, $attributes)->__toString();
+        return new self('select', null, $attributes)->__toString();
     }
 
     /**
@@ -142,7 +142,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function cursorAfter(string $documentId): string
     {
-        return new Query('cursorAfter', null, $documentId)->__toString();
+        return new self('cursorAfter', null, $documentId)->__toString();
     }
 
     /**
@@ -150,7 +150,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function cursorBefore(string $documentId): string
     {
-        return new Query('cursorBefore', null, $documentId)->__toString();
+        return new self('cursorBefore', null, $documentId)->__toString();
     }
 
     /**
@@ -158,7 +158,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function orderAsc(string $attribute): string
     {
-        return new Query('orderAsc', $attribute)->__toString();
+        return new self('orderAsc', $attribute)->__toString();
     }
 
     /**
@@ -166,7 +166,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function orderDesc(string $attribute): string
     {
-        return new Query('orderDesc', $attribute)->__toString();
+        return new self('orderDesc', $attribute)->__toString();
     }
 
     /**
@@ -174,7 +174,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function orderRandom(): string
     {
-        return new Query('orderRandom')->__toString();
+        return new self('orderRandom')->__toString();
     }
 
     /**
@@ -182,7 +182,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function limit(int $limit): string
     {
-        return new Query('limit', null, $limit)->__toString();
+        return new self('limit', null, $limit)->__toString();
     }
 
     /**
@@ -190,7 +190,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function offset(int $offset): string
     {
-        return new Query('offset', null, $offset)->__toString();
+        return new self('offset', null, $offset)->__toString();
     }
 
     /**
@@ -203,7 +203,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function contains(string $attribute, $value): string
     {
-        return new Query('contains', $attribute, $value)->__toString();
+        return new self('contains', $attribute, $value)->__toString();
     }
 
     /**
@@ -216,7 +216,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function containsAny(string $attribute, array $value): string
     {
-        return new Query('containsAny', $attribute, $value)->__toString();
+        return new self('containsAny', $attribute, $value)->__toString();
     }
 
     /**
@@ -229,7 +229,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function containsAll(string $attribute, array $value): string
     {
-        return new Query('containsAll', $attribute, $value)->__toString();
+        return new self('containsAll', $attribute, $value)->__toString();
     }
 
     /**
@@ -237,7 +237,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notContains(string $attribute, $value): string
     {
-        return new Query('notContains', $attribute, $value)->__toString();
+        return new self('notContains', $attribute, $value)->__toString();
     }
 
     /**
@@ -245,7 +245,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notSearch(string $attribute, string $value): string
     {
-        return new Query('notSearch', $attribute, $value)->__toString();
+        return new self('notSearch', $attribute, $value)->__toString();
     }
 
     /**
@@ -253,7 +253,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notBetween(string $attribute, mixed $start, mixed $end): string
     {
-        return new Query('notBetween', $attribute, [$start, $end])->__toString();
+        return new self('notBetween', $attribute, [$start, $end])->__toString();
     }
 
     /**
@@ -261,7 +261,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notStartsWith(string $attribute, string $value): string
     {
-        return new Query('notStartsWith', $attribute, $value)->__toString();
+        return new self('notStartsWith', $attribute, $value)->__toString();
     }
 
     /**
@@ -269,7 +269,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notEndsWith(string $attribute, string $value): string
     {
-        return new Query('notEndsWith', $attribute, $value)->__toString();
+        return new self('notEndsWith', $attribute, $value)->__toString();
     }
 
     /**
@@ -277,7 +277,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function regex(string $attribute, string $pattern): string
     {
-        return new Query('regex', $attribute, $pattern)->__toString();
+        return new self('regex', $attribute, $pattern)->__toString();
     }
 
     /**
@@ -285,7 +285,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function exists(array $attributes): string
     {
-        return new Query('exists', null, $attributes)->__toString();
+        return new self('exists', null, $attributes)->__toString();
     }
 
     /**
@@ -293,7 +293,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notExists(array $attributes): string
     {
-        return new Query('notExists', null, $attributes)->__toString();
+        return new self('notExists', null, $attributes)->__toString();
     }
 
     /**
@@ -352,7 +352,7 @@ class Query implements \JsonSerializable, \Stringable
         foreach ($queries as &$query) {
             $query = \json_decode($query, true);
         }
-        return new Query('or', null, $queries)->__toString();
+        return new self('or', null, $queries)->__toString();
     }
 
     /**
@@ -363,7 +363,7 @@ class Query implements \JsonSerializable, \Stringable
         foreach ($queries as &$query) {
             $query = \json_decode($query, true);
         }
-        return new Query('and', null, $queries)->__toString();
+        return new self('and', null, $queries)->__toString();
     }
 
     /**
@@ -375,7 +375,7 @@ class Query implements \JsonSerializable, \Stringable
             $query = \json_decode($query, true);
         }
 
-        return new Query('elemMatch', $attribute, $queries)->__toString();
+        return new self('elemMatch', $attribute, $queries)->__toString();
     }
 
     /**
@@ -388,7 +388,7 @@ class Query implements \JsonSerializable, \Stringable
             $query = \json_decode($query, true);
         }
 
-        return new Query('relationship', $attribute, $queries)->__toString();
+        return new self('relationship', $attribute, $queries)->__toString();
     }
 
     /**
@@ -396,7 +396,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function distanceEqual(string $attribute, array $values, int|float $distance, bool $meters = true): string
     {
-        return new Query('distanceEqual', $attribute, [[$values, $distance, $meters]])->__toString();
+        return new self('distanceEqual', $attribute, [[$values, $distance, $meters]])->__toString();
     }
 
     /**
@@ -404,7 +404,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function distanceNotEqual(string $attribute, array $values, int|float $distance, bool $meters = true): string
     {
-        return new Query('distanceNotEqual', $attribute, [[$values, $distance, $meters]])->__toString();
+        return new self('distanceNotEqual', $attribute, [[$values, $distance, $meters]])->__toString();
     }
 
     /**
@@ -412,7 +412,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function distanceGreaterThan(string $attribute, array $values, int|float $distance, bool $meters = true): string
     {
-        return new Query('distanceGreaterThan', $attribute, [[$values, $distance, $meters]])->__toString();
+        return new self('distanceGreaterThan', $attribute, [[$values, $distance, $meters]])->__toString();
     }
 
     /**
@@ -420,7 +420,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function distanceLessThan(string $attribute, array $values, int|float $distance, bool $meters = true): string
     {
-        return new Query('distanceLessThan', $attribute, [[$values, $distance, $meters]])->__toString();
+        return new self('distanceLessThan', $attribute, [[$values, $distance, $meters]])->__toString();
     }
 
     /**
@@ -428,7 +428,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function vectorDot(string $attribute, array $vector): string
     {
-        return new Query('vectorDot', $attribute, [$vector])->__toString();
+        return new self('vectorDot', $attribute, [$vector])->__toString();
     }
 
     /**
@@ -436,7 +436,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function vectorCosine(string $attribute, array $vector): string
     {
-        return new Query('vectorCosine', $attribute, [$vector])->__toString();
+        return new self('vectorCosine', $attribute, [$vector])->__toString();
     }
 
     /**
@@ -444,7 +444,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function vectorEuclidean(string $attribute, array $vector): string
     {
-        return new Query('vectorEuclidean', $attribute, [$vector])->__toString();
+        return new self('vectorEuclidean', $attribute, [$vector])->__toString();
     }
 
     /**
@@ -452,7 +452,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function intersects(string $attribute, array $values): string
     {
-        return new Query('intersects', $attribute, [$values])->__toString();
+        return new self('intersects', $attribute, [$values])->__toString();
     }
 
     /**
@@ -460,7 +460,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notIntersects(string $attribute, array $values): string
     {
-        return new Query('notIntersects', $attribute, [$values])->__toString();
+        return new self('notIntersects', $attribute, [$values])->__toString();
     }
 
     /**
@@ -468,7 +468,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function crosses(string $attribute, array $values): string
     {
-        return new Query('crosses', $attribute, [$values])->__toString();
+        return new self('crosses', $attribute, [$values])->__toString();
     }
 
     /**
@@ -476,7 +476,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notCrosses(string $attribute, array $values): string
     {
-        return new Query('notCrosses', $attribute, [$values])->__toString();
+        return new self('notCrosses', $attribute, [$values])->__toString();
     }
 
     /**
@@ -484,7 +484,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function overlaps(string $attribute, array $values): string
     {
-        return new Query('overlaps', $attribute, [$values])->__toString();
+        return new self('overlaps', $attribute, [$values])->__toString();
     }
 
     /**
@@ -492,7 +492,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notOverlaps(string $attribute, array $values): string
     {
-        return new Query('notOverlaps', $attribute, [$values])->__toString();
+        return new self('notOverlaps', $attribute, [$values])->__toString();
     }
 
     /**
@@ -500,7 +500,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function touches(string $attribute, array $values): string
     {
-        return new Query('touches', $attribute, [$values])->__toString();
+        return new self('touches', $attribute, [$values])->__toString();
     }
 
     /**
@@ -508,7 +508,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notTouches(string $attribute, array $values): string
     {
-        return new Query('notTouches', $attribute, [$values])->__toString();
+        return new self('notTouches', $attribute, [$values])->__toString();
     }
 
     /**
@@ -516,7 +516,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function count(string $attribute = '*', string $alias = ''): string
     {
-        return new Query('count', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('count', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -524,7 +524,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function countDistinct(string $attribute, string $alias = ''): string
     {
-        return new Query('countDistinct', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('countDistinct', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -532,7 +532,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function sum(string $attribute, string $alias = ''): string
     {
-        return new Query('sum', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('sum', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -540,7 +540,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function avg(string $attribute, string $alias = ''): string
     {
-        return new Query('avg', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('avg', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -548,7 +548,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function min(string $attribute, string $alias = ''): string
     {
-        return new Query('min', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('min', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -556,7 +556,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function max(string $attribute, string $alias = ''): string
     {
-        return new Query('max', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('max', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -564,7 +564,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function stddev(string $attribute, string $alias = ''): string
     {
-        return new Query('stddev', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('stddev', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -572,7 +572,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function stddevPop(string $attribute, string $alias = ''): string
     {
-        return new Query('stddevPop', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('stddevPop', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -580,7 +580,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function stddevSamp(string $attribute, string $alias = ''): string
     {
-        return new Query('stddevSamp', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('stddevSamp', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -588,7 +588,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function variance(string $attribute, string $alias = ''): string
     {
-        return new Query('variance', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('variance', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -596,7 +596,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function varPop(string $attribute, string $alias = ''): string
     {
-        return new Query('varPop', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('varPop', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -604,7 +604,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function varSamp(string $attribute, string $alias = ''): string
     {
-        return new Query('varSamp', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('varSamp', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -612,7 +612,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function bitAnd(string $attribute, string $alias = ''): string
     {
-        return new Query('bitAnd', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('bitAnd', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -620,7 +620,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function bitOr(string $attribute, string $alias = ''): string
     {
-        return new Query('bitOr', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('bitOr', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -628,7 +628,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function bitXor(string $attribute, string $alias = ''): string
     {
-        return new Query('bitXor', $attribute, $alias !== '' ? $alias : null)->__toString();
+        return new self('bitXor', $attribute, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -636,7 +636,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function groupBy(array $attributes): string
     {
-        return new Query('groupBy', null, $attributes)->__toString();
+        return new self('groupBy', null, $attributes)->__toString();
     }
 
     /**
@@ -654,7 +654,7 @@ class Query implements \JsonSerializable, \Stringable
         }
         unset($query);
 
-        return new Query('having', null, $queries)->__toString();
+        return new self('having', null, $queries)->__toString();
     }
 
     /**
@@ -662,7 +662,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function distinct(): string
     {
-        return new Query('distinct')->__toString();
+        return new self('distinct')->__toString();
     }
 
     /**
@@ -670,7 +670,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function on(string $left, string $right, string $operator = '='): string
     {
-        return new Query('on', null, [$left, $operator, $right])->__toString();
+        return new self('on', null, [$left, $operator, $right])->__toString();
     }
 
     /**
@@ -710,7 +710,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function crossJoin(string $table, string $alias = ''): string
     {
-        return new Query('crossJoin', $table, $alias !== '' ? $alias : null)->__toString();
+        return new self('crossJoin', $table, $alias !== '' ? $alias : null)->__toString();
     }
 
     /**
@@ -718,7 +718,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function covers(string $attribute, array $values): string
     {
-        return new Query('covers', $attribute, [$values])->__toString();
+        return new self('covers', $attribute, [$values])->__toString();
     }
 
     /**
@@ -726,7 +726,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notCovers(string $attribute, array $values): string
     {
-        return new Query('notCovers', $attribute, [$values])->__toString();
+        return new self('notCovers', $attribute, [$values])->__toString();
     }
 
     /**
@@ -734,7 +734,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function spatialEquals(string $attribute, array $values): string
     {
-        return new Query('spatialEquals', $attribute, [$values])->__toString();
+        return new self('spatialEquals', $attribute, [$values])->__toString();
     }
 
     /**
@@ -742,7 +742,7 @@ class Query implements \JsonSerializable, \Stringable
      */
     public static function notSpatialEquals(string $attribute, array $values): string
     {
-        return new Query('notSpatialEquals', $attribute, [$values])->__toString();
+        return new self('notSpatialEquals', $attribute, [$values])->__toString();
     }
 
     /**
@@ -797,7 +797,7 @@ class Query implements \JsonSerializable, \Stringable
             $values[] = \json_decode($query, true);
         }
 
-        return new Query($method, $table, $values)->__toString();
+        return new self($method, $table, $values)->__toString();
     }
 
     private static function joinQuery(string $method, string $table, string $left, string $right, string $operator, string $alias): string
@@ -807,6 +807,6 @@ class Query implements \JsonSerializable, \Stringable
             $values[] = $alias;
         }
 
-        return new Query($method, $table, $values)->__toString();
+        return new self($method, $table, $values)->__toString();
     }
 }
