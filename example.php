@@ -6,6 +6,8 @@ use Appwrite\SDK\Language\GraphQL;
 use Appwrite\SDK\SDK;
 use Utopia\Client\Adapter\Curl\Client as Curl;
 use Utopia\Client\Client;
+use Utopia\Client\Decorator\Retry;
+use Utopia\Client\Decorator\Retry\Backoff;
 use Utopia\OpenAPI\Parser;
 use Utopia\OpenAPI\Specification;
 use Utopia\Psr7\Method;
@@ -52,7 +54,7 @@ final class Config
 try {
 
     function fetch(string $url): string {
-        $client = new Client(new Curl());
+        $client = new Client(new Retry(new Curl(), new Backoff(maxAttempts: 5, baseDelay: 1.0)));
         $response = $client->sendRequest(new RequestFactory()->createRequest(Method::GET, $url));
         $status = $response->getStatusCode();
 

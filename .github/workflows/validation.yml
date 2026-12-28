@@ -235,6 +235,19 @@ jobs:
             ~/.cargo/git
           key: ${{ runner.os }}-cargo-audit-0.22.1
 
+      # Gradle does not retry a plugin repository that briefly answers "not found".
+      # Only the lookup is retried, so a failing build or test still fails at once.
+      - name: Resolve Gradle plugins
+        if: matrix.sdk == 'android' || matrix.sdk == 'kotlin'
+        working-directory: examples/${{ matrix.sdk }}
+        run: |
+          chmod +x ./gradlew
+          for attempt in 1 2 3 4; do
+            ./gradlew help --quiet && exit 0
+            sleep $((attempt * 10))
+          done
+          ./gradlew help
+
       - name: Build SDK
         working-directory: examples/${{ matrix.sdk }}
         run: |
