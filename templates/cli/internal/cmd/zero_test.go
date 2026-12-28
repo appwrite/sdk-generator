@@ -119,7 +119,7 @@ func zeroServer(t *testing.T, requests *[]*http.Request, status string) *httptes
 // regionalZeroServer answers POST /zero for any host: every host dials the
 // test server, so a regional name is never resolved. It records the host and
 // path the CLI called.
-func regionalZeroServer(t *testing.T, endpoint string, host, path *string, locale ...map[string]any) {
+func regionalZeroServer(t *testing.T, endpoint string, host, path, region *string, locale ...map[string]any) {
 	t.Helper()
 
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +127,11 @@ func regionalZeroServer(t *testing.T, endpoint string, host, path *string, local
 			json.NewEncoder(w).Encode(locale[0])
 			return
 		}
-		*host, *path = r.Host, r.URL.Path
+		var body struct {
+			Region string `json:"region"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		*host, *path, *region = r.Host, r.URL.Path, body.Region
 		json.NewEncoder(w).Encode(map[string]any{
 			"$id":         "zero-row",
 			"projectId":   "zero-project",
@@ -597,27 +601,26 @@ func TestZeroStatusReportsAnExpiredProject(t *testing.T) {
 	}
 }
 
-// A Zero project is created in the region of the server that receives the
-// request, and the API takes no region. Collapsing a regional endpoint onto the
-// base host created the project in another region, or met zero_disabled where
-// the asked-for region had Zero. The request has to reach the host as given.
-func TestZeroUsesARegionalEndpointAsGiven(t *testing.T) {
+// Cloud creates Zero projects through its base host only, so a regional endpoint
+// has to become the region of the request, and the endpoint the manifest returns
+// is the one every later command uses.
+func TestZeroSendsARegionalEndpointAsItsRegion(t *testing.T) {
 	preferencesWith(t, `{}`)
 	inDirectory(t, t.TempDir())
 	withZeroFlags(t, false, false)
 
 	const regional = "https://nyc.cloud.appwrite.io/v1"
 
-	var host, path string
-	regionalZeroServer(t, regional, &host, &path)
+	var host, path, region string
+	regionalZeroServer(t, regional, &host, &path, &region)
 
 	command, _ := captureCommand()
 	if err := runZero(command, regional, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
-	if host != "nyc.cloud.appwrite.io" || path != "/v1/zero" {
-		t.Errorf("created the project through %s%s, want nyc.cloud.appwrite.io/v1/zero", host, path)
+	if host != "cloud.appwrite.io" || path != "/v1/zero" || region != "nyc" {
+		t.Errorf("created the project through %s%s in %q, want cloud.appwrite.io/v1/zero in nyc", host, path, region)
 	}
 
 	global, err := preferences()
@@ -670,9 +673,9 @@ func TestZeroStatusReportsAProjectNoLongerUnclaimed(t *testing.T) {
 	}
 }
 
-// The API takes no region, so --region has to send the create to that region's
-// host, and keep it as the session's endpoint for every later command.
-func TestZeroRegionCreatesOnTheRegionalHost(t *testing.T) {
+// --region is sent to the base host, and the session keeps the regional endpoint
+// the manifest returns for every later command.
+func TestZeroRegionIsSentToTheBaseHost(t *testing.T) {
 	preferencesWith(t, `{}`)
 	inDirectory(t, t.TempDir())
 	withZeroFlags(t, false, false)
@@ -680,16 +683,16 @@ func TestZeroRegionCreatesOnTheRegionalHost(t *testing.T) {
 
 	const regional = "https://syd.cloud.appwrite.io/v1"
 
-	var host, path string
-	regionalZeroServer(t, regional, &host, &path)
+	var host, path, region string
+	regionalZeroServer(t, regional, &host, &path, &region)
 
 	command, _ := captureCommand()
 	if err := runZero(command, "", "syd", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
-	if host != "syd.cloud.appwrite.io" || path != "/v1/zero" {
-		t.Errorf("created the project through %s%s, want syd.cloud.appwrite.io/v1/zero", host, path)
+	if host != "cloud.appwrite.io" || path != "/v1/zero" || region != "syd" {
+		t.Errorf("created the project through %s%s in %q, want cloud.appwrite.io/v1/zero in syd", host, path, region)
 	}
 
 	global, err := preferences()
@@ -720,8 +723,8 @@ func TestZeroRefusesARegionOrEndpointItCannotUse(t *testing.T) {
 			withZeroFlags(t, false, false)
 			t.Setenv(sdk.EnvEndpoint, "")
 
-			var host, path string
-			regionalZeroServer(t, "", &host, &path)
+			var host, path, region string
+			regionalZeroServer(t, "", &host, &path, &region)
 
 			command, _ := captureCommand()
 			err := runZero(command, test.endpoint, test.region, "", "")
@@ -746,9 +749,8 @@ func TestZeroRefusesARegionOrEndpointItCannotUse(t *testing.T) {
 	}
 }
 
-// Without --region or --endpoint the project goes to the region nearest the
-// user, on that region's host. The base host left everyone in Frankfurt and
-// stored an endpoint that was not the project's region.
+// Without --region or --endpoint the project goes to the region nearest the user,
+// and the session keeps that region's endpoint.
 func TestZeroCreatesInTheNearestRegion(t *testing.T) {
 	preferencesWith(t, `{}`)
 	inDirectory(t, t.TempDir())
@@ -758,16 +760,16 @@ func TestZeroCreatesInTheNearestRegion(t *testing.T) {
 
 	const regional = "https://sgp.cloud.appwrite.io/v1"
 
-	var host, path string
-	regionalZeroServer(t, regional, &host, &path)
+	var host, path, region string
+	regionalZeroServer(t, regional, &host, &path, &region)
 
 	command, _ := captureCommand()
 	if err := runZero(command, "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
-	if host != "sgp.cloud.appwrite.io" || path != "/v1/zero" {
-		t.Errorf("created the project through %s%s, want sgp.cloud.appwrite.io/v1/zero", host, path)
+	if host != "cloud.appwrite.io" || path != "/v1/zero" || region != "sgp" {
+		t.Errorf("created the project through %s%s in %q, want cloud.appwrite.io/v1/zero in sgp", host, path, region)
 	}
 
 	global, err := preferences()
@@ -789,8 +791,8 @@ func TestZeroPrefersCloudsTimeZoneOverTheMachines(t *testing.T) {
 	t.Setenv(sdk.EnvEndpoint, "")
 	t.Setenv("TZ", "UTC")
 
-	var host, path string
-	regionalZeroServer(t, "https://sfo.cloud.appwrite.io/v1", &host, &path, map[string]any{
+	var host, path, region string
+	regionalZeroServer(t, "https://sfo.cloud.appwrite.io/v1", &host, &path, &region, map[string]any{
 		"countryCode":   "US",
 		"continentCode": "NA",
 		"timeZone":      "America/Los_Angeles",
@@ -801,8 +803,8 @@ func TestZeroPrefersCloudsTimeZoneOverTheMachines(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if host != "sfo.cloud.appwrite.io" {
-		t.Errorf("created the project through %s, want sfo.cloud.appwrite.io", host)
+	if host != "cloud.appwrite.io" || region != "sfo" {
+		t.Errorf("created the project through %s in %q, want cloud.appwrite.io in sfo", host, region)
 	}
 }
 
