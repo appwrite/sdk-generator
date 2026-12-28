@@ -141,8 +141,8 @@ namespace {{ spec.info.title | caseUcfirst }}
             return new HttpClientHandler()
             {
                 AllowAutoRedirect = false,
-                AutomaticDecompression = DecompressionMethods.GZip,
-                UseCookies = false
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.GZip
             };
         }
 
