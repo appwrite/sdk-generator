@@ -59,7 +59,8 @@ final class DotNet
                     ...Output::TOPIC_HELPER_RESPONSES,
                     ...Output::QUERY_PAGE_OVERFLOW_RESPONSES,
                     ...Output::OPERATOR_HELPER_RESPONSES,
-                    ...Output::DOTNET_DATETIME_STRING_RESPONSES
+                    ...Output::DOTNET_DATETIME_STRING_RESPONSES,
+                    ...Output::GZIP_RESPONSES,
                 ],
             );
         }
