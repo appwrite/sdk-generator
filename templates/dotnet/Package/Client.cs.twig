@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
@@ -131,14 +132,17 @@ namespace {{ spec.info.title | caseUcfirst }}
         /// <summary>
         /// Calls follow no redirects, which would carry the API key to wherever
         /// they point, and keep no cookies, which would carry one caller's
-        /// session into the next call made on this client.
+        /// session into the next call made on this client. Responses are asked
+        /// for in gzip only: servers may answer deflate with a raw stream, which
+        /// not every .NET runtime decodes.
         /// </summary>
         private static HttpClientHandler CreateHandler()
         {
             return new HttpClientHandler()
             {
                 AllowAutoRedirect = false,
-                UseCookies = false
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.GZip
             };
         }
 
