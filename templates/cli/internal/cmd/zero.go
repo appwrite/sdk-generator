@@ -171,7 +171,7 @@ func newZeroExtendCommand() *cobra.Command {
 }
 
 func runZero(command *cobra.Command, endpoint, region, name, directory string) error {
-	endpoint, err := zeroEndpoint(endpoint, region)
+	endpoint, region, err := zeroTarget(endpoint, region)
 	if err != nil {
 		return err
 	}
@@ -202,6 +202,9 @@ func runZero(command *cobra.Command, endpoint, region, name, directory string) e
 	body := map[string]any{"source": "cli"}
 	if name = strings.TrimSpace(name); name != "" {
 		body["name"] = name
+	}
+	if region != "" {
+		body["region"] = region
 	}
 	var zero jsonx.Object
 	err = client.New(endpoint, app.Version).
@@ -306,18 +309,17 @@ func onboardZero(command *cobra.Command, prompter prompt.Prompter, session *conf
 	return nil
 }
 
-// zeroEndpoint picks the host to create the project on. The API takes no
-// region: a Zero project is created in the region of the server that receives
-// the request, so --region selects that region's host, and an endpoint is used
-// as given rather than collapsed onto the base host. With neither, the project
-// goes to the nearest region's host: the base host would leave every user in
-// Frankfurt, and store an endpoint that is not the project's region.
-func zeroEndpoint(endpoint, region string) (string, error) {
+// zeroTarget picks the host that creates the project and the region it goes to,
+// empty to leave that to the server. Cloud creates every Zero project through
+// its base host, so its daily limit is counted once, and --region or a regional
+// endpoint is sent as the region. With neither, the project goes to the region
+// nearest the user. Any other endpoint is used as given.
+func zeroTarget(endpoint, region string) (string, string, error) {
 	if region != "" && endpoint != "" {
-		return "", errors.New("--region and --endpoint both choose where the project is created; pass only one")
+		return "", "", errors.New("--region and --endpoint both choose where the project is created; pass only one")
 	}
 	if region != "" && !config.IsCloudRegion(region) {
-		return "", fmt.Errorf("unknown region %q, expected one of: %s",
+		return "", "", fmt.Errorf("unknown region %q, expected one of: %s",
 			region, strings.Join(config.CloudRegions(), ", "))
 	}
 
@@ -330,14 +332,18 @@ func zeroEndpoint(endpoint, region string) (string, error) {
 			region = nearestRegion(endpoint)
 		}
 	}
-	if region == "" {
-		return endpoint, nil
-	}
 	if !isCloudEndpoint(endpoint) {
-		return "", fmt.Errorf("--region needs an Appwrite Cloud endpoint, not %s", endpoint)
+		if region != "" {
+			return "", "", fmt.Errorf("--region needs an Appwrite Cloud endpoint, not %s", endpoint)
+		}
+
+		return endpoint, "", nil
+	}
+	if region == "" {
+		region = config.EndpointRegion(endpoint)
 	}
 
-	return regionalEndpoint(endpoint, region), nil
+	return config.NormalizeCloudConsoleEndpoint(endpoint), region, nil
 }
 
 // nearestRegion picks the region for a project nobody placed. Cloud answers
