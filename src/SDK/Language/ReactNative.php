@@ -73,6 +73,12 @@ class ReactNative extends Web
                 'template'      => 'react-native/src/services/analytics-tracking.ts.twig',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'src/services/error-tracking.ts',
+                'requires'      => 'errors',
+                'template'      => 'react-native/src/services/error-tracking.ts.twig',
+            ],
+            [
                 'scope'         => 'copy',
                 'destination'   => 'android/.editorconfig',
                 'template'      => '/kotlin/.editorconfig',

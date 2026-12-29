@@ -22,6 +22,22 @@ export { Push } from './services/push';
 {% if services['analytics'] is defined %}
 export { Tracking } from './services/analytics-tracking';
 {% endif %}
+{% if services['errors'] is defined %}
+export type {
+    CaptureOptions,
+    ErrorTrackingBreadcrumb,
+    ErrorTrackingEvent,
+    ErrorTrackingException,
+    ErrorTrackingFrame,
+    ErrorTrackingLevel,
+    ErrorTrackingOptions,
+    ErrorTrackingUser,
+    TrackedEvents,
+} from './services/error-tracking';
+{% endif %}
+{% if services['errors'] is defined %}
+export { ErrorTracking } from './services/error-tracking';
+{% endif %}
 export type {
     Models,
     Payload,

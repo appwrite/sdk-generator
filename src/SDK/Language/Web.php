@@ -89,6 +89,12 @@ class Web extends JS
             ],
             [
                 'scope'         => 'default',
+                'destination'   => 'src/services/error-tracking.ts',
+                'requires'      => 'errors',
+                'template'      => 'web/src/services/error-tracking.ts.twig',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => 'src/models.ts',
                 'template'      => 'web/src/models.ts.twig',
             ],

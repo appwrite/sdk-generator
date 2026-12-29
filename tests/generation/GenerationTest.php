@@ -899,7 +899,7 @@ final class GenerationTest extends TestCase
             $this->assertArrayHasKey($entry, $without, "{$name} did not generate {$entry}");
             $this->assertStringNotContainsString($token, $without[$entry], "{$name} {$entry} exports a companion it did not generate");
 
-            $with = $this->generateWithAnalytics($name);
+            $with = $this->generateWithService($name);
             foreach ($paths as $path) {
                 $this->assertArrayHasKey($path, $with, "{$name} did not ship {$path} alongside the analytics service");
             }
@@ -927,7 +927,7 @@ final class GenerationTest extends TestCase
         $this->assertStringNotContainsString('tracking', \strtolower($without[$push]), 'apple Push names Tracking without the analytics service');
         $this->assertStringContainsString('public let messageid: string?', \strtolower($without[$push]), 'apple PushNotificationOpened lost messageId');
 
-        $with = $this->generateWithAnalytics('apple');
+        $with = $this->generateWithService('apple');
         foreach ($paths as $path) {
             $this->assertArrayHasKey($path, $with, "apple did not ship {$path} alongside the analytics service");
         }
@@ -938,19 +938,35 @@ final class GenerationTest extends TestCase
     }
 
     /**
+     * The error capture helpers follow the errors service the same way the tracking helpers follow analytics.
+     */
+    public function testErrorTrackingFollowsTheService(): void
+    {
+        foreach (['web', 'react-native'] as $name) {
+            $without = $this->generate($name, 'client');
+            $this->assertArrayNotHasKey('src/services/error-tracking.ts', $without, "{$name} shipped error-tracking without the errors service");
+            $this->assertStringNotContainsString('error-tracking', $without['src/index.ts'], "{$name} exports error-tracking it did not generate");
+
+            $with = $this->generateWithService($name, 'errors');
+            $this->assertArrayHasKey('src/services/error-tracking.ts', $with, "{$name} did not ship error-tracking alongside the errors service");
+            $this->assertStringContainsString("export { errortracking } from './services/error-tracking';", $with['src/index.ts'], "{$name} does not export ErrorTracking");
+        }
+    }
+
+    /**
      * @return array<string, string>
      */
-    private function generateWithAnalytics(string $name): array
+    private function generateWithService(string $name, string $service = 'analytics'): array
     {
-        $dir = self::OUTPUT . '/' . $name . '/analytics';
+        $dir = self::OUTPUT . '/' . $name . '/' . $service;
         $this->removeDirectory($dir);
 
         $document = \json_decode((string) \file_get_contents(self::FIXTURE), flags: JSON_THROW_ON_ERROR);
         $operation = clone $document->paths->{'/ping'}->get;
-        $operation->tags = ['analytics'];
-        $operation->operationId = 'analyticsCreateEvent';
-        $document->paths->{'/analytics/event'} = (object) ['get' => $operation];
-        $document->tags[] = (object) ['name' => 'analytics', 'description' => 'Analytics'];
+        $operation->tags = [$service];
+        $operation->operationId = $service . 'CreateEvent';
+        $document->paths->{'/' . $service . '/event'} = (object) ['get' => $operation];
+        $document->tags[] = (object) ['name' => $service, 'description' => \ucfirst($service)];
 
         $sdk = new SDK($this->language($name), Parser::parse(\json_encode($document, JSON_THROW_ON_ERROR)));
         $sdk

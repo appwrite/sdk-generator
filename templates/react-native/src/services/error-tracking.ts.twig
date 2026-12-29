@@ -1,0 +1,921 @@
+import { AppState, NativeModules, Platform } from 'react-native';
+
+import type { ErrorLevel } from '../enums/error-level';
+import { fileSystem } from '../lib/file-system';
+import type { Errors } from './errors';
+
+// Set by the React Native bundler; react-native, which declares it, is a peer dependency.
+declare const __DEV__: boolean | undefined;
+
+/**
+ * Error capture for the generated `Errors` service: uncaught errors, unhandled
+ * rejections and manual captures, sent through `Errors.createEvent`.
+ *
+ * ```ts
+ * const errorTracking = new ErrorTracking(new Errors(client), {
+ *     release: '1.4.0',
+ *     environment: 'production',
+ * });
+ * errorTracking.start();
+ *
+ * errorTracking.captureException(error, { tags: { checkout: 'v2' } });
+ * ```
+ *
+ * Nothing is captured automatically until `start()`, which installs the
+ * `ErrorUtils` global handler, the unhandled promise rejection tracker and
+ * the breadcrumb recorders (console, XHR and fetch, app state). Spread
+ * `trackNavigation(ref)` onto React Navigation's `NavigationContainer` for
+ * screen breadcrumbs, or pass a `Tracking` instance as the `tracking` option
+ * to keep its events as breadcrumbs too.
+ *
+ * Events wait in a queue kept in a file in the app's documents directory, so
+ * a fatal error's event is sent on the next start when the app ends first,
+ * and one that cannot be sent is retried later. The queue holds at most
+ * `maxQueueSize` events; the oldest go first. The same error raised again
+ * within a few seconds is sent once.
+ *
+ * `release` defaults to the app version and `environment` to the one
+ * `Tracking` reports (`simulator`, `debug`, `testflight` or `production`);
+ * both need the SDK's native module, which Expo Go lacks.
+ *
+ * The signed-in user's ID is attached when there is a session; call
+ * `setUser` to send something else, or `setUser(null)` to send no user.
+ */
+
+export type ErrorTrackingLevel = `${ErrorLevel}`;
+
+export type ErrorTrackingFrame = {
+    filename: string;
+    abs_path: string;
+    function: string;
+    lineno?: number;
+    colno?: number;
+    in_app?: boolean;
+};
+
+export type ErrorTrackingException = {
+    type: string;
+    value: string;
+    mechanism?: { type: string; handled: boolean };
+    stacktrace?: { frames: ErrorTrackingFrame[] };
+};
+
+export type ErrorTrackingBreadcrumb = {
+    timestamp?: string;
+    type?: string;
+    category?: string;
+    level?: ErrorTrackingLevel;
+    message?: string;
+    data?: Record<string, unknown>;
+};
+
+export type ErrorTrackingUser = {
+    id?: string;
+    email?: string;
+    username?: string;
+    /** `{{ '{{' }}auto{{ '}}' }}` stores the address the event was sent from. */
+    ip_address?: string;
+};
+
+/** The event as it is sent, with Sentry's field names. */
+export type ErrorTrackingEvent = {
+    event_id: string;
+    timestamp: string;
+    level: ErrorTrackingLevel;
+    platform: string;
+    message?: string;
+    release?: string;
+    environment?: string;
+    fingerprint?: string[];
+    exception?: ErrorTrackingException[];
+    breadcrumbs: ErrorTrackingBreadcrumb[];
+    tags: Record<string, string>;
+    user?: ErrorTrackingUser;
+    request?: { url: string; headers?: Record<string, string> };
+    contexts: Record<string, Record<string, unknown>>;
+    extra: Record<string, unknown>;
+    sdk: { name: string; version: string };
+};
+
+export type CaptureOptions = {
+    tags?: Record<string, string | number | boolean>;
+    extra?: Record<string, unknown>;
+    level?: ErrorTrackingLevel;
+    /** Grouping override; `{{ '{{' }} default {{ '}}' }}` stands for the default grouping. */
+    fingerprint?: string[];
+};
+
+/** The slice of a React Navigation container ref that screen breadcrumbs read. */
+export type ErrorNavigationRef = {
+    getCurrentRoute(): { name: string } | undefined;
+};
+
+/** The slice of `Tracking` whose events are kept as breadcrumbs. */
+export type TrackedEvents = {
+    track(
+        name: string,
+        options?: { props?: Record<string, unknown>; url?: string },
+    ): void;
+};
+
+export type ErrorTrackingOptions = {
+    release?: string;
+    environment?: string;
+    /** Share of events sent, from 0 to 1. Defaults to 1. */
+    sampleRate?: number;
+    /** Change an event before it is queued, or return null to drop it. */
+    beforeSend?: (event: ErrorTrackingEvent) => ErrorTrackingEvent | null;
+    /** Defaults to 100, the most the server keeps. */
+    maxBreadcrumbs?: number;
+    /** Defaults to 30. */
+    maxQueueSize?: number;
+    /** Breadcrumb recorders `start()` installs; all default to true. */
+    breadcrumbs?: { console?: boolean; http?: boolean; appState?: boolean };
+    /** Attach the session's user ID when there is one. Defaults to true. */
+    sessionUser?: boolean;
+    tracking?: TrackedEvents;
+};
+
+type Capture = CaptureOptions & {
+    mechanism: string;
+    handled: boolean;
+};
+
+type Cleanup = () => void;
+
+type GlobalHandler = (error: unknown, isFatal?: boolean) => void;
+
+type RejectionTracker = {
+    allRejections: boolean;
+    onUnhandled: (id: number, rejection: unknown) => void;
+    onHandled: (id: number) => void;
+};
+
+/** The SDK's native cookie module, which also exports app and device details. */
+type NativeCookies = {
+    appVersion?: string;
+    appBuild?: string;
+    osVersion?: string;
+    deviceModel?: string;
+    environment?: string;
+};
+
+// Field caps the endpoint rejects above, and the most it accepts in one event.
+const MESSAGE_CHARS = 8192;
+const RELEASE_CHARS = 128;
+const ENVIRONMENT_CHARS = 64;
+const FINGERPRINT_PARTS = 32;
+const MAX_EVENT_BYTES = 256 * 1024;
+const DEDUPE_MS = 5000;
+const USER_TTL_MS = 5 * 60 * 1000;
+const RETRY_MIN_MS = 5000;
+const RETRY_MAX_MS = 5 * 60 * 1000;
+const FATAL_FLUSH_MS = 2000;
+const CONSOLE_LEVELS: Record<string, ErrorTrackingLevel> = {
+    debug: 'debug',
+    info: 'info',
+    log: 'info',
+    warn: 'warning',
+    error: 'error',
+};
+const CHROME_FRAME =
+    /^\s*at (?:(.+?) \()?(?:address at )?(.+?):(\d+):(\d+)\)?\s*$/;
+const GECKO_FRAME = /^\s*(.*?)@(.+?):(\d+):(\d+)\s*$/;
+
+const stringify = (value: unknown): string => {
+    if (typeof value === 'string') {
+        return value;
+    }
+    try {
+        return JSON.stringify(value) ?? String(value);
+    } catch {
+        return String(value);
+    }
+};
+
+const isPlaceholder = (value: string | undefined): boolean =>
+    value === undefined ||
+    value === '' ||
+    value === 'null' ||
+    value === 'nil' ||
+    value.startsWith('Optional(');
+
+const clip = (value: string | undefined, chars: number): string | undefined =>
+    value === undefined || value === '' ? undefined : value.slice(0, chars);
+
+function parseStack(stack: string | undefined): ErrorTrackingFrame[] {
+    const frames: ErrorTrackingFrame[] = [];
+    for (const line of (stack ?? '').split('\n')) {
+        const match = CHROME_FRAME.exec(line) ?? GECKO_FRAME.exec(line);
+        if (!match) {
+            continue;
+        }
+        const [, name = '', file, lineno, colno] = match;
+        let filename = file;
+        try {
+            filename = new URL(file).pathname;
+        } catch {
+            // Not a URL: keep the path as it is.
+        }
+        frames.push({
+            filename,
+            abs_path: file,
+            function: name.replace(/^async /, '') || '?',
+            lineno: Number(lineno),
+            colno: Number(colno),
+            in_app: !file.includes('/node_modules/'),
+        });
+    }
+    // Stacks list the innermost call first; the event wants it last.
+    return frames.reverse();
+}
+
+export class ErrorTracking {
+    private readonly errors: Errors;
+    private readonly release?: string;
+    private readonly environment?: string;
+    private readonly sampleRate: number;
+    private readonly beforeSend?: ErrorTrackingOptions['beforeSend'];
+    private readonly maxBreadcrumbs: number;
+    private readonly maxQueueSize: number;
+    private readonly recorders: NonNullable<
+        ErrorTrackingOptions['breadcrumbs']
+    >;
+    private readonly contexts: ErrorTrackingEvent['contexts'];
+
+    private breadcrumbs: ErrorTrackingBreadcrumb[] = [];
+    private tags: Record<string, string> = {};
+    private user?: ErrorTrackingUser | null;
+    private sessionUser?: { user: ErrorTrackingUser | null; at: number };
+    private resolvingUser = false;
+    private readonly autoUser: boolean;
+    private recent = new Map<string, number>();
+    private queue: ErrorTrackingEvent[] = [];
+    private flushing?: Promise<void>;
+    private retryTimer?: ReturnType<typeof setTimeout>;
+    private retryDelay = RETRY_MIN_MS;
+    private cleanups: Cleanup[] = [];
+    private writes: Promise<void>;
+
+    /**
+     * @param errors - The generated `Errors` service events are sent through.
+     */
+    constructor(errors: Errors, options: ErrorTrackingOptions = {}) {
+        this.errors = errors;
+        const cookies = NativeModules?.{{ spec.info.title | caseUcfirst }}Cookies as
+            NativeCookies | undefined;
+        const value = (text: string | undefined): string | undefined =>
+            isPlaceholder(text) ? undefined : text;
+        this.release = clip(
+            options.release ?? value(cookies?.appVersion),
+            RELEASE_CHARS,
+        );
+        this.environment = clip(
+            options.environment ??
+                (cookies?.environment === 'simulator'
+                    ? 'simulator'
+                    : typeof __DEV__ !== 'undefined' && __DEV__
+                      ? 'debug'
+                      : value(cookies?.environment) || 'production'),
+            ENVIRONMENT_CHARS,
+        );
+        this.contexts = {
+            os: {
+                name: Platform.OS,
+                version: value(cookies?.osVersion) ?? String(Platform.Version),
+            },
+            device: { model: value(cookies?.deviceModel) },
+            app: {
+                app_version: value(cookies?.appVersion),
+                app_build: value(cookies?.appBuild),
+            },
+        };
+        this.sampleRate = options.sampleRate ?? 1;
+        this.beforeSend = options.beforeSend;
+        this.maxBreadcrumbs = options.maxBreadcrumbs ?? 100;
+        this.maxQueueSize = options.maxQueueSize ?? 30;
+        this.recorders = options.breadcrumbs ?? {};
+        this.autoUser = options.sessionUser !== false;
+        if (options.tracking) {
+            this.recordTracking(options.tracking);
+        }
+        this.writes = this.load();
+        void this.writes.then(() => this.flush());
+    }
+
+    /**
+     * Capture uncaught errors and unhandled rejections, and record console,
+     * HTTP and app state breadcrumbs. Idempotent — repeat calls no-op.
+     */
+    public start(): void {
+        if (this.cleanups.length > 0) {
+            return;
+        }
+        const errorUtils = (
+            globalThis as {
+                ErrorUtils?: {
+                    getGlobalHandler(): GlobalHandler;
+                    setGlobalHandler(handler: GlobalHandler): void;
+                };
+            }
+        ).ErrorUtils;
+        if (errorUtils) {
+            const previous = errorUtils.getGlobalHandler();
+            let active = true;
+            const handler: GlobalHandler = (error, isFatal) => {
+                if (!active) {
+                    previous(error, isFatal);
+                    return;
+                }
+                this.capture(error, {
+                    mechanism: 'onerror',
+                    handled: false,
+                    level: isFatal ? 'fatal' : 'error',
+                });
+                if (!isFatal) {
+                    previous(error, isFatal);
+                    return;
+                }
+                // The default handler ends the app on a fatal error; the saved queue covers a send cut short.
+                void Promise.race([
+                    this.flush(),
+                    new Promise((resolve) =>
+                        setTimeout(resolve, FATAL_FLUSH_MS),
+                    ),
+                ]).then(() => previous(error, isFatal));
+            };
+            errorUtils.setGlobalHandler(handler);
+            this.cleanups.push(() => {
+                active = false;
+                if (errorUtils.getGlobalHandler() === handler) {
+                    errorUtils.setGlobalHandler(previous);
+                }
+            });
+        }
+        this.trackRejections();
+        const appState = AppState.addEventListener('change', (state) => {
+            if (this.recorders.appState !== false) {
+                this.addBreadcrumb({
+                    category: 'app.lifecycle',
+                    message: state,
+                });
+            }
+            if (state === 'active') {
+                void this.flush();
+            }
+        });
+        this.cleanups.push(() => appState.remove());
+        if (this.recorders.console !== false) {
+            this.recordConsole();
+        }
+        if (this.recorders.http !== false) {
+            this.recordXhr();
+        }
+        this.refreshSessionUser();
+    }
+
+    /** Remove everything `start()` installed. Safe to call when it never ran. */
+    public stop(): void {
+        for (const cleanup of this.cleanups) {
+            cleanup();
+        }
+        this.cleanups = [];
+    }
+
+    /**
+     * Capture an error, or any thrown value, and queue it for sending.
+     * Returns the event ID, or undefined when the event was dropped.
+     */
+    public captureException(
+        error: unknown,
+        options: CaptureOptions = {},
+    ): string | undefined {
+        return this.capture(error, {
+            ...options,
+            mechanism: 'generic',
+            handled: true,
+        });
+    }
+
+    /** Capture a message with no exception; the level defaults to `info`. */
+    public captureMessage(
+        message: string,
+        options: CaptureOptions = {},
+    ): string | undefined {
+        return this.send(
+            { ...options, level: options.level ?? 'info' },
+            { message },
+        );
+    }
+
+    public addBreadcrumb(breadcrumb: ErrorTrackingBreadcrumb): void {
+        this.breadcrumbs.push({
+            timestamp: new Date().toISOString(),
+            ...breadcrumb,
+        });
+        if (this.breadcrumbs.length > this.maxBreadcrumbs) {
+            this.breadcrumbs.splice(
+                0,
+                this.breadcrumbs.length - this.maxBreadcrumbs,
+            );
+        }
+    }
+
+    /** Tags sent with every event; a capture's own tags win. */
+    public setTags(tags: Record<string, string | number | boolean>): void {
+        for (const [key, value] of Object.entries(tags)) {
+            this.tags[key] = String(value);
+        }
+    }
+
+    /** Replace the session's user, or pass null to send none. */
+    public setUser(user: ErrorTrackingUser | null): void {
+        this.user = user;
+    }
+
+    /**
+     * Record a breadcrumb for every screen React Navigation shows. Spread the
+     * result onto `NavigationContainer` next to its `ref`; pass your own
+     * `onReady` / `onStateChange` here rather than on the container.
+     */
+    public trackNavigation(
+        ref: ErrorNavigationRef,
+        options: {
+            onReady?(): void;
+            onStateChange?(state: unknown): void;
+        } = {},
+    ): { onReady: () => void; onStateChange: (state: unknown) => void } {
+        let previous: string | undefined;
+        const record = (): void => {
+            const name = ref.getCurrentRoute()?.name;
+            if (!name || name === previous) {
+                return;
+            }
+            this.addBreadcrumb({
+                category: 'navigation',
+                data: { from: previous, to: name },
+            });
+            previous = name;
+        };
+        return {
+            onReady: () => {
+                record();
+                options.onReady?.();
+            },
+            onStateChange: (state) => {
+                record();
+                options.onStateChange?.(state);
+            },
+        };
+    }
+
+    /** Send every queued event now. Resolves when the queue is empty or a send failed. */
+    public flush(): Promise<void> {
+        this.flushing ??= this.drain();
+        return this.flushing;
+    }
+
+    private capture(error: unknown, options: Capture): string | undefined {
+        const chain: ErrorTrackingException[] = [];
+        let current: unknown = error;
+        while (current instanceof Error && chain.length < 10) {
+            const frames = parseStack(current.stack);
+            chain.unshift({
+                type: current.name || 'Error',
+                value: current.message,
+                stacktrace: frames.length > 0 ? { frames } : undefined,
+            });
+            current = (current as { cause?: unknown }).cause;
+        }
+        if (chain.length === 0) {
+            chain.push({
+                type: 'Error',
+                value:
+                    options.mechanism === 'onunhandledrejection'
+                        ? `Unhandled promise rejection: ${stringify(error)}`
+                        : stringify(error),
+            });
+        }
+        chain[chain.length - 1].mechanism = {
+            type: options.mechanism,
+            handled: options.handled,
+        };
+        return this.send(options, { exception: chain });
+    }
+
+    private send(
+        options: CaptureOptions,
+        body: { message?: string; exception?: ErrorTrackingException[] },
+    ): string | undefined {
+        try {
+            const raised = body.exception?.[body.exception.length - 1];
+            const top = raised?.stacktrace?.frames.slice(-1)[0];
+            const key = raised
+                ? `${raised.type}:${raised.value}:${top?.abs_path}:${top?.lineno}:${top?.colno}`
+                : `${body.message}`;
+            const now = Date.now();
+            for (const [seen, at] of this.recent) {
+                if (now - at > DEDUPE_MS) {
+                    this.recent.delete(seen);
+                }
+            }
+            if (this.recent.has(key)) {
+                return undefined;
+            }
+            this.recent.set(key, now);
+            if (Math.random() >= this.sampleRate) {
+                return undefined;
+            }
+
+            const tags: Record<string, string> = { ...this.tags };
+            for (const [name, value] of Object.entries(options.tags ?? {})) {
+                tags[name] = String(value);
+            }
+            const event: ErrorTrackingEvent = {
+                event_id: this.eventId(),
+                timestamp: new Date().toISOString(),
+                level: options.level ?? 'error',
+                platform: 'javascript',
+                message: body.message,
+                release: this.release,
+                environment: this.environment,
+                fingerprint: options.fingerprint,
+                exception: body.exception,
+                breadcrumbs: [...this.breadcrumbs],
+                tags,
+                user: this.currentUser(),
+                contexts: this.contexts,
+                extra: options.extra ?? {},
+                sdk: {
+                    name: this.errors.client.headers['x-sdk-name'] ?? '',
+                    version: this.errors.client.headers['x-sdk-version'] ?? '',
+                },
+            };
+            const final = this.beforeSend ? this.beforeSend(event) : event;
+            if (!final) {
+                return undefined;
+            }
+            this.queue.push(this.trim(final));
+            if (this.queue.length > this.maxQueueSize) {
+                this.queue.splice(0, this.queue.length - this.maxQueueSize);
+            }
+            this.save();
+            void this.flush();
+            return final.event_id;
+        } catch (error) {
+            console.warn('ErrorTracking: failed to capture', error);
+            return undefined;
+        }
+    }
+
+    private async drain(): Promise<void> {
+        // Yield first, so `flush` has stored this promise before it can settle and clear it.
+        await Promise.resolve();
+        try {
+            while (this.queue.length > 0) {
+                const event = this.queue[0];
+                try {
+                    await this.errors.createEvent({
+                        eventId: event.event_id,
+                        timestamp: event.timestamp,
+                        level: event.level as ErrorLevel,
+                        platform: event.platform,
+                        message: event.message,
+                        release: event.release,
+                        environment: event.environment,
+                        fingerprint: event.fingerprint,
+                        exception: event.exception
+                            ? { values: event.exception }
+                            : undefined,
+                        breadcrumbs: { values: event.breadcrumbs },
+                        tags: event.tags,
+                        user: event.user,
+                        httpRequest: event.request,
+                        contexts: event.contexts,
+                        extra: event.extra,
+                        sdk: event.sdk,
+                    });
+                } catch (error) {
+                    const code = (error as { code?: number }).code ?? 0;
+                    // A 4xx other than a timeout or rate limit fails the same way on every retry.
+                    if (
+                        code < 400 ||
+                        code >= 500 ||
+                        code === 408 ||
+                        code === 429
+                    ) {
+                        this.scheduleRetry();
+                        return;
+                    }
+                    console.warn('ErrorTracking: event rejected', error);
+                }
+                // The event is resent by its ID if the page closes before this save, and stored once.
+                this.queue = this.queue.filter((queued) => queued !== event);
+                this.save();
+                this.retryDelay = RETRY_MIN_MS;
+            }
+        } finally {
+            this.flushing = undefined;
+        }
+    }
+
+    private scheduleRetry(): void {
+        if (this.retryTimer !== undefined) {
+            return;
+        }
+        this.retryTimer = setTimeout(() => {
+            this.retryTimer = undefined;
+            void this.flush();
+        }, this.retryDelay);
+        this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_MS);
+    }
+
+    private storagePath(): string | undefined {
+        const directory = fileSystem().documentDirectory;
+        return directory
+            ? `${directory}{{ spec.info.title | caseLower }}_errors_queue_${this.errors.client.config.project}`
+            : undefined;
+    }
+
+    private async load(): Promise<void> {
+        try {
+            const path = this.storagePath();
+            const FileSystem = fileSystem();
+            if (!path || !(await FileSystem.getInfoAsync(path)).exists) {
+                return;
+            }
+            const saved = JSON.parse(
+                await FileSystem.readAsStringAsync(path),
+            ) as ErrorTrackingEvent[];
+            // Events captured while the file was read go after the saved ones.
+            this.queue = [...saved, ...this.queue].slice(-this.maxQueueSize);
+        } catch {
+            // No file system or an unreadable file: start with an empty queue.
+        }
+    }
+
+    // Writes run in order, after the load, so a later state never loses to an earlier one.
+    private save(): void {
+        this.writes = this.writes
+            .then(async () => {
+                const path = this.storagePath();
+                if (!path) {
+                    return;
+                }
+                if (this.queue.length === 0) {
+                    await fileSystem().deleteAsync(path, { idempotent: true });
+                } else {
+                    await fileSystem().writeAsStringAsync(
+                        path,
+                        JSON.stringify(this.queue),
+                    );
+                }
+            })
+            .catch(() => undefined);
+    }
+
+    private trim(event: ErrorTrackingEvent): ErrorTrackingEvent {
+        const trimmed: ErrorTrackingEvent = {
+            ...event,
+            message: clip(event.message, MESSAGE_CHARS),
+            release: clip(event.release, RELEASE_CHARS),
+            environment: clip(event.environment, ENVIRONMENT_CHARS),
+            fingerprint: event.fingerprint
+                ?.slice(0, FINGERPRINT_PARTS)
+                .map((part) => part.slice(0, 256)),
+            exception: event.exception?.map((exception) => ({
+                ...exception,
+                value: exception.value.slice(0, MESSAGE_CHARS),
+            })),
+        };
+        // Shed what matters least until the event fits; chars count double for multi-byte text.
+        const steps: Array<() => void> = [
+            () => (trimmed.breadcrumbs = trimmed.breadcrumbs.slice(-20)),
+            () => (trimmed.extra = {}),
+            () => (trimmed.breadcrumbs = []),
+            () =>
+                trimmed.exception?.forEach((exception) => {
+                    if (exception.stacktrace) {
+                        exception.stacktrace = {
+                            frames: exception.stacktrace.frames.slice(-50),
+                        };
+                    }
+                }),
+            () => (trimmed.contexts = {}),
+        ];
+        for (const step of steps) {
+            if (JSON.stringify(trimmed).length * 2 <= MAX_EVENT_BYTES) {
+                break;
+            }
+            step();
+        }
+        return trimmed;
+    }
+
+    private eventId(): string {
+        const bytes = new Uint8Array(16);
+        if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+            crypto.getRandomValues(bytes);
+        } else {
+            bytes.forEach(
+                (_, index) => (bytes[index] = Math.floor(Math.random() * 256)),
+            );
+        }
+        return Array.from(bytes, (byte) =>
+            byte.toString(16).padStart(2, '0'),
+        ).join('');
+    }
+
+    private currentUser(): ErrorTrackingUser | undefined {
+        if (this.user !== undefined) {
+            return this.user ?? undefined;
+        }
+        if (!this.autoUser) {
+            return undefined;
+        }
+        this.refreshSessionUser();
+        return this.sessionUser?.user ?? undefined;
+    }
+
+    // Read in the background: an event uses the user known when it is captured.
+    private refreshSessionUser(): void {
+        if (
+            !this.autoUser ||
+            this.user !== undefined ||
+            this.resolvingUser ||
+            (this.sessionUser && Date.now() - this.sessionUser.at < USER_TTL_MS)
+        ) {
+            return;
+        }
+        this.resolvingUser = true;
+        const client = this.errors.client;
+        client
+            .call('get', new URL(client.config.endpoint + '/account'))
+            .then(
+                (account: { $id?: string }) =>
+                    account.$id ? { id: account.$id } : null,
+                () => null,
+            )
+            .then((user: ErrorTrackingUser | null) => {
+                this.sessionUser = { user, at: Date.now() };
+                this.resolvingUser = false;
+            });
+    }
+
+    private recordTracking(tracking: TrackedEvents): void {
+        const original = tracking.track;
+        tracking.track = (name, options) => {
+            this.addBreadcrumb({
+                category: 'tracking',
+                message: name,
+                data: { ...options?.props, url: options?.url },
+            });
+            original.call(tracking, name, options);
+        };
+    }
+
+    private recordConsole(): void {
+        for (const method of Object.keys(CONSOLE_LEVELS) as Array<
+            keyof Console & keyof typeof CONSOLE_LEVELS
+        >) {
+            const original = console[method] as (...args: unknown[]) => void;
+            const patched = (...args: unknown[]): void => {
+                this.addBreadcrumb({
+                    category: 'console',
+                    level: CONSOLE_LEVELS[method],
+                    message: args.map(stringify).join(' '),
+                });
+                original.apply(console, args);
+            };
+            (console as unknown as Record<string, unknown>)[method] = patched;
+            this.cleanups.push(() => {
+                // Leave a wrapper another library installed on top of ours in place.
+                if (console[method] === patched) {
+                    (console as unknown as Record<string, unknown>)[method] =
+                        original;
+                }
+            });
+        }
+    }
+
+    private trackRejections(): void {
+        let active = true;
+        const tracker: RejectionTracker = {
+            allRejections: true,
+            onUnhandled: (_id, rejection) => {
+                if (!active) {
+                    return;
+                }
+                this.capture(rejection, {
+                    mechanism: 'onunhandledrejection',
+                    handled: false,
+                });
+                // Ours replaces React Native's tracker, which warned about the rejection in development.
+                if (typeof __DEV__ !== 'undefined' && __DEV__) {
+                    console.warn(
+                        'Possible unhandled promise rejection',
+                        rejection,
+                    );
+                }
+            },
+            onHandled: () => undefined,
+        };
+        const hermes = (
+            globalThis as {
+                HermesInternal?: {
+                    enablePromiseRejectionTracker?(
+                        tracker: RejectionTracker,
+                    ): void;
+                };
+            }
+        ).HermesInternal;
+        try {
+            if (hermes?.enablePromiseRejectionTracker) {
+                hermes.enablePromiseRejectionTracker(tracker);
+            } else {
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                require('promise/setimmediate/rejection-tracking').enable(
+                    tracker,
+                );
+            }
+        } catch (error) {
+            console.warn(
+                'ErrorTracking: cannot track promise rejections',
+                error,
+            );
+        }
+        // A tracker cannot be removed, so a stopped instance ignores what it reports.
+        this.cleanups.push(() => {
+            active = false;
+        });
+    }
+
+    // React Native's fetch runs on XMLHttpRequest, so this records both.
+    private recordXhr(): void {
+        if (typeof XMLHttpRequest === 'undefined') {
+            return;
+        }
+        const prototype = XMLHttpRequest.prototype;
+        const originalOpen = prototype.open;
+        const originalSend = prototype.send;
+        const requests = new WeakMap<
+            XMLHttpRequest,
+            { method: string; url: string }
+        >();
+        let active = true;
+        const record = this.httpBreadcrumb.bind(this);
+        prototype.open = function (
+            this: XMLHttpRequest,
+            method: string,
+            url: string | URL,
+            ...rest: unknown[]
+        ) {
+            requests.set(this, {
+                method: method.toUpperCase(),
+                url: String(url),
+            });
+            return (originalOpen as (...args: unknown[]) => void).call(
+                this,
+                method,
+                url,
+                ...rest,
+            );
+        } as XMLHttpRequest['open'];
+        prototype.send = function (
+            this: XMLHttpRequest,
+            body?: Document | XMLHttpRequestBodyInit | null,
+        ) {
+            const request = requests.get(this);
+            if (active && request && !request.url.includes('/errors/events')) {
+                this.addEventListener('loadend', () =>
+                    record('xhr', request.method, request.url, this.status),
+                );
+            }
+            return originalSend.call(this, body);
+        };
+        this.cleanups.push(() => {
+            active = false;
+            prototype.open = originalOpen;
+            prototype.send = originalSend;
+        });
+    }
+
+    private httpBreadcrumb(
+        category: string,
+        method: string,
+        url: string,
+        status: number,
+    ): void {
+        this.addBreadcrumb({
+            type: 'http',
+            category,
+            level:
+                status === 0 || status >= 500
+                    ? 'error'
+                    : status >= 400
+                      ? 'warning'
+                      : 'info',
+            data: { method, url, status_code: status },
+        });
+    }
+}
