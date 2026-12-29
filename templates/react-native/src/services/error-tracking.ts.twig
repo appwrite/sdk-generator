@@ -864,7 +864,7 @@ export class ErrorTracking {
         >();
         let active = true;
         const record = this.httpBreadcrumb.bind(this);
-        prototype.open = function (
+        const patchedOpen = function (
             this: XMLHttpRequest,
             method: string,
             url: string | URL,
@@ -881,7 +881,7 @@ export class ErrorTracking {
                 ...rest,
             );
         } as XMLHttpRequest['open'];
-        prototype.send = function (
+        const patchedSend = function (
             this: XMLHttpRequest,
             body?: Document | XMLHttpRequestBodyInit | null,
         ) {
@@ -893,10 +893,16 @@ export class ErrorTracking {
             }
             return originalSend.call(this, body);
         };
+        prototype.open = patchedOpen;
+        prototype.send = patchedSend;
         this.cleanups.push(() => {
             active = false;
-            prototype.open = originalOpen;
-            prototype.send = originalSend;
+            if (prototype.open === patchedOpen) {
+                prototype.open = originalOpen;
+            }
+            if (prototype.send === patchedSend) {
+                prototype.send = originalSend;
+            }
         });
     }
 
