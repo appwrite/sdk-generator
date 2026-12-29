@@ -15,6 +15,7 @@ from appwrite.operator import Operator, Condition
 from appwrite.enums.mock_type import MockType
 from appwrite.models.player import Player
 from appwrite.models.mock import Mock
+from appwrite.models.scalar_data_row import ScalarDataRow
 
 import os.path
 from threading import Timer
@@ -27,6 +28,18 @@ general = General(client)
 client.add_header('Origin', 'http://localhost')
 client.set_project('console')
 client.set_self_signed()
+
+# A scalar named data is a user column; a mapping named data is a nested payload.
+for column in (0, False, "", None, "text"):
+    row = ScalarDataRow.with_data({"kind": "fixture", "data": column})
+    assert row.kind == "fixture"
+    assert type(row.data["data"]) is type(column)
+    assert row.model_dump()["data"] == {"data": column}
+
+row = ScalarDataRow.with_data(
+    {"kind": "fixture", "data": {"count": 1}, "count": 2}
+)
+assert row.model_dump()["data"] == {"count": 2}
 
 print("\nTest Started")
 sdk_headers = client.get_headers()

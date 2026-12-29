@@ -3896,6 +3896,21 @@
           "version"
         ]
       },
+      "scalarDataRow": {
+        "description": "A row with a payload available as additional properties.",
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The row kind.",
+            "example": "fixture"
+          }
+        }
+      },
       "preferences": {
         "description": "Preferences",
         "type": "object",
@@ -3923,6 +3938,9 @@
         "description": "Mock",
         "type": "object",
         "properties": {
+          "scalarDataRow": {
+            "$ref": "#/components/schemas/scalarDataRow"
+          },
           "result": {
             "type": "string",
             "description": "Result message.",
