@@ -155,6 +155,11 @@ final class Output
         'preset tier: PresetTier.FREE',
     ];
 
+    public const array GZIP_RESPONSES = [
+        'Gzip response:passed',
+        'Gzip response:passed',
+    ];
+
     public const array DOTNET_DATETIME_STRING_RESPONSES = [
         'datetime property: 2026-10-16T22:10:08.123+00:00',
         'datetime data: 2026-10-16T22:10:08.123+00:00',

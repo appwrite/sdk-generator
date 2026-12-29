@@ -1684,6 +1684,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn gzip_responses_are_requested_and_decoded() {
+        // {"name":"gzip"}
+        let body: &[u8] = &[
+            0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xab, 0x56, 0xca, 0x4b,
+            0xcc, 0x4d, 0x55, 0xb2, 0x52, 0x4a, 0xaf, 0xca, 0x2c, 0x50, 0xaa, 0x05, 0x00, 0x93,
+            0xb0, 0x7f, 0x15, 0x0f, 0x00, 0x00, 0x00,
+        ];
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::header("accept-encoding", "gzip"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .insert_header("content-encoding", "gzip")
+                    .set_body_raw(body, "application/json"),
+            )
+            .mount(&server)
+            .await;
+        let client = Client::new().set_endpoint(server.uri());
+
+        let response: Value = client.call(Method::GET, "/", None, None).await.unwrap();
+
+        assert_eq!(response, serde_json::json!({"name": "gzip"}));
+    }
+
+    #[tokio::test]
     async fn stream_reads_events_until_error() {
         let body = concat!(
             ": ping\r\n\r\n",

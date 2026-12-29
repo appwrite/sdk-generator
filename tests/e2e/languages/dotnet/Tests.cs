@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Text.Json;
@@ -543,7 +545,35 @@ namespace AppwriteTests
             TestContext.WriteLine($"datetime data: {Preferences.From(row).Data["$createdAt"]}");
             CultureInfo.CurrentCulture = culture;
 
+            await TestGzipResponse(new Client());
+            await TestGzipResponse(new Client(selfSigned: true));
+
             TestContext.WriteLine("Test Ended");
+        }
+
+        // Answers in gzip whatever the client asks for, so an SDK that does not decode fails.
+        private static async Task TestGzipResponse(Client client)
+        {
+            const string url = "http://127.0.0.1:8099/";
+            using var listener = new HttpListener();
+            listener.Prefixes.Add(url);
+            listener.Start();
+
+            var call = client.SetEndpoint(url.TrimEnd('/')).Call(
+                "GET", "/", new Dictionary<string, string>(), new Dictionary<string, object?>());
+
+            var context = await listener.GetContextAsync();
+            var accepted = context.Request.Headers["Accept-Encoding"];
+            context.Response.ContentType = "application/json";
+            context.Response.AddHeader("Content-Encoding", "gzip");
+            using (var gzip = new GZipStream(context.Response.OutputStream, CompressionMode.Compress))
+            {
+                gzip.Write(System.Text.Encoding.UTF8.GetBytes("{\"name\":\"compressed\"}"));
+            }
+
+            var body = await call;
+            var passed = accepted == "gzip" && body["name"]?.ToString() == "compressed";
+            TestContext.WriteLine($"Gzip response:{(passed ? "passed" : "failed")}");
         }
     }
 }

@@ -31,9 +31,9 @@ class InputFile
         return $this->filename;
     }
 
-    public static function withPath(string $path, ?string $mimeType = null, ?string $filename = null): InputFile
+    public static function withPath(string $path, ?string $mimeType = null, ?string $filename = null): self
     {
-        $instance = new InputFile();
+        $instance = new self();
         $instance->path = $path;
         $instance->data = null;
         $instance->mimeType = $mimeType;
@@ -41,9 +41,9 @@ class InputFile
         return $instance;
     }
 
-    public static function withData(string $data, ?string $mimeType = null, ?string $filename = null): InputFile
+    public static function withData(string $data, ?string $mimeType = null, ?string $filename = null): self
     {
-        $instance = new InputFile();
+        $instance = new self();
         $instance->path = null;
         $instance->data = $data;
         $instance->mimeType = $mimeType;

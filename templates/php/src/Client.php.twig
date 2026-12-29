@@ -131,7 +131,7 @@ class Client
 {% endif %}
      *
      */
-    public function set{{headerKey | caseUcfirst}}(string $value): Client
+    public function set{{headerKey | caseUcfirst}}(string $value): self
     {
         {%~ if (headerKey != 'Project') %}
         $this->addHeader('{{header.name}}', {% if header.scheme == 'bearer' %}"Bearer {$value}"{% else %}$value{% endif %});
@@ -155,7 +155,7 @@ class Client
      *
      *
      */
-    public function setSigningKey(string $key): Client
+    public function setSigningKey(string $key): self
     {
         $this->key = $key;
         $this->authorization = null;
@@ -178,7 +178,7 @@ class Client
 
     /***
      */
-    public function setSelfSigned(bool $status = true): Client
+    public function setSelfSigned(bool $status = true): self
     {
         $this->selfSigned = $status;
         $this->resetHttpClient();
@@ -188,7 +188,7 @@ class Client
 
     /***
      */
-    public function setEndpoint(string $endpoint): Client
+    public function setEndpoint(string $endpoint): self
     {
         if (!str_starts_with($endpoint, 'http://') && !str_starts_with($endpoint, 'https://')) {
             throw new {{ namespace | split('\\') | last | caseUcfirst }}Exception("Invalid endpoint URL: $endpoint");
@@ -204,7 +204,7 @@ class Client
      * Set Timeout
      *
      */
-    public function setTimeout(int $timeout): Client
+    public function setTimeout(int $timeout): self
     {
         $this->timeout = $timeout;
         $this->resetHttpClient();
@@ -216,7 +216,7 @@ class Client
      * Set Connect Timeout
      *
      */
-    public function setConnectTimeout(int $connectTimeout): Client
+    public function setConnectTimeout(int $connectTimeout): self
     {
         $this->connectTimeout = $connectTimeout;
         $this->resetHttpClient();
@@ -226,7 +226,7 @@ class Client
 
     /**
      */
-    public function addHeader(string $key, string $value): Client
+    public function addHeader(string $key, string $value): self
     {
         $this->headers[strtolower($key)] = $value;
 
