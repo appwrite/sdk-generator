@@ -126,6 +126,55 @@ func TestInjectDebugIDReusesTheMapsID(t *testing.T) {
 	}
 }
 
+// The ID is written into a JavaScript string, so a map value that is not a
+// UUID must not reach the script.
+func TestInjectDebugIDIgnoresAnInvalidMapID(t *testing.T) {
+	_, script := writeBuild(t, "a();\n")
+	if err := os.WriteFile(script+".map",
+		[]byte(`{"version":3,"debugId":"\";alert(1);//","mappings":""}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := injectDebugID(script); err != nil {
+		t.Fatal(err)
+	}
+	content, _ := os.ReadFile(script)
+
+	if strings.Contains(string(content), "alert") {
+		t.Errorf("script carries the map's invalid ID:\n%s", content)
+	}
+	if id := readMapDebugID(t, script+".map"); !debugIDPattern.MatchString(id) {
+		t.Errorf("map debugId = %q, want a derived UUID", id)
+	}
+}
+
+// An ID comment alone does not populate _debugIds, so a script that has one
+// still gets the registration, and only once.
+func TestInjectDebugIDRegistersAnExistingComment(t *testing.T) {
+	existing := "c941d872-b14e-4d8f-9a6a-5c3e2a1b0f00"
+	_, script := writeBuild(t, "a();\n//# debugId="+existing+"\n//# sourceMappingURL=main.js.map\n")
+
+	first, err := injectDebugID(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := injectDebugID(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, _ := os.ReadFile(script)
+
+	if first != injectionAdded || second != injectionPresent {
+		t.Errorf("results = %v, %v, want added then present", first, second)
+	}
+	if count := strings.Count(string(content), `e._debugIds[n]="`+existing+`"`); count != 1 {
+		t.Errorf("script registers the ID %d times, want 1:\n%s", count, content)
+	}
+	if count := strings.Count(string(content), "//# debugId="); count != 1 {
+		t.Errorf("script carries %d debugId comments, want 1", count)
+	}
+}
+
 func TestInjectDebugIDSkipsScriptsWithoutAMap(t *testing.T) {
 	directory := t.TempDir()
 	script := filepath.Join(directory, "vendor.js")

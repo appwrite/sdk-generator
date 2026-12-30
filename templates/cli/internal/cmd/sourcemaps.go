@@ -34,14 +34,15 @@ const (
 
 var (
 	debugIDComment = regexp.MustCompile(`(?m)^//# debugId=([0-9A-Fa-f-]{32,36})[ \t]*\r?$`)
+	// The ID is written into a JavaScript string, so a map's value is used only when it is a UUID.
+	debugIDPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{12}$`)
 	// Only a comment on the last line: the Debug ID goes above it, where it moves no mapped line.
 	trailingSourceMappingURL = regexp.MustCompile(`(?m)^//[#@] sourceMappingURL=[^\n]*\s*\z`)
 )
 
 // debugIDSnippet registers the file's Debug ID under its stack, the convention
 // SDKs read to send debug_meta.images.
-const debugIDSnippet = `;!function(){try{var e="undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._debugIds=e._debugIds||{},e._debugIds[n]="%[1]s")}catch(e){}}();
-//# debugId=%[1]s
+const debugIDSnippet = `;!function(){try{var e="undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._debugIds=e._debugIds||{},e._debugIds[n]="%s")}catch(e){}}();
 `
 
 type injection int
@@ -151,11 +152,11 @@ func injectDebugID(script string) (injection, error) {
 	}
 
 	id := sourceMap.GetString("debugId")
-	match := debugIDComment.FindSubmatch(code)
+	match := debugIDComment.FindSubmatchIndex(code)
 	if match != nil {
-		id = string(match[1])
+		id = string(code[match[2]:match[3]])
 	}
-	if id == "" {
+	if !debugIDPattern.MatchString(id) {
 		id = debugIDFor(mapContent)
 	}
 
@@ -169,12 +170,16 @@ func injectDebugID(script string) (injection, error) {
 			return injectionNoMap, err
 		}
 	}
-	if match != nil {
+	registration := fmt.Sprintf(debugIDSnippet, id)
+	if match != nil && bytes.Contains(code, []byte(registration)) {
 		return injectionPresent, nil
 	}
 
+	// The registration goes above an existing ID comment, or else with a new one above the trailing sourceMappingURL.
 	body, tail := code, []byte(nil)
-	if location := trailingSourceMappingURL.FindIndex(code); location != nil {
+	if match != nil {
+		body, tail = code[:match[0]], code[match[0]:]
+	} else if location := trailingSourceMappingURL.FindIndex(code); location != nil {
 		body, tail = code[:location[0]], code[location[0]:]
 	}
 	var injected bytes.Buffer
@@ -182,7 +187,10 @@ func injectDebugID(script string) (injection, error) {
 	if len(body) > 0 && body[len(body)-1] != '\n' {
 		injected.WriteByte('\n')
 	}
-	fmt.Fprintf(&injected, debugIDSnippet, id)
+	injected.WriteString(registration)
+	if match == nil {
+		injected.WriteString("//# debugId=" + id + "\n")
+	}
 	injected.Write(tail)
 
 	return injectionAdded, os.WriteFile(script, injected.Bytes(), 0o644)
