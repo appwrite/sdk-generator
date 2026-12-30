@@ -22,24 +22,24 @@ const runtimeCatalog = `{"total":3,"runtimes":[
 	{"$id":"node-26","name":"Node.js","stage":"supported","deprecatedAt":null,"frozenAt":null,"migratedAt":null,"removedAt":null,"replacement":null}
 ]}`
 
-const migrateQuestion = "Update runtime of Checkout to node-26 in appwrite.config.json?"
-
-// runtimeServer answers as a server whose function `checkout` runs
+// runtimeServer answers as a server whose resource `checkout` runs
 // remoteRuntime, or does not exist when it is "", and records every PUT body.
-func runtimeServer(t *testing.T, remoteRuntime string, puts *[]*jsonx.Object) *httptest.Server {
+func runtimeServer(t *testing.T, resource deployable, remoteRuntime string, puts *[]*jsonx.Object) *httptest.Server {
 	t.Helper()
 
+	item := resource.Path + "/checkout"
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("content-type", "application/json")
 		switch {
-		case request.URL.Path == "/functions/runtimes":
+		case request.URL.Path == resource.RuntimesPath:
 			_, _ = response.Write([]byte(runtimeCatalog))
-		case request.URL.Path == "/functions/checkout" && request.Method == http.MethodGet && remoteRuntime == "":
+		case request.URL.Path == item && request.Method == http.MethodGet && remoteRuntime == "":
 			response.WriteHeader(http.StatusNotFound)
 			_, _ = response.Write([]byte(`{"message":"not found","code":404}`))
-		case request.URL.Path == "/functions/checkout" && request.Method == http.MethodGet:
-			_, _ = response.Write([]byte(`{"$id":"checkout","name":"Checkout","runtime":"` + remoteRuntime + `"}`))
-		case request.URL.Path == "/functions/checkout" && request.Method == http.MethodPut:
+		case request.URL.Path == item && request.Method == http.MethodGet:
+			_, _ = response.Write([]byte(`{"$id":"checkout","name":"Checkout","framework":"other","` +
+				resource.RuntimeKey + `":"` + remoteRuntime + `"}`))
+		case request.URL.Path == item && request.Method == http.MethodPut:
 			body := jsonx.NewObject()
 			if err := json.NewDecoder(request.Body).Decode(body); err != nil {
 				t.Errorf("decode update body: %v", err)
@@ -58,86 +58,100 @@ func runtimeServer(t *testing.T, remoteRuntime string, puts *[]*jsonx.Object) *h
 	return server
 }
 
-func runtimeConfig(t *testing.T, runtime string) *config.Local {
+func runtimeConfig(t *testing.T, resource deployable, runtime string) *config.Local {
 	t.Helper()
 
-	return loadConfig(t, `{"projectId":"project","functions":[{"$id":"checkout","name":"Checkout","runtime":"`+
-		runtime+`","entrypoint":"src/main.js"}]}`)
+	return loadConfig(t, `{"projectId":"project","`+resource.ConfigKey+`":[{"$id":"checkout","name":"Checkout",`+
+		`"framework":"other","buildCommand":"npm run build","entrypoint":"src/main.js","`+
+		resource.RuntimeKey+`":"`+runtime+`"}]}`)
+}
+
+func migrateQuestion(resource deployable) string {
+	return "Update " + resource.RuntimeKey + " of Checkout to node-26 in appwrite.config.json?"
 }
 
 func TestPushAdoptsTheRuntimeAppwriteMigratedTo(t *testing.T) {
-	var puts []*jsonx.Object
-	server := runtimeServer(t, "node-26", &puts)
-	local := runtimeConfig(t, "node-18.0")
-	prompter := &prompt.Scripted{Confirms: map[string]bool{migrateQuestion: true}}
-	context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: prompter}
+	for _, resource := range deployables {
+		t.Run(resource.Name, func(t *testing.T) {
+			var puts []*jsonx.Object
+			server := runtimeServer(t, resource, "node-26", &puts)
+			local := runtimeConfig(t, resource, "node-18.0")
+			prompter := &prompt.Scripted{Confirms: map[string]bool{migrateQuestion(resource): true}}
+			context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: prompter}
 
-	var out bytes.Buffer
-	entries := local.ResourceEntries("functions")
-	remotes, err := context.reconcileRuntimes(&out, deployables[0], entries)
-	if err != nil {
-		t.Fatal(err)
-	}
+			var out bytes.Buffer
+			entries := local.ResourceEntries(resource.ConfigKey)
+			remotes, err := context.reconcileRuntimes(&out, resource, entries)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	if len(prompter.Asked) != 1 || prompter.Asked[0] != migrateQuestion {
-		t.Fatalf("asked = %v, want the config update offered", prompter.Asked)
-	}
-	if !strings.Contains(out.String(), "Function Checkout runs node-26, but appwrite.config.json has node-18.0, "+
-		"which is migrated (deprecated on 2026-12-22, frozen on 2027-02-28, migrated to node-26 on 2027-04-30).") {
-		t.Errorf("output does not explain the migration:\n%s", out.String())
-	}
+			if len(prompter.Asked) != 1 || prompter.Asked[0] != migrateQuestion(resource) {
+				t.Fatalf("asked = %v, want the config update offered", prompter.Asked)
+			}
+			if !strings.Contains(out.String(), capitalizeFirst(resource.Singular)+
+				" Checkout runs node-26, but appwrite.config.json has node-18.0, "+
+				"which is migrated (deprecated on 2026-12-22, frozen on 2027-02-28, migrated to node-26 on 2027-04-30).") {
+				t.Errorf("output does not explain the migration:\n%s", out.String())
+			}
 
-	contents, err := os.ReadFile(local.Path())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(contents), `"runtime": "node-26"`) {
-		t.Errorf("config was not updated:\n%s", contents)
-	}
-	if changes := fieldChanges(entries[0], remotes["checkout"], []string{"runtime"}, nil); len(changes) != 0 {
-		t.Errorf("change table still shows %v", changes)
+			contents, err := os.ReadFile(local.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(contents), `"`+resource.RuntimeKey+`": "node-26"`) {
+				t.Errorf("config was not updated:\n%s", contents)
+			}
+			if changes := fieldChanges(entries[0], remotes["checkout"], []string{resource.RuntimeKey}, nil); len(changes) != 0 {
+				t.Errorf("change table still shows %v", changes)
+			}
+		})
 	}
 }
 
 func TestPushDeclinedMigrationLeavesTheServerRuntime(t *testing.T) {
-	var puts []*jsonx.Object
-	server := runtimeServer(t, "node-26", &puts)
-	local := runtimeConfig(t, "node-18.0")
-	prompter := &prompt.Scripted{Confirms: map[string]bool{migrateQuestion: false}}
-	context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: prompter}
+	for _, resource := range deployables {
+		t.Run(resource.Name, func(t *testing.T) {
+			var puts []*jsonx.Object
+			server := runtimeServer(t, resource, "node-26", &puts)
+			local := runtimeConfig(t, resource, "node-18.0")
+			prompter := &prompt.Scripted{Confirms: map[string]bool{migrateQuestion(resource): false}}
+			context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: prompter}
 
-	var out bytes.Buffer
-	entries := local.ResourceEntries("functions")
-	remotes, err := context.reconcileRuntimes(&out, deployables[0], entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if changes := fieldChanges(entries[0], remotes["checkout"], []string{"runtime"}, nil); len(changes) != 0 {
-		t.Errorf("change table promises a runtime change the push will not make: %v", changes)
-	}
+			var out bytes.Buffer
+			entries := local.ResourceEntries(resource.ConfigKey)
+			remotes, err := context.reconcileRuntimes(&out, resource, entries)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changes := fieldChanges(entries[0], remotes["checkout"], []string{resource.RuntimeKey}, nil); len(changes) != 0 {
+				t.Errorf("change table promises a runtime change the push will not make: %v", changes)
+			}
 
-	command := &cobra.Command{}
-	command.SetOut(&out)
-	command.SetErr(&out)
-	summary := pushSummary{}
-	context.pushDeployable(command, deployables[0], entries[0], deployRun{}, &summary)
+			command := &cobra.Command{}
+			command.SetOut(&out)
+			command.SetErr(&out)
+			summary := pushSummary{}
+			context.pushDeployable(command, resource, entries[0], deployRun{}, &summary)
 
-	if len(summary.Failed) != 0 {
-		t.Fatalf("push failed: %v\n%s", summary.Failed, out.String())
-	}
-	if len(puts) != 1 {
-		t.Fatalf("updates = %d, want 1", len(puts))
-	}
-	if runtime, sent := puts[0].Get("runtime"); sent {
-		t.Errorf("update sent runtime %v, reverting the migration", runtime)
-	}
+			if len(summary.Failed) != 0 {
+				t.Fatalf("push failed: %v\n%s", summary.Failed, out.String())
+			}
+			if len(puts) != 1 {
+				t.Fatalf("updates = %d, want 1", len(puts))
+			}
+			if runtime, sent := puts[0].Get(resource.RuntimeKey); sent {
+				t.Errorf("update sent %s %v, reverting the migration", resource.RuntimeKey, runtime)
+			}
 
-	contents, err := os.ReadFile(local.Path())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(contents), `"runtime":"node-18.0"`) {
-		t.Errorf("declined update changed the config:\n%s", contents)
+			contents, err := os.ReadFile(local.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(contents), `"`+resource.RuntimeKey+`":"node-18.0"`) {
+				t.Errorf("declined update changed the config:\n%s", contents)
+			}
+		})
 	}
 }
 
@@ -145,8 +159,8 @@ func TestPushDeclinedMigrationLeavesTheServerRuntime(t *testing.T) {
 // Appwrite migrates to is questioned.
 func TestPushSendsADeliberateRuntimeChange(t *testing.T) {
 	var puts []*jsonx.Object
-	server := runtimeServer(t, "node-22", &puts)
-	local := runtimeConfig(t, "node-26")
+	server := runtimeServer(t, deployables[0], "node-22", &puts)
+	local := runtimeConfig(t, deployables[0], "node-26")
 	prompter := &prompt.Scripted{}
 	context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: prompter}
 
@@ -174,8 +188,8 @@ func TestPushSendsADeliberateRuntimeChange(t *testing.T) {
 
 func TestPushRefusesARuntimeTheServerDoesNotList(t *testing.T) {
 	var puts []*jsonx.Object
-	server := runtimeServer(t, "", &puts)
-	local := runtimeConfig(t, "node-24")
+	server := runtimeServer(t, deployables[0], "", &puts)
+	local := runtimeConfig(t, deployables[0], "node-24")
 	context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: &prompt.Scripted{}}
 
 	var out bytes.Buffer
@@ -187,8 +201,8 @@ func TestPushRefusesARuntimeTheServerDoesNotList(t *testing.T) {
 
 func TestPushShowsTheScheduleOfAnAnnouncedRuntime(t *testing.T) {
 	var puts []*jsonx.Object
-	server := runtimeServer(t, "node-22", &puts)
-	local := runtimeConfig(t, "node-22")
+	server := runtimeServer(t, deployables[0], "node-22", &puts)
+	local := runtimeConfig(t, deployables[0], "node-22")
 	context := &pushContext{api: client.New(server.URL, "test"), local: local, prompter: &prompt.Scripted{}}
 
 	var out bytes.Buffer
