@@ -1661,6 +1661,16 @@ class CLI extends Go
             ],
             [
                 'scope'         => 'default',
+                'destination'   => 'internal/cmd/sourcemaps.go',
+                'template'      => 'cli/internal/cmd/sourcemaps.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/sourcemaps_test.go',
+                'template'      => 'cli/internal/cmd/sourcemaps_test.go',
+            ],
+            [
+                'scope'         => 'default',
                 'destination'   => 'internal/cmd/pullfunction.go',
                 'template'      => 'cli/internal/cmd/pullfunction.go',
             ],
