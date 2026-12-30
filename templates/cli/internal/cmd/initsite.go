@@ -266,6 +266,10 @@ func runInitSite(command *cobra.Command) error {
 	if entry.BuildRuntime == "" {
 		output.Log(out, "Build runtime for this framework not found. You will "+
 			"be asked to configure build runtime when you first push the site.")
+	} else if versions, err := listRuntimeVersions(api, "/sites/runtimes"); err == nil {
+		if version, listed := findRuntimeVersion(versions, entry.BuildRuntime); listed && version.lifecycle() != "" {
+			output.Warn(out, "%s is %s.", entry.BuildRuntime, version.lifecycle())
+		}
 	}
 	if entry.InstallCommand == "" {
 		output.Log(out, "Installation command for this framework not found. You "+

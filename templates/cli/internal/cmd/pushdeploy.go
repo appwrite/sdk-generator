@@ -472,6 +472,10 @@ type deployable struct {
 	// MismatchKey is the field that cannot be changed after creation. A remote
 	// that disagrees is reported rather than overwritten.
 	MismatchKey string
+	// RuntimeKey is the field holding the runtime version, checked against
+	// RuntimesPath before a push.
+	RuntimeKey   string
+	RuntimesPath string
 	// WriteKeys are the fields create and update send, in the order they are
 	// built. Only the ones the config actually has are sent -- an absent key is
 	// omitted from the body rather than sent as null.
@@ -491,7 +495,8 @@ var deployables = []deployable{
 	{
 		resourceIdentity: functionIdentity,
 		IDFlag:           "function-id", IDField: "functionId",
-		RuleResourceType: "function", MismatchKey: "runtime",
+		RuleResourceType: "function",
+		RuntimeKey:       "runtime", RuntimesPath: "/functions/runtimes",
 		WriteKeys: []string{
 			"name", "runtime", "execute", "events", "schedule", "interval", "timeout",
 			"enabled", "logging", "entrypoint", "commands", "scopes",
@@ -516,6 +521,7 @@ var deployables = []deployable{
 		resourceIdentity: siteIdentity,
 		IDFlag:           "site-id", IDField: "siteId",
 		RuleResourceType: "site", MismatchKey: "framework",
+		RuntimeKey: "buildRuntime", RuntimesPath: "/sites/runtimes",
 		WriteKeys: []string{
 			"name", "framework", "logging", "timeout", "installCommand",
 			"buildCommand", "outputDirectory", "buildRuntime", "adapter",
@@ -653,9 +659,18 @@ func runPushDeployable(
 		return nil
 	}
 
+	remotes, err := context.reconcileRuntimes(out, resource, entries)
+	if err != nil {
+		return err
+	}
+
 	approved, err := context.approveChanges(command, approvalRequest{
 		Resources: entries,
 		Fetch: func(local *jsonx.Object) (*jsonx.Object, error) {
+			if remote, ok := remotes[local.GetString("$id")]; ok {
+				return remote, nil
+			}
+
 			return context.fetchResource(resource, local.GetString("$id"))
 		},
 		Keys:     resource.ApproveKeys,
@@ -1061,19 +1076,25 @@ func (c *pushContext) pushDeployable(
 
 	if exists {
 		local := entry.GetString(resource.MismatchKey)
-		if remoteValue := remote.GetString(resource.MismatchKey); remoteValue != local {
+		if remoteValue := remote.GetString(resource.MismatchKey); resource.MismatchKey != "" && remoteValue != local {
 			reason := fmt.Sprintf(
 				"%s mismatch (local=%s, remote=%s); delete the remote %s or update %s",
-				strings.ToUpper(resource.MismatchKey[:1])+resource.MismatchKey[1:],
+				capitalizeFirst(resource.MismatchKey),
 				local, remoteValue, resource.Singular, config.LocalFileName)
 			recordPushFailure(command, resource, name, reason, summary)
 
 			return
 		}
 
+		writeKeys := resource.WriteKeys
+		if c.heldRuntimes[id] {
+			writeKeys = slices.DeleteFunc(slices.Clone(writeKeys), func(key string) bool {
+				return key == resource.RuntimeKey
+			})
+		}
 		err = c.api.Call("PUT", resource.Path+"/"+url.PathEscape(id),
 			pendingSafeBody(entry, writeBody(
-				entry, resource.WriteKeys, resource.OmitWhenEmpty, "", "")), nil)
+				entry, writeKeys, resource.OmitWhenEmpty, "", "")), nil)
 	} else {
 		err = c.api.Call("POST", resource.Path,
 			pendingSafeBody(entry, writeBody(

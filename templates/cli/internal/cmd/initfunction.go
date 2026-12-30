@@ -307,14 +307,23 @@ func runInitFunction(command *cobra.Command, options initFunctionOptions) error 
 		}
 	}
 
+	versions, err := listRuntimeVersions(api, "/functions/runtimes")
+	if err != nil {
+		return err
+	}
 	runtimeID := strings.TrimSpace(options.Runtime)
 	if runtimeID == "" {
-		runtimeID, err = chooseRuntime(api, context.prompter)
+		runtimeID, err = chooseRuntime(versions, context.prompter)
 		if err != nil {
 			return err
 		}
-	} else if err := validateRuntimeChoice(api, runtimeID); err != nil {
+	}
+	version, err := validateRuntimeChoice(versions, runtimeID)
+	if err != nil {
 		return err
+	}
+	if lifecycle := version.lifecycle(); lifecycle != "" {
+		output.Warn(out, "%s is %s.", runtimeID, lifecycle)
 	}
 	language := ""
 	if strings.HasPrefix(runtimeID, "node-") {
@@ -1305,23 +1314,12 @@ func createFunctionVCSRepository(
 }
 
 // chooseRuntime asks which runtime to use.
-func chooseRuntime(api *client.Client, prompter prompt.Prompter) (string, error) {
-	var response struct {
-		Runtimes []struct {
-			ID   string `json:"$id"`
-			Name string `json:"name"`
-		} `json:"runtimes"`
-	}
-
-	if err := api.Call("GET", "/functions/runtimes", nil, &response); err != nil {
-		return "", err
-	}
-
-	options := make([]prompt.Option, 0, len(response.Runtimes))
-	for _, entry := range response.Runtimes {
+func chooseRuntime(versions []runtimeVersion, prompter prompt.Prompter) (string, error) {
+	options := make([]prompt.Option, 0, len(versions))
+	for _, version := range versions {
 		options = append(options, prompt.Option{
-			Label: fmt.Sprintf("%s (%s)", entry.Name, entry.ID),
-			Value: entry.ID,
+			Label: runtimeOptionLabel(version),
+			Value: version.ID,
 		})
 	}
 
@@ -1335,22 +1333,12 @@ func chooseRuntime(api *client.Client, prompter prompt.Prompter) (string, error)
 	})
 }
 
-func validateRuntimeChoice(api *client.Client, runtime string) error {
-	var response struct {
-		Runtimes []struct {
-			ID string `json:"$id"`
-		} `json:"runtimes"`
-	}
-	if err := api.Call("GET", "/functions/runtimes", nil, &response); err != nil {
-		return err
-	}
-	for _, entry := range response.Runtimes {
-		if entry.ID == runtime {
-			return nil
-		}
+func validateRuntimeChoice(versions []runtimeVersion, runtime string) (runtimeVersion, error) {
+	if version, listed := findRuntimeVersion(versions, runtime); listed {
+		return version, nil
 	}
 
-	return fmt.Errorf("runtime %s is not available for this project", runtime)
+	return runtimeVersion{}, fmt.Errorf("runtime %s is not available for this project", runtime)
 }
 
 // Specification types the list endpoint distinguishes. A plan allows a different

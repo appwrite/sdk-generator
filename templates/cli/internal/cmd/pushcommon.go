@@ -98,6 +98,9 @@ type pushContext struct {
 	// screenshots is built on first use by pushpreview.go, and only by a site
 	// push -- it needs a console session the other resources never ask for.
 	screenshots *screenshots
+	// heldRuntimes are the resources, by id, whose runtime this push leaves as
+	// the server has it.
+	heldRuntimes map[string]bool
 }
 
 func newPushContext() (*pushContext, error) {

@@ -165,6 +165,8 @@ func TestPendingRepositoryIsNotCreatedWithoutDeployment(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("content-type", "application/json")
 		switch {
+		case request.URL.Path == "/functions/runtimes":
+			_, _ = response.Write([]byte(`{"runtimes":[{"$id":"node-22"}]}`))
 		case strings.Contains(request.URL.Path, "/providerRepositories"):
 			vcsPosts++
 			response.WriteHeader(http.StatusCreated)
@@ -347,16 +349,20 @@ func TestValidateRuntimeAndSpecificationChoices(t *testing.T) {
 	defer server.Close()
 
 	api := client.New(server.URL, "test")
-	if err := validateRuntimeChoice(api, "node-22"); err != nil {
+	versions, err := listRuntimeVersions(api, "/functions/runtimes")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := validateRuntimeChoice(api, "node-26"); err == nil {
+	if _, err := validateRuntimeChoice(versions, "node-22"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateRuntimeChoice(versions, "node-26"); err == nil {
 		t.Fatal("unavailable runtime accepted")
 	}
 	if err := validateSpecificationChoice(api, buildSpecifications, "s-2vcpu-2gb"); err != nil {
 		t.Fatal(err)
 	}
-	err := validateSpecificationChoice(api, buildSpecifications, "s-1vcpu-512mb")
+	err = validateSpecificationChoice(api, buildSpecifications, "s-1vcpu-512mb")
 	if err == nil {
 		t.Fatal("unavailable build specification accepted")
 	}
@@ -441,6 +447,8 @@ func TestSelfHostedPushRulesOnTheFunctionsDomain(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("content-type", "application/json")
 		switch {
+		case request.Method == http.MethodGet && request.URL.Path == "/functions/runtimes":
+			_, _ = response.Write([]byte(`{"runtimes":[{"$id":"node-22"}]}`))
 		case request.Method == http.MethodGet && request.URL.Path == "/functions/checkout":
 			response.WriteHeader(http.StatusNotFound)
 			_, _ = response.Write([]byte(`{"message":"not found","code":404}`))
@@ -503,6 +511,8 @@ func TestCloudPushRulesASiteWithoutAConsoleSession(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("content-type", "application/json")
 		switch {
+		case request.Method == http.MethodGet && request.URL.Path == "/v1/sites/runtimes":
+			_, _ = response.Write([]byte(`{"runtimes":[{"$id":"node-22"}]}`))
 		case request.Method == http.MethodGet && request.URL.Path == "/v1/sites/web":
 			response.WriteHeader(http.StatusNotFound)
 			_, _ = response.Write([]byte(`{"message":"not found","code":404}`))
