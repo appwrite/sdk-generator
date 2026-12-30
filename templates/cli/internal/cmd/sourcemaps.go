@@ -30,12 +30,13 @@ const (
 	// The API refuses a larger artifact.
 	sourceMapSizeLimit   = 12 << 20
 	sourceMapConcurrency = 4
+	uuidPattern          = `[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{12}`
 )
 
 var (
-	debugIDComment = regexp.MustCompile(`(?m)^//# debugId=([0-9A-Fa-f-]{32,36})[ \t]*\r?$`)
-	// The ID is written into a JavaScript string, so a map's value is used only when it is a UUID.
-	debugIDPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{12}$`)
+	// The ID is written into a JavaScript string, so only a UUID is read from either file.
+	debugIDPattern = regexp.MustCompile(`^` + uuidPattern + `$`)
+	debugIDComment = regexp.MustCompile(`(?m)^//# debugId=(` + uuidPattern + `)[ \t]*\r?$`)
 	// Only a comment on the last line: the Debug ID goes above it, where it moves no mapped line.
 	trailingSourceMappingURL = regexp.MustCompile(`(?m)^//[#@] sourceMappingURL=[^\n]*\s*\z`)
 )

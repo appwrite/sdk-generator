@@ -175,6 +175,26 @@ func TestInjectDebugIDRegistersAnExistingComment(t *testing.T) {
 	}
 }
 
+// A comment that is not a UUID is not ours to reuse; the second run must find
+// the comment the first one wrote.
+func TestInjectDebugIDIgnoresAnInvalidComment(t *testing.T) {
+	_, script := writeBuild(t, "a();\n//# debugId="+strings.Repeat("-", 36)+"\n")
+
+	if _, err := injectDebugID(script); err != nil {
+		t.Fatal(err)
+	}
+	injected, _ := os.ReadFile(script)
+	second, err := injectDebugID(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := os.ReadFile(script)
+
+	if second != injectionPresent || string(again) != string(injected) {
+		t.Errorf("second run = %v and changed the script:\n%s", second, again)
+	}
+}
+
 func TestInjectDebugIDSkipsScriptsWithoutAMap(t *testing.T) {
 	directory := t.TempDir()
 	script := filepath.Join(directory, "vendor.js")
