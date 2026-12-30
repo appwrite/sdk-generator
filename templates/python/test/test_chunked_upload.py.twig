@@ -1,0 +1,99 @@
+import re
+import unittest
+from threading import Lock
+
+import requests_mock
+
+from {{ namespace | caseSnake }}.client import Client
+from {{ namespace | caseSnake }}.exception import {{ spec.info.title | caseUcfirst }}Exception
+from {{ namespace | caseSnake }}.input_file import InputFile
+
+
+class ChunkedUploadTest(unittest.TestCase):
+    def setUp(self):
+        self.client = Client().set_endpoint('http://localhost/v1')
+        self.client._chunk_size = 4
+        self.data = bytes(range(38))
+        self.total = 10
+        self.stored = {}
+        self.sent = []
+        self.failing = set()
+        self.lock = Lock()
+
+    def upload(self, on_progress=None):
+        with requests_mock.Mocker() as mocker:
+            mocker.get('http://localhost/v1/files/backup', json=self.lookup)
+            mocker.post('http://localhost/v1/files', json=self.receive)
+            return self.client.chunked_upload(
+                '/files',
+                {'content-type': 'multipart/form-data'},
+                {'fileId': 'backup', 'file': InputFile.from_bytes(self.data, 'backup.bin')},
+                'file',
+                on_progress,
+                'backup',
+            )
+
+    def status(self):
+        return {'$id': 'backup', 'chunksTotal': self.total, 'chunksUploaded': len(self.stored)}
+
+    def lookup(self, request, context):
+        context.headers['Content-Type'] = 'application/json'
+        if not self.stored:
+            context.status_code = 404
+            return {'message': 'not found', 'code': 404}
+        return self.status()
+
+    def receive(self, request, context):
+        context.headers['Content-Type'] = 'application/json'
+        start, end = map(int, re.match(r'bytes (\d+)-(\d+)/38', request.headers['content-range']).groups())
+        index = start // 4
+        with self.lock:
+            self.sent.append(index)
+            if index in self.failing:
+                self.failing.remove(index)
+                context.status_code = 503
+                return {'message': 'unavailable', 'code': 503}
+            self.assertIn(self.data[start : end + 1], request.body)
+            self.stored[index] = self.data[start : end + 1]
+            return self.status()
+
+    def test_uploads_each_chunk_once(self):
+        progress = []
+        result = self.upload(progress.append)
+
+        self.assertEqual(sorted(self.sent), list(range(10)))
+        self.assertEqual(result['chunksUploaded'], 10)
+        self.assertEqual([item['chunksUploaded'] for item in progress], list(range(1, 11)))
+        self.assertEqual(progress[-1]['sizeUploaded'], 38)
+
+    def test_resume_sends_a_chunk_missing_from_the_middle(self):
+        for missing in range(1, 10):
+            with self.subTest(missing=missing):
+                self.stored, self.failing = {}, {missing}
+                with self.assertRaises({{ spec.info.title | caseUcfirst }}Exception):
+                    self.upload()
+                self.assertEqual(len(self.stored), 9)
+
+                progress = []
+                result = self.upload(progress.append)
+
+                self.assertEqual(result['chunksUploaded'], 10)
+                self.assertEqual(b''.join(self.stored[index] for index in range(10)), self.data)
+                self.assertEqual(progress[-1]['progress'], 100)
+                self.assertTrue(all(item['progress'] < 100 for item in progress if item['chunksUploaded'] < 10))
+
+    def test_resume_sends_only_the_rest_when_nothing_else_is_missing(self):
+        self.stored = {index: self.data[index * 4 : index * 4 + 4] for index in range(9)}
+
+        result = self.upload()
+
+        self.assertEqual(self.sent, [9])
+        self.assertEqual(result['chunksUploaded'], 10)
+
+    def test_complete_upload_is_not_sent_again(self):
+        self.stored = {index: b'' for index in range(10)}
+
+        result = self.upload()
+
+        self.assertEqual(self.sent, [])
+        self.assertEqual(result['chunksUploaded'], 10)
