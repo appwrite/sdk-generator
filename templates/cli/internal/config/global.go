@@ -420,6 +420,21 @@ func IsRegionalCloudEndpoint(endpoint string) bool {
 	return base != "" && base != parsed.Hostname()
 }
 
+// EndpointRegion returns the region a Cloud endpoint names, or "" when it is the
+// base host or self-hosted.
+func EndpointRegion(endpoint string) string {
+	if !IsRegionalCloudEndpoint(endpoint) {
+		return ""
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	region, _, _ := strings.Cut(strings.ToLower(parsed.Hostname()), ".")
+
+	return region
+}
+
 // EndpointsMatch compares two endpoints for session matching, normalising
 // regional Cloud hosts and ignoring trailing slashes.
 func EndpointsMatch(a, b string) bool {
