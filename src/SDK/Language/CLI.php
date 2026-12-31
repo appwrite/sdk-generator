@@ -1715,6 +1715,16 @@ class CLI extends Go
                 'template'      => 'cli/internal/cmd/pushdeploy.go',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/runtimes.go',
+                'template'      => 'cli/internal/cmd/runtimes.go',
+            ],
+            [
+                'scope'         => 'default',
+                'destination'   => 'internal/cmd/runtimes_test.go',
+                'template'      => 'cli/internal/cmd/runtimes_test.go',
+            ],
+            [
                 'scope'         => 'copy',
                 'destination'   => 'internal/cmd/pushreport_test.go',
                 'template'      => 'cli/internal/cmd/pushreport_test.go',
