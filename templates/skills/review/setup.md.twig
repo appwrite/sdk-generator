@@ -60,7 +60,13 @@ Read `appwrite.review.json` from `<BASE_REPO>`:
 gh api "repos/<BASE_REPO>/contents/appwrite.review.json?ref=<BASE>" --jq .content | base64 -d
 ```
 
-A 404 means there is no file yet. Also list which guideline files exist on that same ref. {{ spec.info.title }} Review includes each of these in full when it is present: `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`. Do not copy them into `instructions`.
+If that is a 404, read the earlier name, `.hansi.json`, the same way:
+
+```bash
+gh api "repos/<BASE_REPO>/contents/.hansi.json?ref=<BASE>" --jq .content | base64 -d
+```
+
+When only `.hansi.json` exists, start from its contents and rename it to `appwrite.review.json` in step 3: once the new file exists, the old one is ignored. If both are a 404, there is no file yet. Also list which guideline files exist on that same ref. {{ spec.info.title }} Review includes each of these in full when it is present: `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`. Do not copy them into `instructions`.
 
 ### 2. Decide the edits
 
@@ -119,10 +125,12 @@ git checkout -b review-config "<REMOTE>/<BASE>"
 
 If `review-config` already exists, pick another branch name. Use the branch you created as `<BRANCH>`.
 
-Write `appwrite.review.json` at the repository root. Commit only that file. Push `<BRANCH>` to `<HEAD_REPO>` through a remote that already authenticates to that repository; call it `<HEAD_REMOTE>`. When `origin` is `<HEAD_REPO>`, `<HEAD_REMOTE>` is `origin`. When it is not, use or add a remote for `<HEAD_REPO>` the same way as the fetch above. Do not push to a raw HTTPS URL that this environment has no credentials for.
+Write `appwrite.review.json` at the repository root. Commit only that file, plus the removal of `.hansi.json` when you renamed it. Push `<BRANCH>` to `<HEAD_REPO>` through a remote that already authenticates to that repository; call it `<HEAD_REMOTE>`. When `origin` is `<HEAD_REPO>`, `<HEAD_REMOTE>` is `origin`. When it is not, use or add a remote for `<HEAD_REPO>` the same way as the fetch above. Do not push to a raw HTTPS URL that this environment has no credentials for.
 
 ```bash
 git add appwrite.review.json
+# Only when .hansi.json was renamed
+git rm --ignore-unmatch .hansi.json
 git commit -m "Configure {{ spec.info.title }} Review."
 git push -u <HEAD_REMOTE> HEAD
 ```
