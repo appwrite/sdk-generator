@@ -51,8 +51,7 @@ public class WebAuthComponent {
                 if error != nil {
                     cleanUp()
                 } else if let callbackURL = callbackURL {
-                    // handle cookies here itself!
-                    WebAuthComponent.handleIncomingCookie(from: callbackURL)
+                    WebAuthComponent.handleCallback(from: callbackURL)
                     cleanUp()
                 }
             }
@@ -69,7 +68,21 @@ public class WebAuthComponent {
     }
 
     ///
-    /// Handle an incoming cookie from a URL, saving it to use for future requests. A URL without
+    /// Handle a URL opened with the callback scheme. Where ASWebAuthenticationSession exists it
+    /// receives the callback itself, so a URL opened any other way is not from the login and is
+    /// ignored: another app could use it to sign the user in to its own account.
+    ///
+    /// - Parameters:
+    ///   - url: The URL the app was opened with
+    ///
+    public static func handleIncomingCookie(from url: URL) {
+        #if !canImport(AuthenticationServices)
+            handleCallback(from: url)
+        #endif
+    }
+
+    ///
+    /// Handle the callback of a login, saving its cookie to use for future requests. A URL without
     /// a cookie, such as a token callback, is passed on to the login that started it.
     ///
     /// Any app or web page can open a URL with the callback scheme, so the cookie is only
@@ -79,7 +92,7 @@ public class WebAuthComponent {
     /// - Parameters:
     ///   - url: The URL containing the cookie
     ///
-    public static func handleIncomingCookie(from url: URL) {
+    private static func handleCallback(from url: URL) {
 
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let scheme = components.scheme,

@@ -48,7 +48,7 @@ import Testing
         }
 
         @Test func tokenCallbackMayCarryAKeyOfItsOwn() throws {
-            var result: Result<String, AppwriteError>?
+            var result: Result<String, {{ spec.info.title | caseUcfirst }}Error>?
             WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { result = $0 }
 
             WebAuthComponent.handleIncomingCookie(from: URL(string: "\(scheme)://?key=mine&secret=token&tokenId=token-id")!)
