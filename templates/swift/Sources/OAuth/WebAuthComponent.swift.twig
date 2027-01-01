@@ -94,8 +94,9 @@ public class WebAuthComponent {
             cookieParts[item.name] = item.value
         }
 
-        // A token callback carries no cookie; the caller exchanges its userId and secret for a session
-        if cookieParts["key"] == nil {
+        // A token callback carries no cookie; the caller exchanges its tokenId and secret for a session.
+        // Its success URL may have a `key` of its own.
+        if cookieParts["tokenId"] != nil || cookieParts["key"] == nil {
             WebAuthComponent.onCallback(scheme: scheme, url: url)
             return
         }
