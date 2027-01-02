@@ -67,6 +67,17 @@ import Testing
             WebAuthComponent.onCallback()
         }
 
+        @Test func cancelledLoginEndsOnlyOnce() {
+            var cancelled = 0
+            WebAuthComponent.authenticate(url: login, callbackScheme: "other-scheme") { _ in cancelled += 1 }
+            WebAuthComponent.onCallback()
+
+            WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { _ in }
+            WebAuthComponent.onCallback()
+
+            #expect(cancelled == 1)
+        }
+
         @Test func malformedCallbackDoesNotCrash() {
             WebAuthComponent.authenticate(url: login, callbackScheme: scheme) { _ in }
 

@@ -52,7 +52,6 @@ internal class WebAuthComponent {
             callbackUrlScheme: String
         ): String {
             var result: Result<String>? = null
-            callbacks[callbackUrlScheme] = { result = it }
 
             val browser = CustomTabsClient.getPackageName(activity, emptyList())
             val authTab = if (browser != null && CustomTabsClient.isAuthTabSupported(activity, browser)) {
@@ -63,12 +62,13 @@ internal class WebAuthComponent {
                 ) {
                     val uri = it.resultUri
                     if (it.resultCode == AuthTabIntent.RESULT_OK && uri != null) {
-                        onCallback(callbackUrlScheme, uri)
-                    } else {
-                        suspended = false
+                        result = Result.success(uri.toString())
                     }
+                    suspended = false
                 }
             } else {
+                // Only without an Auth Tab, as any app can open the [CallbackActivity]
+                callbacks[callbackUrlScheme] = { result = it }
                 null
             }
 
@@ -110,9 +110,8 @@ internal class WebAuthComponent {
          * @param url       The url received through intent data from the [CallbackActivity]
          */
         fun onCallback(scheme: String, url: Uri) {
-            callbacks.remove(scheme)?.invoke(
-                Result.success(url.toString())
-            )
+            val callback = callbacks.remove(scheme) ?: return
+            callback(Result.success(url.toString()))
             suspended = false
         }
 
