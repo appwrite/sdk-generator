@@ -1,11 +1,7 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{fs, io, path::Path, sync::Arc};
 
 use indexmap::IndexMap;
-use twig_rs::{Array, Environment, Key, Value, loader::FilesystemLoader};
+use twig_rs::{Array, Environment, Key, Value};
 use utopia_openapi::{
     Specification,
     model::{Named, Operation, Schema, Shared},
@@ -15,13 +11,13 @@ use crate::{
     Api, Endpoint, Error, Exclusions, File, Filters, Language, MethodType, Node, Result, Scope, Settings,
     api::{self, Service},
     node::{list, named},
+    template,
 };
 
 /// Generates the SDK of one language.
 pub struct Generator {
     api: Arc<Api>,
     environment: Environment,
-    templates: PathBuf,
 }
 
 /// What a file is being rendered for. The templates of later files still see
@@ -35,19 +31,13 @@ struct Current {
 }
 
 impl Generator {
-    /// A generator with the templates of a directory.
-    pub fn new(
-        templates: impl Into<PathBuf>,
-        specification: Specification,
-        language: Box<dyn Language>,
-        settings: Settings,
-    ) -> Result<Self> {
-        let templates = templates.into();
+    /// A generator for the API that a document describes.
+    pub fn new(specification: Specification, language: Box<dyn Language>, settings: Settings) -> Result<Self> {
         let api = Arc::new(Api::new(specification, language, settings)?);
         let mut environment = Environment::new();
-        environment.set_loader(FilesystemLoader::from_dir(&templates)?);
+        environment.set_loader(template::loader());
         environment.add_extension(Filters::new(api.clone())).map_err(twig_rs::Error::runtime)?;
-        Ok(Self { api, environment, templates })
+        Ok(Self { api, environment })
     }
 
     /// Writes the SDK into a directory.
@@ -78,7 +68,7 @@ impl Generator {
             let exclude = file.exclude.merge(&self.api.settings.exclude);
 
             match file.scope {
-                Scope::Copy => self.copy(&file.template, &target.join(file.destination.trim_start_matches('/')))?,
+                Scope::Copy => Self::copy(&file.template, &target.join(file.destination.trim_start_matches('/')))?,
                 Scope::Default => self.render(&file, target, &context)?,
                 Scope::Service => {
                     for (name, service) in &services {
@@ -134,7 +124,7 @@ impl Generator {
 
         // Every file of an SDK is reviewed where its template changes. Appwrite Review still
         // reviews a release, but one too large to show does not lose the approval.
-        self.copy("appwrite.review.json", &target.join("appwrite.review.json"))?;
+        Self::copy("appwrite.review.json", &target.join("appwrite.review.json"))?;
         self.api.language.finish(target, &self.api.settings)
     }
 
@@ -208,8 +198,11 @@ impl Generator {
         write(&target.join(path.trim_start_matches('/')), |path| fs::write(path, &output))
     }
 
-    fn copy(&self, template: &str, destination: &Path) -> Result<()> {
-        write(destination, |path| fs::copy(self.templates.join(template.trim_start_matches('/')), path).map(drop))
+    fn copy(name: &str, destination: &Path) -> Result<()> {
+        write(destination, |path| {
+            let contents = template::read(name.trim_start_matches('/')).ok_or(io::ErrorKind::NotFound)?;
+            fs::write(path, contents)
+        })
     }
 }
 

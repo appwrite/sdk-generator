@@ -26,6 +26,7 @@ mod query;
 mod safety;
 mod settings;
 mod subject;
+mod template;
 
 pub use api::{Api, Case, Service};
 pub use endpoint::{Endpoint, MethodType};
