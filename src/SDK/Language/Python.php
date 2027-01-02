@@ -158,6 +158,11 @@ class Python extends Language
                 'template'      => 'python/test/__init__.py.twig',
             ],
             [
+                'scope'         => 'default',
+                'destination'   => 'test/test_chunked_upload.py',
+                'template'      => 'python/test/test_chunked_upload.py.twig',
+            ],
+            [
                 'scope' => 'default',
                 'destination' => '{{ namespace | caseSnake}}/utils/deprecated.py',
                 'template' => 'python/package/utils/deprecated.py.twig',

@@ -274,7 +274,6 @@ class Client:
             params[param_name] = input_file
             return self.call(method, path, headers, params, response_type=response_type)
 
-        offset = 0
         counter = 0
 
         if upload_id:
@@ -286,25 +285,21 @@ class Client:
             except:
                 pass
 
-        if counter > 0:
-            offset = counter * self._chunk_size
-
         total_chunks = (size + self._chunk_size - 1) // self._chunk_size
-        chunks = []
-        while offset < size:
-            end = min(offset + self._chunk_size, size)
-            chunks.append(
-                {
-                    'index': counter,
-                    'start': offset,
-                    'end': end,
-                }
-            )
-            offset = end
-            counter = counter + 1
-
-        if not chunks:
+        if counter >= total_chunks:
             return result
+
+        # Chunks upload in parallel, so an interrupted upload can miss any of them, and chunksUploaded
+        # only says how many arrived. Send the rest first, then go back until the upload is complete.
+        resumed = int(counter)
+        chunks = [
+            {
+                'index': index,
+                'start': index * self._chunk_size,
+                'end': min((index + 1) * self._chunk_size, size),
+            }
+            for index in [*range(resumed, total_chunks), *reversed(range(resumed))]
+        ]
 
         def read_chunk(start, end):
             if input_file.source_type == 'path':
@@ -314,8 +309,8 @@ class Client:
             return input[start:end]
 
         upload_id_header = upload_id
-        completed_count = chunks[0]['index']
-        uploaded_size = chunks[0]['start']
+        completed_count = resumed
+        uploaded_size = resumed * self._chunk_size
         progress_lock = Lock()
         last_result = None
         final_result = None
@@ -349,13 +344,24 @@ class Client:
                 response_type=response_type,
             )
 
+        def record_chunk(chunk, chunk_result):
+            nonlocal completed_count, uploaded_size, last_result, final_result
+            last_result = chunk_result
+            if is_upload_complete(chunk_result):
+                final_result = chunk_result
+            if resumed:
+                # A resent chunk may be one the server already had, so take its count.
+                if isinstance(chunk_result, dict):
+                    completed_count = max(completed_count, int(chunk_result.get('chunksUploaded') or 0))
+                uploaded_size = min(completed_count * self._chunk_size, size)
+            else:
+                completed_count = completed_count + 1
+                uploaded_size = uploaded_size + (chunk['end'] - chunk['start'])
+
         result = upload_chunk(chunks[0], upload_id_header)
-        last_result = result
+        record_chunk(chunks[0], result)
         if isinstance(result, dict) and "$id" in result:
             upload_id_header = result["$id"]
-
-        completed_count = chunks[0]['index'] + 1
-        uploaded_size = chunks[0]['end']
 
         if on_progress is not None:
             on_progress(
@@ -369,14 +375,11 @@ class Client:
             )
 
         def upload_remaining_chunk(chunk):
-            nonlocal completed_count, uploaded_size, last_result, final_result
+            if chunk['index'] < resumed and final_result is not None:
+                return
             chunk_result = upload_chunk(chunk, upload_id_header)
             with progress_lock:
-                completed_count = completed_count + 1
-                uploaded_size = uploaded_size + (chunk['end'] - chunk['start'])
-                last_result = chunk_result
-                if is_upload_complete(chunk_result):
-                    final_result = chunk_result
+                record_chunk(chunk, chunk_result)
                 if on_progress is not None:
                     on_progress(
                         {
