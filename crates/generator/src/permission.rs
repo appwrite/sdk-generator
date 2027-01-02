@@ -7,7 +7,7 @@ const ACTIONS: [&str; 4] = ["read", "update", "delete", "write"];
 pub fn is_list(example: &str) -> bool {
     match json::decode_value(example.as_bytes(), 512, Flags::default()) {
         Ok(Value::Array(permissions)) => !permissions.is_empty() && permissions.iter().all(is_permission),
-        Ok(Value::Object(permissions)) => permissions.values().all(is_permission),
+        Ok(Value::Object(permissions)) => !permissions.is_empty() && permissions.values().all(is_permission),
         _ => false,
     }
 }
