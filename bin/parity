@@ -1,0 +1,111 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Appwrite\SDK\SDK;
+use Tests\Parity\Matrix;
+use Tests\Parity\Recorder;
+use Tests\Parity\Target;
+use Tests\Parity\Tree;
+use Utopia\OpenAPI\Parser;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+const USAGE = <<<'TEXT'
+    Usage: bin/parity <command> [target...] [options]
+
+    Commands:
+      baseline  Generate the SDKs and print a hash of each tree
+      record    Generate the SDKs and record every filter call and render as JSON lines
+
+    Options:
+      --specs=<versions>  Comma-separated spec versions, or "all" (default: the newest)
+      --twice             Generate twice and fail if any tree differs (baseline)
+      --matrix=<path>     Another matrix, such as one with private SDKs
+      --spec-file=<path>  Use this spec instead of the pinned ones
+      --output=<path>     Where to write (default: tests/parity/build)
+
+    A target is an id of the matrix or a prefix of one, such as "server-php" or "client".
+
+    TEXT;
+
+ini_set('memory_limit', '-1');
+
+$targets = [];
+$options = ['specs' => null, 'twice' => null, 'matrix' => __DIR__ . '/../tests/parity/matrix.json', 'spec-file' => null, 'output' => __DIR__ . '/../tests/parity/build'];
+$command = $argv[1] ?? '';
+foreach (array_slice($argv, 2) as $argument) {
+    if (!str_starts_with($argument, '--')) {
+        $targets[] = $argument;
+        continue;
+    }
+    [$name, $value] = [...explode('=', substr($argument, 2), 2), '1'];
+    if (!array_key_exists($name, $options)) {
+        fwrite(STDERR, "Unknown option --{$name}\n\n" . USAGE);
+        exit(2);
+    }
+    $options[$name] = $value;
+}
+if (!in_array($command, ['baseline', 'record'], true)) {
+    fwrite(STDERR, USAGE);
+    exit(2);
+}
+
+$matrix = Matrix::load($options['matrix']);
+$selected = array_filter(
+    $matrix->targets,
+    fn (Target $target): bool => $targets === [] || array_any($targets, fn (string $prefix): bool => $target->id === $prefix || str_starts_with($target->id, $prefix . '-')),
+);
+if ($selected === []) {
+    fwrite(STDERR, "No SDK matches: " . implode(', ', $targets) . "\n");
+    exit(2);
+}
+
+$pinned = array_values(array_diff($matrix->versions, [Matrix::FIXTURE]));
+$versions = match (true) {
+    $options['spec-file'] !== null => ['file'],
+    $options['specs'] === null => [end($pinned)],
+    $options['specs'] === 'all' => $matrix->versions,
+    default => explode(',', $options['specs']),
+};
+
+$failed = false;
+foreach ($versions as $version) {
+    $content = $options['spec-file'] === null
+        ? $matrix->spec($version, __DIR__ . '/../tests/parity/specs')
+        : Matrix::read($options['spec-file']);
+
+    foreach ($selected as $target) {
+        $root = "{$options['output']}/{$version}/{$target->id}";
+        if (is_dir($root)) {
+            exec('rm -rf ' . escapeshellarg($root));
+        }
+        mkdir($root, 0777, true);
+
+        $class = $command === 'record' ? Recorder::class : SDK::class;
+        $build = fn () => $target->build(Parser::parse($content), $version === Matrix::FIXTURE, $class);
+
+        $sdk = $build();
+        if ($sdk instanceof Recorder) {
+            $sdk->record("{$root}/sdk", "{$root}/calls.jsonl");
+        } else {
+            $sdk->generate("{$root}/sdk");
+        }
+        $tree = new Tree("{$root}/sdk");
+
+        $different = [];
+        if ($options['twice'] !== null) {
+            $build()->generate("{$root}/again");
+            $different = $tree->diff(new Tree("{$root}/again"));
+        }
+
+        printf("%-9s %-22s %5d files  %s\n", $version, $target->id, count($tree->hashes), $tree->digest());
+        foreach ($different as $path) {
+            $failed = true;
+            fwrite(STDERR, "  differs between runs: {$path}\n");
+        }
+    }
+}
+
+exit($failed ? 1 : 0);

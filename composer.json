@@ -31,7 +31,8 @@
     "autoload-dev": {
         "psr-4": {
             "Tests\\E2E\\": "tests/e2e/",
-            "Tests\\Generation\\": "tests/generation/"
+            "Tests\\Generation\\": "tests/generation/",
+            "Tests\\Parity\\": "tests/parity/"
         }
     },
     "require": {

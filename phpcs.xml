@@ -2,6 +2,7 @@
 
     <ruleset name="Appwrite Standard" namespace="Appwrite">
     <rule ref="PSR12"/>
+    <file>./bin/parity</file>
     <file>./src</file>
     <file>./tests</file>
     <ini name="memory_limit" value="4096M"/>
@@ -9,6 +10,7 @@
     <!-- Exclude SDKs and resources for performance reasons -->
     <exclude-pattern>./tests/e2e/sdks</exclude-pattern>
     <exclude-pattern>./tests/generation/sdks</exclude-pattern>
+    <exclude-pattern>./tests/parity/build</exclude-pattern>
     <exclude-pattern>./tests/e2e/languages</exclude-pattern>
     <exclude-pattern>./tests/resources</exclude-pattern>
 

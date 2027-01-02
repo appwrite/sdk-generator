@@ -374,6 +374,16 @@ vendor/bin/phpunit tests/e2e/RuntimeTest.php --filter '@PHP85'  # one runtime e2
 vendor/bin/phpunit tests/e2e/DriverTest.php tests/e2e/JsonTest.php  # harness checks, no Docker
 ```
 
+### Parity
+
+`bin/parity` generates every SDK of `tests/parity/matrix.json` from specs pinned by commit, and is the reference for the port to Rust: the Rust generator must produce the same bytes. Each target holds the language, parameters and exclusions a release passes. Add a target when you add an SDK. This repository is public, so the matrix holds published SDKs only; pass a private one with `--matrix`.
+
+```bash
+bin/parity baseline                          # every SDK from the newest pinned spec
+bin/parity baseline --specs=all --twice      # what CI runs: fails if two runs differ
+bin/parity record server-go --specs=fixture  # every filter call and render as JSON lines
+```
+
 If local PHP is missing, is not the required version, or has extension issues, use the matching PHP Docker image as a fallback for that command.
 
 ## Pre-Submit Checklist
