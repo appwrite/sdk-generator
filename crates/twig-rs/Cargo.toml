@@ -1,0 +1,21 @@
+# twig-rs 0.2.1 from crates.io: `src` and the licences are unmodified, see README.md.
+[package]
+name = "twig-rs"
+description = "A Rust implementation of the Twig template language"
+version = "0.2.1"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/renickbuettner/twig-rs"
+publish = false
+
+[lib]
+doctest = false
+
+[features]
+default = ["date", "unstable-ast"]
+date = []
+unstable-ast = []
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", check-cfg = ['cfg(feature, values("derive", "embed", "serde"))'] }

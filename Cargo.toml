@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Generated SDKs, test drivers and templates hold Cargo packages of their own.
+exclude = ["examples", "templates", "tests"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/appwrite/sdk-generator"
+publish = false
