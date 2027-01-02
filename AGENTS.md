@@ -386,7 +386,7 @@ bin/parity compare filters --specs=all       # the same for what every shared fi
 bin/parity record server-go --specs=fixture  # every filter call and render as JSON lines
 ```
 
-The port is in `crates/generator`, and both generators render the same `templates/`. While a language exists in both, change both: CI compares the ported ones on every pull request. `Web`, `Node`, `ReactNative`, `REST`, `GraphQL`, `Skills`, the three plugins and `ZedExtension` are ported, and releases still use PHP for all of them.
+The port is in `crates/generator`, and both generators render the same `templates/`. Every language exists in both, so change both: CI compares them on every pull request. Releases still use PHP.
 
 | PHP | Rust |
 |-----|------|
@@ -397,6 +397,11 @@ The port is in `crates/generator`, and both generators render the same `template
 | `src/SDK/Language.php` | `crates/generator/src/language.rs`, `subject.rs` and `endpoint.rs` |
 | `src/SDK/Language/<Lang>.php` | `crates/generator/src/language/<lang>.rs` |
 | `src/SDK/Language/{JS,Web,Node,ReactNative}.php` | `crates/generator/src/language/typescript.rs`; code that breaks over lines is in `typescript/layout.rs` |
+| `src/SDK/Language/{Dart,Flutter}.php` | `crates/generator/src/language/dart.rs` |
+| `src/SDK/Language/{Kotlin,Android}.php` | `crates/generator/src/language/kotlin.rs`; examples are in `kotlin/syntax.rs` |
+| `src/SDK/Language/{Swift,Apple}.php` | `crates/generator/src/language/swift.rs` |
+| `src/SDK/Language/{DotNet,Unity}.php` | `crates/generator/src/language/dotnet.rs` |
+| `src/SDK/Language/CLI.php`, `Concern/CliCommandSurface.php` | `crates/generator/src/language/cli.rs` and `cli/` |
 
 A new shared filter also gets a line in `templates/parity/`, which `bin/parity compare filters` renders for every operation, schema and name. Format with `cargo fmt -p sdk-generator -p parity` and lint with `cargo clippy -p sdk-generator -p parity --all-targets -- -D warnings`.
 

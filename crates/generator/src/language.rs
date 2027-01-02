@@ -1,18 +1,38 @@
 mod claude_plugin;
+mod cli;
 mod codex_plugin;
 mod cursor_plugin;
+mod dart;
+mod dotnet;
+mod go;
 mod graphql;
+mod kotlin;
+mod php;
+mod python;
 mod rest;
+mod ruby;
+mod rust;
 mod skills;
+mod swift;
 mod typescript;
 mod zed_extension;
 
 pub use claude_plugin::ClaudePlugin;
+pub use cli::Cli;
 pub use codex_plugin::CodexPlugin;
 pub use cursor_plugin::CursorPlugin;
+pub use dart::Dart;
+pub use dotnet::DotNet;
+pub use go::Go;
 pub use graphql::Graphql;
+pub use kotlin::Kotlin;
+pub use php::Php;
+pub use python::Python;
 pub use rest::Rest;
+pub use ruby::Ruby;
+pub use rust::Rust;
 pub use skills::Skills;
+pub use swift::Swift;
 pub use typescript::TypeScript;
 pub use zed_extension::ZedExtension;
 
