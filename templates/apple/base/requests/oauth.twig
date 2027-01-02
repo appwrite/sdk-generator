@@ -21,7 +21,8 @@
             }
         }
 
-        let items = URLComponents(string: result)?.queryItems ?? []
+        // The server encodes spaces as plus signs, which URLComponents keeps
+        let items = URLComponents(string: result.replacingOccurrences(of: "+", with: "%20"))?.queryItems ?? []
         guard let tokenId = items.first(where: { $0.name == "tokenId" })?.value,
             let secret = items.first(where: { $0.name == "secret" })?.value
         else {
