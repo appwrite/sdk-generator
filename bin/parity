@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use Appwrite\SDK\SDK;
+use Tests\Generation\GenerationTest;
 use Tests\Parity\Matrix;
 use Tests\Parity\Recorder;
 use Tests\Parity\Target;
@@ -129,6 +130,34 @@ foreach ($versions as $version) {
         foreach ($different as $path) {
             $failed = true;
             fwrite(STDERR, "  differs: {$path}\n");
+        }
+    }
+}
+
+// Both generators must refuse the same unsafe names and values, with the same message.
+if ($command === 'compare' && in_array(Matrix::FIXTURE, $versions, true)) {
+    $target = array_find($matrix->targets, fn (Target $target): bool => $target->id === 'server-rest');
+    $fixture = json_decode($matrix->spec(Matrix::FIXTURE, __DIR__ . '/../tests/parity/specs'), true, flags: JSON_THROW_ON_ERROR);
+    $root = "{$options['output']}/unsafe";
+    if (!is_dir($root)) {
+        mkdir($root, 0777, true);
+    }
+    foreach (GenerationTest::unsafeSpecs() as $name => [$mutate]) {
+        $content = json_encode($mutate($fixture), JSON_THROW_ON_ERROR);
+        file_put_contents("{$root}/document.json", $content);
+        try {
+            $target->build(Parser::parse($content), true);
+            $expected = '';
+        } catch (UnexpectedValueException $exception) {
+            $expected = "{$target->id}: {$exception->getMessage()}";
+        }
+        $output = [];
+        exec(implode(' ', array_map(escapeshellarg(...), [$binary, $options['matrix'], "{$root}/document.json", 'test', "{$root}/rust", $target->id])) . ' 2>&1', $output);
+        $actual = implode("\n", $output);
+        printf("unsafe    %s\n", $name);
+        if ($actual !== $expected) {
+            $failed = true;
+            fwrite(STDERR, "  differs: PHP \"{$expected}\", Rust \"{$actual}\"\n");
         }
     }
 }
