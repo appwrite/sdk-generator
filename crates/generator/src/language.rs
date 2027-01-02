@@ -4,6 +4,7 @@ mod cursor_plugin;
 mod graphql;
 mod rest;
 mod skills;
+mod typescript;
 mod zed_extension;
 
 pub use claude_plugin::ClaudePlugin;
@@ -12,13 +13,13 @@ pub use cursor_plugin::CursorPlugin;
 pub use graphql::Graphql;
 pub use rest::Rest;
 pub use skills::Skills;
+pub use typescript::TypeScript;
 pub use zed_extension::ZedExtension;
 
 use php_std::value;
 use serde_json::Value;
-use utopia_openapi::Specification;
 
-use crate::{File, Filters, Result, Subject, case};
+use crate::{Api, File, Filters, Result, Subject, case};
 
 /// A language or format an SDK is generated in.
 pub trait Language: Send + Sync {
@@ -29,7 +30,7 @@ pub trait Language: Send + Sync {
     fn files(&self) -> Vec<File>;
 
     /// The type of a schema or parameter in this language.
-    fn type_name(&self, subject: Subject<'_>, specification: &Specification) -> Result<String>;
+    fn type_name(&self, subject: Subject<'_>, api: &Api) -> Result<String>;
 
     /// The example of a schema or parameter in this language.
     fn example(&self, subject: Subject<'_>) -> String;

@@ -179,7 +179,7 @@ jobs:
           cargo clippy --locked -p sdk-generator -p parity --all-targets -- -D warnings
 
       - name: Compare the ported SDKs with PHP
-        run: bin/parity compare filters rest graphql static --specs=all
+        run: bin/parity compare filters rest graphql static web nodejs react-native --specs=all
 
   lint:
     name: Checks / Lint

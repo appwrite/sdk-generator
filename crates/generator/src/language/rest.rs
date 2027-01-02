@@ -2,10 +2,9 @@ use php_std::{
     json::{self, Flags},
     value,
 };
-use utopia_openapi::Specification;
 
 use super::Language;
-use crate::{Error, File, Result, SchemaType, Scope, Subject, case, subject};
+use crate::{Api, Error, File, Result, SchemaType, Scope, Subject, pattern, subject};
 
 /// Requests to the REST API, as examples.
 #[derive(Debug, Clone, Copy, Default)]
@@ -24,7 +23,7 @@ impl Language for Rest {
         )]
     }
 
-    fn type_name(&self, _subject: Subject<'_>, _specification: &Specification) -> Result<String> {
+    fn type_name(&self, _subject: Subject<'_>, _api: &Api) -> Result<String> {
         Err(Error::Specification("The REST examples have no types".to_owned()))
     }
 
@@ -56,8 +55,8 @@ impl Language for Rest {
                 if formatted.is_empty() || formatted == "0" {
                     return text;
                 }
-                let formatted = case::replace("/^    /m", "  ", &formatted);
-                case::replace(r"/\n(?=[^}]*}$)/", "\n  ", &formatted)
+                let formatted = pattern::replace("/^    /m", "  ", &formatted);
+                pattern::replace(r"/\n(?=[^}]*}$)/", "\n  ", &formatted)
             }
             SchemaType::String => format!("\"{text}\""),
         }

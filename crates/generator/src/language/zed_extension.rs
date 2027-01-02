@@ -1,7 +1,5 @@
-use utopia_openapi::Specification;
-
 use super::{Language, Skills};
-use crate::{File, Filters, Result, Scope, Subject};
+use crate::{Api, File, Filters, Result, Scope, Subject};
 
 /// The extension for Zed.
 #[derive(Debug, Clone, Copy, Default)]
@@ -25,8 +23,8 @@ impl Language for ZedExtension {
         ]
     }
 
-    fn type_name(&self, subject: Subject<'_>, specification: &Specification) -> Result<String> {
-        Skills.type_name(subject, specification)
+    fn type_name(&self, subject: Subject<'_>, api: &Api) -> Result<String> {
+        Skills.type_name(subject, api)
     }
 
     fn example(&self, subject: Subject<'_>) -> String {

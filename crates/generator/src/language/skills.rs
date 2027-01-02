@@ -1,9 +1,8 @@
 use php_std::value;
 use twig_rs::Value;
-use utopia_openapi::Specification;
 
 use super::Language;
-use crate::{File, Filters, Node, Result, Scope, Subject, case};
+use crate::{Api, File, Filters, Node, Result, Scope, Subject, case};
 
 const LANGUAGES: [&str; 11] =
     ["typescript", "dart", "kotlin", "swift", "php", "python", "ruby", "go", "rust", "dotnet", "cli"];
@@ -62,7 +61,7 @@ impl Language for Skills {
         files
     }
 
-    fn type_name(&self, subject: Subject<'_>, _specification: &Specification) -> Result<String> {
+    fn type_name(&self, subject: Subject<'_>, _api: &Api) -> Result<String> {
         Ok(subject.schema_type().as_str().to_owned())
     }
 

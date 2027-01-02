@@ -1,5 +1,4 @@
-use sdk_generator::{File, Language, Result, Scope, Subject, language::Graphql};
-use utopia_openapi::Specification;
+use sdk_generator::{Api, File, Language, Result, Scope, Subject, language::Graphql};
 
 /// A language that prints what every shared filter returns for every part of
 /// the document, so the filters are compared before a language uses them.
@@ -20,8 +19,8 @@ impl Language for Probe {
         ]
     }
 
-    fn type_name(&self, subject: Subject<'_>, specification: &Specification) -> Result<String> {
-        Graphql.type_name(subject, specification)
+    fn type_name(&self, subject: Subject<'_>, api: &Api) -> Result<String> {
+        Graphql.type_name(subject, api)
     }
 
     fn example(&self, subject: Subject<'_>) -> String {

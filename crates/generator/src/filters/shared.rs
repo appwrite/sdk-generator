@@ -191,7 +191,7 @@ fn add_operations(filters: &mut Filters) {
 
 fn add_schemas(filters: &mut Filters) {
     filters.insert("typeName", Params::new().req("value").opt("spec", Value::Null), true, |api, arguments| {
-        Ok(api.language.type_name(arguments.subject(0)?, &api.specification)?.into())
+        Ok(api.language.type_name(arguments.subject(0)?, api)?.into())
     });
     filters.add_safe("paramExample", &["value"], |api, arguments| Ok(api.example(arguments.subject(0)?).into()));
     filters.add("omitExample", &["value"], |_, arguments| Ok(arguments.subject(0)?.omits_example().into()));
@@ -229,9 +229,12 @@ fn add_schemas(filters: &mut Filters) {
         .add("enumSuggestions", &["value"], |_, arguments| Ok(list(&arguments.subject(0)?.enum_schema().values, json)));
     filters.add("usesEnumType", &["value"], |api, arguments| Ok(api.uses_enum_type(arguments.subject(0)?).into()));
     filters.add("openEnum", &["value"], |_, arguments| Ok(arguments.subject(0)?.is_open_string_enum().into()));
-    filters
-        .add("hasPermissionParam", &["value"], |_, arguments| Ok(has_example(arguments, permission::is_list)?.into()));
-    filters.add("hasQueryParam", &["value"], |_, arguments| Ok(has_example(arguments, query::is_list)?.into()));
+    filters.add("hasPermissionParam", &["value"], |_, arguments| {
+        Ok(has_example(arguments, |example| permission::parse(example).is_some())?.into())
+    });
+    filters.add("hasQueryParam", &["value"], |_, arguments| {
+        Ok(has_example(arguments, |example| query::parse(example).is_some())?.into())
+    });
 }
 
 fn has_example(arguments: &Arguments, matches: fn(&str) -> bool) -> crate::Result<bool> {
@@ -285,8 +288,8 @@ fn strip_markdown(value: &str) -> String {
         rest = after;
     }
     plain.push_str(rest);
-    let plain = case::replace(r"/\*\*(.+?)\*\*/", "$1", &plain);
-    case::replace("/__(.+?)__/", "$1", &plain)
+    let plain = pattern::replace(r"/\*\*(.+?)\*\*/", "$1", &plain);
+    pattern::replace("/__(.+?)__/", "$1", &plain)
 }
 
 /// The text before the first `[label](address)`, the link and the text after.
