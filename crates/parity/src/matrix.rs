@@ -3,7 +3,10 @@ use std::{error::Error, path::Path};
 use indexmap::IndexMap;
 use sdk_generator::{
     Exclusions, Generator, Language, Settings,
-    language::{ClaudePlugin, CodexPlugin, CursorPlugin, Graphql, Rest, Skills, TypeScript, ZedExtension},
+    language::{
+        ClaudePlugin, Cli, CodexPlugin, CursorPlugin, Dart, DotNet, Go, Graphql, Kotlin, Php, Python, Rest, Ruby, Rust,
+        Skills, Swift, TypeScript, ZedExtension,
+    },
 };
 use serde::Deserialize;
 use utopia_openapi::Specification;
@@ -66,15 +69,29 @@ impl Matrix {
 
 fn language(name: &str) -> Result<Box<dyn Language>, String> {
     Ok(match name {
+        "Android" => Box::new(Kotlin::ANDROID),
+        "Apple" => Box::new(Swift::APPLE),
         "ClaudePlugin" => Box::new(ClaudePlugin),
+        "CLI" => Box::new(Cli),
         "CodexPlugin" => Box::new(CodexPlugin),
         "CursorPlugin" => Box::new(CursorPlugin),
+        "Dart" => Box::new(Dart::SERVER),
+        "DotNet" => Box::new(DotNet::SERVER),
+        "Flutter" => Box::new(Dart::FLUTTER),
+        "Go" => Box::new(Go),
         "GraphQL" => Box::new(Graphql),
-        "Probe" => Box::new(Probe),
-        "REST" => Box::new(Rest),
+        "Kotlin" => Box::new(Kotlin::SERVER),
         "Node" => Box::new(TypeScript::NODE),
+        "PHP" => Box::new(Php),
+        "Probe" => Box::new(Probe),
+        "Python" => Box::new(Python),
         "ReactNative" => Box::new(TypeScript::REACT_NATIVE),
+        "REST" => Box::new(Rest),
+        "Ruby" => Box::new(Ruby),
+        "Rust" => Box::new(Rust),
         "Skills" => Box::new(Skills),
+        "Swift" => Box::new(Swift::SWIFT),
+        "Unity" => Box::new(DotNet::UNITY),
         "Web" => Box::new(TypeScript::WEB),
         "ZedExtension" => Box::new(ZedExtension),
         _ => return Err(format!("{name} is not ported yet")),

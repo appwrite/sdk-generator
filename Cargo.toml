@@ -13,6 +13,7 @@ publish = false
 
 [workspace.dependencies]
 indexmap = { version = "2", features = ["serde"] }
+md-5 = "0.11"
 php-std = { package = "utopia-php-std", version = "0.1.3", default-features = false, features = ["pcre"] }
 sdk-generator = { path = "crates/generator" }
 serde = { version = "1", features = ["derive", "rc"] }

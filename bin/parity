@@ -19,7 +19,6 @@ const USAGE = <<<'TEXT'
     Commands:
       baseline  Generate the SDKs and print a hash of each tree
       compare   Generate the SDKs with PHP and with Rust and fail if any file differs
-                Takes at least one target, because not every language is ported yet
       record    Generate the SDKs and record every filter call and render as JSON lines
 
     Options:
@@ -51,7 +50,7 @@ foreach (array_slice($argv, 2) as $argument) {
     }
     $options[$name] = $value;
 }
-if (!in_array($command, ['baseline', 'compare', 'record'], true) || ($command === 'compare' && $targets === [])) {
+if (!in_array($command, ['baseline', 'compare', 'record'], true)) {
     fwrite(STDERR, USAGE);
     exit(2);
 }

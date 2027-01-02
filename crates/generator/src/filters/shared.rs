@@ -12,6 +12,9 @@ use crate::{
     pattern, permission, query,
 };
 
+/// What `trim()` removes.
+pub(crate) const WHITESPACE: [char; 6] = [' ', '\n', '\r', '\t', '\u{b}', '\0'];
+
 /// Adds the filters that the templates of every language can use.
 pub(super) fn add(filters: &mut Filters) {
     add_text(filters);
@@ -309,12 +312,14 @@ fn split_link(value: &str) -> Option<(&str, &str, &str, &str)> {
     }
 }
 
-fn trim(value: &str) -> &str {
-    value.trim_matches([' ', '\n', '\r', '\t', '\u{b}', '\0'])
+/// `trim()`.
+pub(crate) fn trim(value: &str) -> &str {
+    value.trim_matches(WHITESPACE)
 }
 
-/// `wordwrap()`, which counts bytes and leaves longer words whole.
-fn wrap(line: &str, width: usize, prefix: &str) -> String {
+/// `wordwrap()`, which counts bytes and leaves longer words whole. `prefix` is
+/// what every line after the first starts with.
+pub(crate) fn wrap(line: &str, width: usize, prefix: &str) -> String {
     let separator = format!("\n{prefix}");
     let mut wrapped = String::with_capacity(line.len());
     let (mut start, mut space) = (0, 0);

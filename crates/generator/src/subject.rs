@@ -5,6 +5,8 @@ use php_std::json::{self, Flags};
 use serde_json::Value;
 use utopia_openapi::model::{Kind, Parameter, Schema, Shared, StringSchema};
 
+use crate::node;
+
 static ANY: LazyLock<Shared<Schema>> = LazyLock::new(Shared::default);
 
 /// What a schema is called in the templates.
@@ -87,6 +89,22 @@ impl<'a> Subject<'a> {
         }
     }
 
+    /// Whether it is a parameter with a list of lists, which the published SDKs
+    /// leave untyped.
+    pub fn is_nested_parameter(self) -> bool {
+        matches!(self, Self::Parameter(_)) && self.items().is_some_and(|items| matches!(items.kind, Kind::Array(_)))
+    }
+
+    /// Whether it is a list whose items have a type that a language can name,
+    /// unlike a union or any value.
+    pub fn has_typed_items(self) -> bool {
+        self.items().is_some_and(|items| match items.kind {
+            Kind::Any => false,
+            Kind::Composite(_) => Subject::from(items).is_string_enum(),
+            _ => true,
+        })
+    }
+
     /// The type.
     pub fn schema_type(self) -> SchemaType {
         let schema = self.schema();
@@ -115,6 +133,12 @@ impl<'a> Subject<'a> {
             Kind::String(string) => Some(string),
             _ => None,
         }
+    }
+
+    /// What an example calls the enumeration.
+    pub fn enum_title(self) -> &'a str {
+        let name = self.enum_string().and_then(|string| string.enum_name.as_deref());
+        name.or(self.name()).or(self.enum_schema().title.as_deref()).unwrap_or_default()
     }
 
     /// Whether it lists strings.
@@ -216,6 +240,12 @@ pub fn model_name(reference: &str) -> String {
 /// `json_encode()`. The values come from JSON, so they can be written as JSON.
 pub fn encode(value: &Value, flags: Flags) -> String {
     json::encode(&php_std::Value::<php_std::Never>::from_json(value), flags, 512).unwrap_or_default()
+}
+
+/// `json_decode()` with arrays for objects, or null when it is not JSON.
+pub fn decode(json: &str) -> Value {
+    let decoded = json::decode_value(json.as_bytes(), 512, Flags::default()).unwrap_or_default();
+    node::to_json(&node::json(&decoded))
 }
 
 fn holds_object(value: &Value) -> bool {

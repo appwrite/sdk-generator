@@ -6,16 +6,16 @@ use utopia_openapi::model::{Operation, Shared};
 
 use crate::{Error, Node, Result, Subject};
 
-/// What a template passes to a filter.
+/// What a template passes to a filter or function.
 #[derive(Debug)]
 pub struct Arguments {
-    filter: &'static str,
+    callee: &'static str,
     values: Vec<Value>,
 }
 
 impl Arguments {
-    pub(super) fn new(filter: &'static str, values: Vec<Value>) -> Self {
-        Self { filter, values }
+    pub(super) fn new(callee: &'static str, values: Vec<Value>) -> Self {
+        Self { callee, values }
     }
 
     /// An argument as it is.
@@ -69,6 +69,6 @@ impl Arguments {
 
     /// The error of an argument that is something else.
     pub fn invalid(&self, expected: &str) -> Error {
-        Error::Template(twig_rs::Error::runtime(format!("The filter {} takes {expected}", self.filter)))
+        Error::Template(twig_rs::Error::runtime(format!("{} takes {expected}", self.callee)))
     }
 }
