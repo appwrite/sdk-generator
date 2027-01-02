@@ -17,6 +17,7 @@ const USAGE = <<<'TEXT'
 
     Commands:
       baseline  Generate the SDKs and print a hash of each tree
+      compare   Generate the SDKs with PHP and with Rust and fail if any file differs
       record    Generate the SDKs and record every filter call and render as JSON lines
 
     Options:
@@ -26,7 +27,8 @@ const USAGE = <<<'TEXT'
       --spec-file=<path>  Use this spec instead of the pinned ones
       --output=<path>     Where to write (default: tests/parity/build)
 
-    A target is an id of the matrix or a prefix of one, such as "server-php" or "client".
+    A target is an id of the matrix or a side of one, such as "server-php", "client" or "rest".
+    The target "filters" prints what every shared filter returns, to compare them on their own.
 
     TEXT;
 
@@ -47,7 +49,7 @@ foreach (array_slice($argv, 2) as $argument) {
     }
     $options[$name] = $value;
 }
-if (!in_array($command, ['baseline', 'record'], true)) {
+if (!in_array($command, ['baseline', 'compare', 'record'], true)) {
     fwrite(STDERR, USAGE);
     exit(2);
 }
@@ -55,7 +57,7 @@ if (!in_array($command, ['baseline', 'record'], true)) {
 $matrix = Matrix::load($options['matrix']);
 $selected = array_filter(
     $matrix->targets,
-    fn (Target $target): bool => $targets === [] || array_any($targets, fn (string $prefix): bool => $target->id === $prefix || str_starts_with($target->id, $prefix . '-')),
+    fn (Target $target): bool => $targets === [] || array_any($targets, $target->matches(...)),
 );
 if ($selected === []) {
     fwrite(STDERR, "No SDK matches: " . implode(', ', $targets) . "\n");
@@ -70,11 +72,27 @@ $versions = match (true) {
     default => explode(',', $options['specs']),
 };
 
+$binary = __DIR__ . '/../target/release/parity';
+if ($command === 'compare') {
+    passthru('cargo build --quiet --release --package parity --manifest-path ' . escapeshellarg(__DIR__ . '/../Cargo.toml'), $status);
+    if ($status !== 0) {
+        exit($status);
+    }
+}
+
 $failed = false;
 foreach ($versions as $version) {
     $content = $options['spec-file'] === null
         ? $matrix->spec($version, __DIR__ . '/../tests/parity/specs')
         : Matrix::read($options['spec-file']);
+
+    if ($command === 'compare') {
+        $document = "{$options['output']}/{$version}/document.json";
+        if (!is_dir(dirname($document))) {
+            mkdir(dirname($document), 0777, true);
+        }
+        file_put_contents($document, $content);
+    }
 
     foreach ($selected as $target) {
         $root = "{$options['output']}/{$version}/{$target->id}";
@@ -99,11 +117,17 @@ foreach ($versions as $version) {
             $build()->generate("{$root}/again");
             $different = $tree->diff(new Tree("{$root}/again"));
         }
+        if ($command === 'compare') {
+            $mode = $version === Matrix::FIXTURE ? 'test' : 'release';
+            passthru(implode(' ', array_map(escapeshellarg(...), [$binary, $options['matrix'], $document, $mode, "{$root}/rust", $target->id])), $status);
+            $rust = "{$root}/rust/{$target->id}";
+            $different = $status === 0 ? $tree->diff(new Tree($rust)) : ['(not generated)'];
+        }
 
         printf("%-9s %-22s %5d files  %s\n", $version, $target->id, count($tree->hashes), $tree->digest());
         foreach ($different as $path) {
             $failed = true;
-            fwrite(STDERR, "  differs between runs: {$path}\n");
+            fwrite(STDERR, "  differs: {$path}\n");
         }
     }
 }

@@ -1,0 +1,81 @@
+{% macro show(name, value) %}
+{{ name }}={{ value | json_encode | raw }}
+{% endmacro %}
+{% macro text(value) %}
+{{ _self.show('caseLower', value | caseLower) }}
+{{- _self.show('caseUpper', value | caseUpper) }}
+{{- _self.show('caseUcfirst', value | caseUcfirst) }}
+{{- _self.show('caseUcwords', value | caseUcwords) }}
+{{- _self.show('caseLcfirst', value | caseLcfirst) }}
+{{- _self.show('caseCamel', value | caseCamel) }}
+{{- _self.show('caseDash', value | caseDash) }}
+{{- _self.show('caseKebab', value | caseKebab) }}
+{{- _self.show('caseSlash', value | caseSlash) }}
+{{- _self.show('caseDot', value | caseDot) }}
+{{- _self.show('caseSnake', value | caseSnake) }}
+{{- _self.show('caseSnakeExceptFirstDot', value | caseSnakeExceptFirstDot) }}
+{{- _self.show('caseSpace', value | caseSpace) }}
+{{- _self.show('capitalizeFirst', value | capitalizeFirst) }}
+{{- _self.show('identifier', value | identifier) }}
+{{- _self.show('escapeKeyword', value | escapeKeyword) }}
+{{- _self.show('overrideIdentifier', value | overrideIdentifier) }}
+{{- _self.show('removeDollarSign', value | removeDollarSign) }}
+{{- _self.prose(value) }}
+{% endmacro %}
+{% macro prose(value) %}
+{{ _self.show('stripMarkdown', value | stripMarkdown) }}
+{{- _self.show('escapeComment', value | escapeComment) }}
+{{- _self.show('escapeDollarSign', value | escapeDollarSign) }}
+{{- _self.show('unescape', value | unescape) }}
+{{- _self.show('wrap', value | wrap) }}
+{{- _self.show('wrap', value | wrap(20, '# ')) }}
+{{- value }}
+{{ value | html }}
+{{ value | caseHTML }}
+{% endmacro %}
+{% macro schema(value) %}
+{{ _self.show('typeName', value | typeName) }}
+{{- value | typeName }}
+{{ value | paramExample }}
+{{ _self.show('omitExample', value | omitExample) }}
+{{- _self.show('schemaType', value | schemaType) }}
+{{- _self.show('schemaModel', value | schemaModel) }}
+{{- _self.show('schemaModels', value | schemaModels) }}
+{{- _self.show('schemaSecret', value | schemaSecret) }}
+{{- _self.show('schemaRequired', value | schemaRequired) }}
+{{- _self.show('schemaNullable', value | schemaNullable) }}
+{{- _self.show('schemaExample', value | schemaExample) }}
+{{- _self.show('schemaDefault', value | schemaDefault) }}
+{{- _self.show('caseJson', value | schemaExample | caseJson) }}
+{{- _self.show('extension', value | extension('x-example', 'none')) }}
+{{- _self.show('enumName', value | enumName) }}
+{{- _self.show('enumKeys', value | enumKeys) }}
+{{- _self.show('enumValues', value | enumValues) }}
+{{- _self.show('enumSuggestions', value | enumSuggestions) }}
+{{- _self.show('usesEnumType', value | usesEnumType) }}
+{{- _self.show('openEnum', value | openEnum) }}
+{{- _self.show('hasPermissionParam', [value] | hasPermissionParam) }}
+{{- _self.show('hasQueryParam', [value] | hasQueryParam) }}
+{%- if value | arraySchema %}
+items:
+{{ _self.schema(value | arraySchema) }}
+{%- endif %}
+{% endmacro %}
+{% macro model(name, value) %}
+model {{ name }}
+{{ _self.show('schemaName', value | schemaName) }}
+{{- _self.show('additionalProperties', value.additionalProperties ? true : false) }}
+{{- _self.prose(value.description) }}
+{%- for key, property in value.properties %}
+property {{ key }}
+{{ _self.show('schemaName', property | schemaName) }}
+{{- _self.show('modelDefault', property | modelDefault) }}
+{{- _self.schema(property) }}
+{{- _self.text(key) }}
+{{- _self.prose(property.description) }}
+{%- endfor %}
+{% endmacro %}
+{% macro schemes(name, value) %}
+{{ name }}:{% for key, scheme in value %} {{ key }}={{ scheme.name }}/{{ scheme.type.value }}/{{ scheme.location.value }}/{{ scheme | appwrite('demo', 'none') }}{% endfor %}
+
+{% endmacro %}

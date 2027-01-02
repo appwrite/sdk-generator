@@ -1,0 +1,4 @@
+{% import 'parity/macros.twig' as probe %}
+{{ probe.schema(enum) }}
+{{- probe.text(enum.title) }}
+{{- probe.show('schemaName', enum | schemaName) }}

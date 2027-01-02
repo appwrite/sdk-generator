@@ -1,0 +1,49 @@
+{% import 'parity/macros.twig' as probe %}
+{{ probe.show('serviceFeatures', serviceFeatures) }}
+{{- probe.show('isConsoleOnly', isConsoleOnly) }}
+{{- probe.show('consoleOnlyMethods', consoleOnlyMethods) }}
+{{- probe.show('resourceHeader', resourceHeader) }}
+{{- probe.show('operations', service | operations | length) }}
+{%- for method in methods %}
+method {{ method.id }}
+{{ probe.show('methodName', method | methodName) }}
+{{- probe.show('methodType', method | methodType) }}
+{{- probe.show('textResponse', method | textResponse) }}
+{{- probe.show('streamResponse', method | streamResponse) }}
+{{- probe.show('uploadIdParameter', (method | uploadIdParameter).name) }}
+{{- probe.show('responseModel', method | responseModel) }}
+{{- probe.show('responseModels', method | responseModels) }}
+{{- probe.show('getValidResponseModels', method | getValidResponseModels) }}
+{{- probe.show('responseCases', method | responseCases) }}
+{{- probe.show('responseDiscriminator', method | responseDiscriminator) }}
+{{- probe.show('consumes', method | consumes) }}
+{{- probe.show('produces', method | produces) }}
+{{- probe.show('methodHeaders', method | methodHeaders) }}
+{{- probe.show('fullPath', method | fullPath) }}
+{{- probe.show('appwrite', method | appwrite('deprecated')) }}
+{{- probe.show('deprecated', method.deprecated) }}
+{{- probe.schemes('securitySchemes', method | securitySchemes) }}
+{{- probe.schemes('locationSchemes', method | locationSchemes) }}
+{{- probe.schemes('securityHeaders', method | securityHeaders) }}
+{{- probe.schemes('securityQueries', method | securityQueries) }}
+{{- probe.text(method | methodName) }}
+{{- probe.text(method.path) }}
+{{- probe.text(method.summary) }}
+{{- probe.prose(method.description) }}
+{%- for location in ['path', 'query', 'header', 'body'] %}
+{{ location }}:{% for parameter in method | parameters(location) %} {{ parameter.name }}{% endfor %}
+
+{% endfor %}
+{%- for parameter in method.parameters %}
+{{ probe.show(parameter.name, parameter | configKey(method)) }}
+{%- endfor %}
+{%- for parameter in method | parameters %}
+parameter {{ parameter.name }}
+{{ probe.schema(parameter) }}
+{{- probe.text(parameter.name) }}
+{{- probe.prose(parameter.description) }}
+{%- for value in parameter | enumSuggestions %}
+{{ probe.text(value) }}
+{%- endfor %}
+{%- endfor %}
+{%- endfor %}

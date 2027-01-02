@@ -1,0 +1,22 @@
+[package]
+name = "sdk-generator"
+description = "Generates Appwrite SDKs from an OpenAPI document and Twig templates."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+php-std.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+twig-rs.workspace = true
+unicode-normalization.workspace = true
+utopia-openapi.workspace = true
+
+[lints]
+workspace = true
