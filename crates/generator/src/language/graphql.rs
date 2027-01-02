@@ -2,11 +2,10 @@ use php_std::{
     json::{self, Flags},
     value,
 };
-use utopia_openapi::Specification;
 
 use super::Language;
 use crate::{
-    Exclusions, File, Result, SchemaType, Scope, Subject,
+    Api, Exclusions, File, Result, SchemaType, Scope, Subject,
     exclusions::{MethodExclusion, ServiceExclusion},
     subject,
 };
@@ -34,7 +33,7 @@ impl Language for Graphql {
         vec![file]
     }
 
-    fn type_name(&self, subject: Subject<'_>, _specification: &Specification) -> Result<String> {
+    fn type_name(&self, subject: Subject<'_>, _api: &Api) -> Result<String> {
         Ok(type_name(subject))
     }
 

@@ -2,11 +2,10 @@
 
 use std::borrow::Cow;
 
-use php_std::{
-    pcre::{self, StrOrArray},
-    string,
-};
+use php_std::{pcre, string};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+use crate::pattern;
 
 /// `strtolower()`, which changes ASCII letters only.
 pub fn lower(value: &str) -> String {
@@ -52,14 +51,14 @@ pub fn pascal(value: &str) -> String {
 
 /// `kebab-case`.
 pub fn kebab(value: &str) -> String {
-    let value = replace(r"/(?<!^)([A-Z][a-z]|(?<=[a-z])[^a-z\s_]|(?<=[A-Z])\d)/", "-$1", value);
+    let value = pattern::replace(r"/(?<!^)([A-Z][a-z]|(?<=[a-z])[^a-z\s_]|(?<=[A-Z])\d)/", "-$1", value);
     let value = lower(&value).replace(['_', ' '], "-");
-    replace("/-+/", "-", &value).trim_matches('-').to_owned()
+    pattern::replace("/-+/", "-", &value).trim_matches('-').to_owned()
 }
 
 /// Lowercase words, split before every capital and joined by `separator`.
 pub fn separated(value: &str, separator: &str, boundaries: &[char]) -> String {
-    let value = replace("/([a-zA-Z])(?=[A-Z])/", &format!("$1{separator}"), value);
+    let value = pattern::replace("/([a-zA-Z])(?=[A-Z])/", &format!("$1{separator}"), value);
     lower(&value).replace(boundaries, separator)
 }
 
@@ -74,26 +73,12 @@ pub fn snake(value: &str) -> String {
 
 /// Puts a space before every capital that follows a lowercase letter.
 pub fn spaced(value: &str) -> String {
-    replace("/([a-z])([A-Z])/", "$1 $2", value)
-}
-
-/// `preg_replace()`.
-pub fn replace(pattern: &str, replacement: &str, value: &str) -> String {
-    let replaced = pcre::preg_replace(
-        &StrOrArray::Str(pattern.as_bytes()),
-        &StrOrArray::Str(replacement.as_bytes()),
-        &StrOrArray::Str(value.as_bytes()),
-        -1,
-    );
-    match replaced.map(|replaced| replaced.value.result) {
-        Ok(pcre::Value::Str(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-        _ => String::new(),
-    }
+    pattern::replace("/([a-z])([A-Z])/", "$1 $2", value)
 }
 
 fn words(value: &str) -> Vec<String> {
-    let pattern = b"!([A-Za-z][A-Z0-9]*(?=$|[A-Z][a-z0-9])|[A-Za-z][a-z0-9]+)!";
-    let found = pcre::preg_match_all(pattern, value.as_bytes(), 0, 0).ok().and_then(|found| found.value.matches);
+    let boundary = b"!([A-Za-z][A-Z0-9]*(?=$|[A-Z][a-z0-9])|[A-Za-z][a-z0-9]+)!";
+    let found = pcre::preg_match_all(boundary, value.as_bytes(), 0, 0).ok().and_then(|found| found.value.matches);
     let Some(pcre::Value::Array(words)) = found.as_ref().and_then(|found| found.get(&pcre::Key::Int(0))) else {
         return Vec::new();
     };

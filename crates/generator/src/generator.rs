@@ -208,7 +208,7 @@ impl Generator {
     }
 
     fn copy(&self, template: &str, destination: &Path) -> Result<()> {
-        write(destination, |path| fs::copy(self.templates.join(template), path).map(drop))
+        write(destination, |path| fs::copy(self.templates.join(template.trim_start_matches('/')), path).map(drop))
     }
 }
 

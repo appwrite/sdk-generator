@@ -1,43 +1,73 @@
 use php_std::json::{self, Flags};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-/// Whether an example is a list of query strings, such as
-/// `["{\"method\":\"equal\",\"attribute\":\"name\",\"values\":[\"a\"]}"]`, that
-/// the query helpers of an SDK can all write.
-pub fn is_list(example: &str) -> bool {
-    match decode(example) {
-        Some(Value::Array(items)) => {
-            !items.is_empty() && items.iter().all(|item| item.as_str().and_then(decode).as_ref().is_some_and(is_query))
+/// A query of an example that the `Query` helpers of an SDK can write.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Query {
+    /// The name of the helper.
+    pub method: String,
+    /// What the helper takes, in order.
+    pub arguments: Vec<Argument>,
+}
+
+/// What a query helper takes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Argument {
+    /// The queries that `and` and `or` combine.
+    Queries(Vec<Query>),
+    /// A value, with the name of its parameter.
+    Value(&'static str, Value),
+}
+
+impl Query {
+    fn parse(query: &Value) -> Option<Self> {
+        let query = query.as_object()?;
+        let values = match query.get("values") {
+            None | Some(Value::Null) => &Vec::new(),
+            Some(values) => values.as_array()?,
+        };
+        let scalars = values.iter().all(|value| value.is_string() || value.is_number() || value.is_boolean());
+        let attribute = || {
+            let attribute = query.get("attribute").filter(|value| value.as_str().is_some_and(|name| !name.is_empty()));
+            attribute.cloned().map(|attribute| Argument::Value("attribute", attribute))
+        };
+
+        let method = query.get("method")?.as_str()?;
+        let arguments = match method {
+            "equal" | "notEqual" | "lessThan" | "lessThanEqual" | "greaterThan" | "greaterThanEqual" if scalars => {
+                let value = match values.as_slice() {
+                    [] => return None,
+                    [value] => value.clone(),
+                    values => Value::Array(values.to_vec()),
+                };
+                vec![attribute()?, Argument::Value("value", value)]
+            }
+            "between" | "notBetween" if scalars => {
+                let [start, end] = values.as_slice() else { return None };
+                vec![attribute()?, Argument::Value("start", start.clone()), Argument::Value("end", end.clone())]
+            }
+            "isNull" | "isNotNull" => vec![attribute()?],
+            "and" | "or" if !values.is_empty() => {
+                vec![Argument::Queries(values.iter().map(Self::parse).collect::<Option<_>>()?)]
+            }
+            _ => return None,
+        };
+        Some(Self { method: method.to_owned(), arguments })
+    }
+}
+
+/// The queries of an example, such as
+/// `["{\"method\":\"equal\",\"attribute\":\"name\",\"values\":[\"a\"]}"]`, or
+/// nothing when it holds anything else.
+pub fn parse(example: &str) -> Option<Vec<Query>> {
+    match decode(example)? {
+        Value::Array(items) if !items.is_empty() => {
+            items.iter().map(|item| Query::parse(&decode(item.as_str()?)?)).collect()
         }
-        _ => false,
+        _ => None,
     }
 }
 
 fn decode(json: &str) -> Option<Value> {
     json::decode_value(json.as_bytes(), 512, Flags::default()).ok()
-}
-
-fn is_query(query: &Value) -> bool {
-    let Value::Object(query) = query else { return false };
-    let empty = Vec::new();
-    let values = match query.get("values") {
-        None | Some(Value::Null) => &empty,
-        Some(Value::Array(values)) => values,
-        Some(_) => return false,
-    };
-    let scalars = values.iter().all(|value| value.is_string() || value.is_number() || value.is_boolean());
-
-    match query.get("method").and_then(Value::as_str) {
-        Some("equal" | "notEqual" | "lessThan" | "lessThanEqual" | "greaterThan" | "greaterThanEqual") => {
-            has_attribute(query) && !values.is_empty() && scalars
-        }
-        Some("between" | "notBetween") => has_attribute(query) && values.len() == 2 && scalars,
-        Some("isNull" | "isNotNull") => has_attribute(query),
-        Some("and" | "or") => !values.is_empty() && values.iter().all(is_query),
-        _ => false,
-    }
-}
-
-fn has_attribute(query: &Map<String, Value>) -> bool {
-    query.get("attribute").and_then(Value::as_str).is_some_and(|attribute| !attribute.is_empty())
 }

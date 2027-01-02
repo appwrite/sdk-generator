@@ -3,7 +3,7 @@ use std::{error::Error, path::Path};
 use indexmap::IndexMap;
 use sdk_generator::{
     Exclusions, Generator, Language, Settings,
-    language::{ClaudePlugin, CodexPlugin, CursorPlugin, Graphql, Rest, Skills, ZedExtension},
+    language::{ClaudePlugin, CodexPlugin, CursorPlugin, Graphql, Rest, Skills, TypeScript, ZedExtension},
 };
 use serde::Deserialize;
 use utopia_openapi::Specification;
@@ -72,7 +72,10 @@ fn language(name: &str) -> Result<Box<dyn Language>, String> {
         "GraphQL" => Box::new(Graphql),
         "Probe" => Box::new(Probe),
         "REST" => Box::new(Rest),
+        "Node" => Box::new(TypeScript::NODE),
+        "ReactNative" => Box::new(TypeScript::REACT_NATIVE),
         "Skills" => Box::new(Skills),
+        "Web" => Box::new(TypeScript::WEB),
         "ZedExtension" => Box::new(ZedExtension),
         _ => return Err(format!("{name} is not ported yet")),
     })

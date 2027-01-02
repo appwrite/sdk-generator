@@ -33,9 +33,20 @@ impl Arguments {
         php::to_int(self.value(index))
     }
 
+    /// An argument as a boolean.
+    pub fn boolean(&self, index: usize) -> bool {
+        php::truthy(self.value(index))
+    }
+
     /// An argument as an array.
     pub fn array(&self, index: usize) -> Result<&Array> {
         self.value(index).as_array().ok_or_else(|| self.invalid("an array"))
+    }
+
+    /// An array of texts.
+    pub fn texts(&self, index: usize) -> Result<Vec<String>> {
+        let text = |value| php::to_php_string(&Access::open(), value).map_err(|error| Error::Template(error.into()));
+        self.array(index)?.values().map(text).collect()
     }
 
     /// An argument that is a part of the document.
