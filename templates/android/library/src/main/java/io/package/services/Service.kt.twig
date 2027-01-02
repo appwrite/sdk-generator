@@ -134,7 +134,7 @@ class {{ service.name | caseUcfirst }}(client: Client) : Service(client) {
         }
 
         val apiUrl = Uri.parse(
-            "${client.endpoint}${apiPath.replace("/account/sessions/oauth2/", "/account/tokens/oauth2/")}?${apiQuery.joinToString("&")}"
+            "${client.endpoint}${apiPath.replace("/account/sessions/", "/account/tokens/")}?${apiQuery.joinToString("&")}"
         )
 
         val resultUrl = Uri.parse(
