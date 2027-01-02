@@ -445,8 +445,11 @@ open class Client {
         var request = HTTPClientRequest(url: endPoint + path + queryParameters)
         request.method = .RAW(value: method)
 
-        for (key, value) in self.headers.merging(headers, uniquingKeysWith: { $1 }) {
+        for (key, value) in self.headers {
             request.headers.add(name: key, value: value)
+        }
+        for (key, value) in headers {
+            request.headers.replaceOrAdd(name: key, value: value)
         }
         // NIO asks for "deflate, gzip" unless told otherwise, and some servers answer deflate with a raw
         // stream it can't inflate. gzip is decoded the same everywhere.
