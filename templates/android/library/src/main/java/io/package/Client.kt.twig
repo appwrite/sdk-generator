@@ -494,6 +494,7 @@ class Client @JvmOverloads constructor(
             .removeHeader("x-appwrite-session")
             .removeHeader("x-appwrite-jwt")
             .removeHeader("cookie")
+            .removeHeader("authorization")
             .build()
         return awaitResponse(request, responseType, http = signedOut)
     }
