@@ -9,7 +9,7 @@
         }
 {%~ endif %}
         let query = "?\(client.parametersToQueryString(params: authParams))"
-        let url = URL(string: client.endPoint + apiPath.replacingOccurrences(of: "/account/sessions/oauth2/", with: "/account/tokens/oauth2/") + query)!
+        let url = URL(string: client.endPoint + apiPath.replacingOccurrences(of: "/account/sessions/", with: "/account/tokens/") + query)!
         let callbackScheme = String(callback.prefix { $0 != ":" })
 
         let result: String = try await withCheckedThrowingContinuation { continuation in
