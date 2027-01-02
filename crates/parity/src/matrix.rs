@@ -61,8 +61,7 @@ impl Matrix {
             test,
         };
         let specification = if target.is_static { strip(specification)? } else { specification.clone() };
-        let templates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
-        Generator::new(templates, specification, language(&target.language)?, settings)?.generate(output)?;
+        Generator::new(specification, language(&target.language)?, settings)?.generate(output)?;
         Ok(())
     }
 }
