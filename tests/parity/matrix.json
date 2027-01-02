@@ -1,0 +1,829 @@
+{
+    "specs": {
+        "commit": "429183cdd08288afec505b3ece5a26439f60dec7",
+        "versions": [
+            "2.0.x",
+            "2.4.x",
+            "2.6.x",
+            "2.8.x"
+        ]
+    },
+    "headers": {
+        "X-Appwrite-Response-Format": "1.8.0"
+    },
+    "sdkParams": {
+        "shortDescription": "Appwrite is an open-source self-hosted backend server that abstracts and simplifies complex and repetitive development tasks behind a very simple REST API",
+        "licenseContent": "Copyright (c) 2026 Appwrite (https://appwrite.io) and individual contributors.\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n    1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n    2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\n    3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+        "url": "https://appwrite.io",
+        "twitterHandle": "appwrite",
+        "discordChannel": "564160730845151244",
+        "discordUrl": "https://appwrite.io/discord"
+    },
+    "targets": [
+        {
+            "id": "client-web",
+            "language": "Web",
+            "languageParams": {
+                "npmPackage": "appwrite",
+                "cdnPath": "web",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Web",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Web SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "30.1.0",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-web",
+                "gitRepo": "git@github.com:appwrite/sdk-for-web.git",
+                "gitRepoName": "sdk-for-web",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-web/releases) when APIs differ.",
+                "gettingStarted": "## Getting started\n\n### Add a Web platform\n\nIn the Appwrite Console, open your project and under **Add a platform** choose **Web app**. Enter the hostname your app runs on: `localhost` for local development, and your production domain once you deploy. Appwrite only accepts browser requests from hostnames registered as platforms, so a missing hostname shows up as a CORS error.\n\n### Initialize the client\n\nCopy your endpoint and project ID from your project's **Settings** page.\n\n```js\nimport { Client } from 'appwrite';\n\nconst client = new Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<PROJECT_ID>');\n```\n\nFor a self-hosted Appwrite, use `https://<HOSTNAME>/v1` as the endpoint.\n\n### Make your first request\n\nCreate a service from the client and call any of its methods. Every method takes a single object of named parameters and returns a promise. See the [API reference](https://appwrite.io/docs/references) for every service and method.\n\n```js\nimport { Account, ID } from 'appwrite';\n\nconst account = new Account(client);\n\nconst user = await account.create({\n    userId: ID.unique(),\n    email: 'email@example.com',\n    password: 'password',\n    name: \"Walter O'Brien\",\n});\n\nconsole.log(user);\n```\n\n### Sign in with OAuth\n\nEnable the provider in the Console under **Auth > Settings**, then redirect the user to it. The `success` and `failure` URLs must be on a hostname you registered as a platform.\n\n```js\nimport { Account, OAuthProvider } from 'appwrite';\n\nconst account = new Account(client);\n\naccount.createOAuth2Session({\n    provider: OAuthProvider.Github,\n    success: 'https://example.com/success',\n    failure: 'https://example.com/failure',\n});\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a type parameter for your own row shape:\n\n```ts\nimport { TablesDB, type Models } from 'appwrite';\n\ninterface Book extends Models.Row {\n    name: string;\n    author: string;\n    releaseYear?: string;\n    genre?: string[];\n    isCheckedOut: boolean;\n}\n\nconst tablesDB = new TablesDB(client);\n\nconst result = await tablesDB.listRows<Book>({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n\nfor (const book of result.rows) {\n    console.log(`${book.name} by ${book.author}`);\n}\n```\n\nIn JavaScript, the same types are available through JSDoc:\n\n```js\nimport { TablesDB } from 'appwrite';\n\nconst tablesDB = new TablesDB(client);\n\n/**\n * @typedef {import('appwrite').Models.Row & {\n *     name: string,\n *     author: string,\n *     isCheckedOut: boolean,\n * }} Book\n */\n\n/** @type {import('appwrite').Models.RowList<Book>} */\nconst result = await tablesDB.listRows({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n```\n\nThe [Appwrite CLI](https://github.com/appwrite/sdk-for-cli) can generate these interfaces from your database schema with `appwrite types`. See [type generation](https://appwrite.io/docs/products/databases/tablesdb/type-generation).\n\n### Error handling\n\nFailed requests throw an `AppwriteException` with `message`, `code`, `type` and `response` properties.\n\n```js\nimport { AppwriteException } from 'appwrite';\n\ntry {\n    const user = await account.get();\n    console.log(user);\n} catch (error) {\n    if (error instanceof AppwriteException) {\n        console.error(error.code, error.type, error.message);\n    }\n}\n```\n\nThe [response codes](https://appwrite.io/docs/apis/response-codes) page lists every error type.\n\n### Learn more\n\n- [Web quick start](https://appwrite.io/docs/quick-starts/web)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n- [Web playground](https://github.com/appwrite/playground-for-web)\n",
+                "changelog": "# Change Log\n\n## 30.1.0\n\n* Updated the ESM build so bundlers can omit unused SDK services and enums.\n* When manually vendoring `dist/esm/sdk.js`, copy the entire `dist/esm` directory.\n\n## 30.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            }
+        },
+        {
+            "id": "client-flutter",
+            "language": "Flutter",
+            "languageParams": {
+                "packageName": "appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Flutter",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Flutter SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "29.0.1",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-flutter",
+                "gitRepo": "git@github.com:appwrite/sdk-for-flutter.git",
+                "gitRepoName": "sdk-for-flutter",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-flutter/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\n### Add your Flutter platform\n\nBefore the SDK can talk to your project, register each app you build in the Appwrite Console: open your project, choose **Add platform**, pick **Flutter**, then pick the target and enter its identifier. Register every target you ship separately.\n\n| Target | Identifier |\n| --- | --- |\n| Android | Package name: the `applicationId` in `android/app/build.gradle.kts` |\n| iOS | Bundle ID: Xcode, **Runner** target, **General** tab |\n| macOS | Bundle ID: Xcode, **Runner** target, **General** tab |\n| Linux | Package name: the `name` in `pubspec.yaml` |\n| Windows | Package name: the `name` in `pubspec.yaml` |\n| Web | Hostname your app is served from, such as `localhost` during development |\n\nIf a request fails because the platform is not registered, the error message includes the identifier the SDK sent, so you can copy it into the Console.\n\n### Platform setup\n\n#### Android\n\nTo return to your app after an OAuth2 login, add this activity inside the `<application>` tag of `android/app/src/main/AndroidManifest.xml`, alongside your existing activities. Replace `<PROJECT_ID>` with your Appwrite project ID.\n\n```xml\n<manifest ...>\n    <application ...>\n        <activity\n            android:name=\"com.linusu.flutter_web_auth_2.CallbackActivity\"\n            android:exported=\"true\"\n            android:taskAffinity=\"\">\n            <intent-filter android:label=\"flutter_web_auth_2\">\n                <action android:name=\"android.intent.action.VIEW\" />\n                <category android:name=\"android.intent.category.DEFAULT\" />\n                <category android:name=\"android.intent.category.BROWSABLE\" />\n                <data android:scheme=\"appwrite-callback-<PROJECT_ID>\" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n```\n\n#### iOS\n\nSet the iOS deployment target to 13.0 or later: in Xcode, open `ios/Runner.xcworkspace`, select the **Runner** target, and set **Minimum Deployments** on the **General** tab. OAuth2 login uses `ASWebAuthenticationSession` and needs no further setup.\n\n#### macOS\n\nSet the macOS deployment target to 10.15 or later in the **Runner** target's **General** tab. macOS apps run in the App Sandbox, which blocks network requests until you allow them. Add this key to both `macos/Runner/DebugProfile.entitlements` and `macos/Runner/Release.entitlements`:\n\n```xml\n<key>com.apple.security.network.client</key>\n<true/>\n```\n\n#### Web\n\nTo complete an OAuth2 login on the web, create `web/auth.html` in your Flutter project. It sends the callback URL back to your app with `postMessage()`:\n\n```html\n<!DOCTYPE html>\n<title>Authentication complete</title>\n<p>Authentication is complete. If this does not happen automatically, please close the window.</p>\n<script>\n  function postAuthenticationMessage() {\n    const message = {\n      'flutter-web-auth-2': window.location.href\n    };\n\n    if (window.opener) {\n      window.opener.postMessage(message, window.location.origin);\n      window.close();\n    } else if (window.parent && window.parent !== window) {\n      window.parent.postMessage(message, window.location.origin);\n    } else {\n      localStorage.setItem('flutter-web-auth-2', window.location.href);\n      window.close();\n    }\n  }\n\n  postAuthenticationMessage();\n</script>\n```\n\nThen pass that page as the `success` and `failure` URLs. It must be served from the same scheme, host and port as your app:\n\n```dart\nimport 'package:appwrite/enums.dart' as enums;\n\nawait account.createOAuth2Session(\n  provider: enums.OAuthProvider.github,\n  success: '${Uri.base.origin}/auth.html',\n  failure: '${Uri.base.origin}/auth.html',\n);\n```\n\nBrowsers block third-party cookies, so serve your app and Appwrite from the same registrable domain over HTTPS, for example with a [custom domain](https://appwrite.io/docs/products/network/custom-domains) for your Appwrite project. Otherwise requests after login can fail with a 401 error.\n\n#### OAuth2 on Android, iOS and macOS\n\nCall `createOAuth2Session` without the `success` and `failure` URLs. The SDK returns to your app only through the `appwrite-callback-<PROJECT_ID>` scheme, and only the default redirect carries the new session with it. A custom URL, such as an https App Link, makes the call fail (for example with `PlatformException(CANCELED)`) even when the login itself succeeded. Await the returned `Future` and navigate from your Dart code instead.\n\n```dart\nimport 'package:appwrite/enums.dart' as enums;\n\nawait account.createOAuth2Session(provider: enums.OAuthProvider.github);\n```\n\n### Initialize the client\n\nInitialize the client with your project's endpoint and ID, both found on your project's **Settings** page in the Console.\n\n```dart\nimport 'package:appwrite/appwrite.dart';\n\nClient client = Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<YOUR_PROJECT_ID>');\n```\n\n> If you self-host Appwrite, use your instance's endpoint instead. On an emulator or a device, `localhost` is the device itself, not your computer: use your computer's private IP address (for example `http://192.168.1.100/v1`) or a tunnel such as [ngrok](https://ngrok.com/). Call `setSelfSigned()` only in development, when the instance uses a self-signed certificate.\n\n### Make a request\n\nEvery service takes the client in its constructor, and every method takes named parameters and returns a typed model from `package:appwrite/models.dart`.\n\n```dart\nimport 'package:appwrite/appwrite.dart';\nimport 'package:appwrite/models.dart' as models;\n\nAccount account = Account(client);\n\nmodels.User user = await account.create(\n  userId: ID.unique(),\n  email: 'email@example.com',\n  password: 'password',\n  name: \"Walter O'Brien\",\n);\n\nmodels.Session session = await account.createEmailPasswordSession(\n  email: 'email@example.com',\n  password: 'password',\n);\n```\n\n### Error handling\n\nThe SDK throws an `AppwriteException` with `message`, `code`, `type` and `response` properties. Catch it to present the `message` to the user or to handle the error based on its `type`.\n\n```dart\ntry {\n  models.User user = await account.get();\n} on AppwriteException catch (e) {\n  print('${e.code} ${e.type}: ${e.message}');\n}\n```\n\n### Learn more\n\n- [Flutter quick start](https://appwrite.io/docs/quick-starts/flutter)\n- [Client Flutter API reference](https://appwrite.io/docs/references/cloud/client-flutter/account)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n- [Appwrite Flutter playground](https://github.com/appwrite/playground-for-flutter)\n",
+                "changelog": "# Change Log\n\n## 29.0.1\n\n* Fixed: `createOAuth2Session` and `createOAuth2Token` now sign in through an OAuth2 token on every platform, so a custom `success` URL works and `createOAuth2Token` creates the session instead of throwing\n* Fixed: OAuth2 sign-in on Windows and Linux now creates the session in the configured project\n\n## 29.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n",
+                "examples": "# Examples\n\nInitialize the client:\n\n```dart\nimport 'package:appwrite/appwrite.dart';\nimport 'package:appwrite/models.dart' as models;\n\nClient client = Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<YOUR_PROJECT_ID>');\n```\n\nCreate a user and sign in:\n\n```dart\nAccount account = Account(client);\n\nmodels.User user = await account.create(\n  userId: ID.unique(),\n  email: 'email@example.com',\n  password: 'password',\n  name: \"Walter O'Brien\",\n);\n\nmodels.Session session = await account.createEmailPasswordSession(\n  email: 'email@example.com',\n  password: 'password',\n);\n```\n\nFetch the signed-in user:\n\n```dart\nmodels.User profile = await account.get();\n```\n\nList rows:\n\n```dart\nTablesDB tablesDB = TablesDB(client);\n\nmodels.RowList rows = await tablesDB.listRows(\n  databaseId: '<DATABASE_ID>',\n  tableId: '<TABLE_ID>',\n  queries: [\n    Query.equal('published', true),\n    Query.limit(10),\n  ],\n);\n```\n\nUpload a file. On the web there is no file system path, so upload the picked file's bytes instead:\n\n```dart\nimport 'package:flutter/foundation.dart';\n\nStorage storage = Storage(client);\n\nInputFile input = kIsWeb\n    ? InputFile.fromBytes(bytes: pickedFile.bytes!, filename: 'image.jpg')\n    : InputFile.fromPath(path: './path-to-file/image.jpg');\n\nmodels.File file = await storage.createFile(\n  bucketId: '<BUCKET_ID>',\n  fileId: ID.unique(),\n  file: input,\n  permissions: [\n    Permission.read(Role.any()),\n  ],\n);\n```\n\nSubscribe to realtime events:\n\n```dart\nRealtime realtime = Realtime(client);\n\nRealtimeSubscription subscription = realtime.subscribe(['account']);\n\nsubscription.stream.listen((event) {\n  print(event.payload);\n});\n```\n\nKeep the subscription while you need events, and call `subscription.close()` when you stop listening, for example in your widget's `dispose()`.\n\nHandle errors:\n\n```dart\ntry {\n  models.User user = await account.get();\n} on AppwriteException catch (e) {\n  print('${e.code} ${e.type}: ${e.message}');\n}\n```\n\nAll examples and API features are available in the [official Appwrite docs](https://appwrite.io/docs).\n"
+            }
+        },
+        {
+            "id": "client-apple",
+            "language": "Apple",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Apple",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Apple SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "22.0.1",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-apple",
+                "gitRepo": "git@github.com:appwrite/sdk-for-apple.git",
+                "gitRepoName": "sdk-for-apple",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-apple/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\nUse SDK 21.1.1 or later. In Xcode's package dependency settings, choose **Up to Next Major Version** from `21.1.1`.\n\n\n### Add your Apple platform\n\nBefore your app can talk to Appwrite, register it as a platform in your project. In the Appwrite Console, open your project (create one if you haven't already), click **Add platform** on the project overview and choose **Apple**. Select **iOS**, **macOS**, **watchOS** or **tvOS**, then enter your app's name and bundle identifier. You can find the bundle identifier in the **General** tab of your app target in Xcode.\n\n### Init your SDK\n\nInitialize the SDK with your Appwrite API endpoint and project ID, which you can find on your project's **Settings** page in the Appwrite Console.\n\n```swift\nimport Appwrite\n\nlet client = Client()\n    .setEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\") // Your API endpoint\n    .setProject(\"<PROJECT_ID>\") // Your project ID\n```\n\nIf you are self-hosting Appwrite, set the endpoint to `https://<HOSTNAME_OR_IP>/v1`. Call `.setSelfSigned()` only during development, when your server uses a self-signed SSL certificate.\n\n### Make your first request\n\nOnce your client is initialized, create a service object and call any of its methods. Every method is `async` and `throws`. Full documentation for each method is in the [API references](https://appwrite.io/docs/references).\n\n```swift\nlet account = Account(client)\n\nlet user = try await account.create(\n    userId: ID.unique(),\n    email: \"email@example.com\",\n    password: \"password\",\n    name: \"Walter O'Brien\"\n)\n\nlet session = try await account.createEmailPasswordSession(\n    email: \"email@example.com\",\n    password: \"password\"\n)\n\nprint(user.name, session.userId)\n```\n\n### OAuth\n\nTo sign users in with an OAuth provider, register the `appwrite-callback-<PROJECT_ID>` URL scheme so the OAuth flow can return to your app. In Xcode, select your app target, open the **Info** tab, expand **URL Types** and add a new type with `io.appwrite` as the **Identifier** and `appwrite-callback-<PROJECT_ID>` as the **URL Schemes**, replacing `<PROJECT_ID>` with your project ID. Alternatively, add the following to your target's `Info.plist`:\n\n```xml\n<key>CFBundleURLTypes</key>\n<array>\n    <dict>\n        <key>CFBundleTypeRole</key>\n        <string>Editor</string>\n        <key>CFBundleURLName</key>\n        <string>io.appwrite</string>\n        <key>CFBundleURLSchemes</key>\n        <array>\n            <string>appwrite-callback-<PROJECT_ID></string>\n        </array>\n    </dict>\n</array>\n```\n\nNext, add a handler that saves the session cookie when your app is opened from the callback URL.\n\nIn SwiftUI, call `registerOAuthHandler()` on the view that starts the OAuth flow:\n\n```swift\nimport Appwrite\nimport SwiftUI\n\nstruct ContentView: View {\n    var body: some View {\n        LoginView()\n            .registerOAuthHandler()\n    }\n}\n```\n\nIn UIKit, handle the callback URL in your `SceneDelegate.swift`. If you already implement this method, add its contents to your implementation:\n\n```swift\nfunc scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {\n    guard let url = URLContexts.first?.url,\n        url.absoluteString.contains(\"appwrite-callback\")\n    else {\n        return\n    }\n    WebAuthComponent.handleIncomingCookie(from: url)\n}\n```\n\nThen start the OAuth flow:\n\n```swift\ntry await account.createOAuth2Session(provider: .github)\n```\n\nLearn more about [OAuth 2 login](https://appwrite.io/docs/products/auth/oauth2).\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a `nestedType` parameter so you can decode each row's data into your own `Codable` type.\n\n```swift\nstruct Book: Codable {\n    let name: String\n    let author: String\n    let releaseYear: Int?\n    let genre: [String]?\n    let isCheckedOut: Bool\n}\n\nlet tablesDB = TablesDB(client)\n\nlet result = try await tablesDB.listRows(\n    databaseId: \"<DATABASE_ID>\",\n    tableId: \"<TABLE_ID>\",\n    nestedType: Book.self\n)\n\nfor row in result.rows {\n    let book = row.data\n    print(\"\\(book.name) by \\(book.author)\")\n}\n```\n\nYou can use the `appwrite types` command of the [Appwrite CLI](https://appwrite.io/docs/tooling/command-line/installation) to generate these models from your database schema. Learn more about [type generation](https://appwrite.io/docs/products/databases/type-generation).\n\n### Working with model methods\n\nAll models provide helpers for converting data:\n\n- `toMap()` converts a model to a dictionary, which is useful for debugging or manual data manipulation.\n- `from(map:)` creates a model from a dictionary.\n- Models conform to `Codable`, so you can encode them with `JSONEncoder`.\n\n```swift\nlet user = try await account.get()\n\nprint(user.toMap())\n\nlet copy = User<[String: AnyCodable]>.from(map: user.toMap())\n\nlet json = try JSONEncoder().encode(user)\nprint(String(decoding: json, as: UTF8.self))\n```\n\n### Error handling\n\nWhen Appwrite returns an error, the SDK throws an `AppwriteError` with `message`, `code`, `type` and `response` properties. Network failures, such as a timeout or a lost connection, are thrown as other errors, so add a general `catch` as well.\n\n```swift\ndo {\n    let user = try await account.get()\n    print(user.email)\n} catch let error as AppwriteError {\n    print(error.message)\n    print(error.code ?? 0)\n    print(error.type ?? \"\")\n} catch {\n    print(error.localizedDescription)\n}\n```\n\n### Learn more\n\n- [Apple quick start](https://appwrite.io/docs/quick-starts/apple)\n- [Apple API references](https://appwrite.io/docs/references/cloud/client-apple/account)\n- [Appwrite documentation](https://appwrite.io/docs)\n- [SwiftUI playground](https://github.com/appwrite/playground-for-apple-swiftui)\n- [UIKit playground](https://github.com/appwrite/playground-for-apple-uikit)\n- [Discord community](https://appwrite.io/discord)\n",
+                "changelog": "# Change Log\n\n## 22.0.1\n\n* Fixed: `createOAuth2Session` accepts a custom `success` URL and signs in through an OAuth2 token\n* Fixed: `createOAuth2Token` returns to its `success` URL and creates the session instead of throwing\n\n## 22.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            }
+        },
+        {
+            "id": "client-android",
+            "language": "Android",
+            "languageParams": {
+                "namespace": "io.appwrite"
+            },
+            "sdkParams": {
+                "namespace": "io.appwrite",
+                "name": "Android",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Android SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "32.0.1",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-android",
+                "gitRepo": "git@github.com:appwrite/sdk-for-android.git",
+                "gitRepoName": "sdk-for-android",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-android/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\n### Install the SDK\n\nAdd SDK 31.0.1 to your app module's `build.gradle.kts`:\n\n```kotlin\nimplementation(\"io.appwrite:sdk-for-android:31.0.1\")\n```\n\n### Add your Android platform\n\nTo let your app talk to Appwrite, register it as a platform. In the [Appwrite Console](https://cloud.appwrite.io/console), open your project (create one if you haven't already), click **Add platform** and choose **Android**.\n\nEnter your app's name and package name. The package name is the `applicationId` in your app module's `build.gradle.kts` file.\n\n### Init your SDK\n\nInitialize the client with your Appwrite endpoint and project ID, both of which are on your project's settings page.\n\n```kotlin\nimport io.appwrite.Client\n\nval client = Client(context)\n    .setEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n    .setProject(\"<PROJECT_ID>\")\n```\n\nIf you self-host Appwrite, use your own endpoint instead, such as `https://appwrite.example.com/v1`. On the Android emulator, `localhost` is the emulator itself: use `10.0.2.2` to reach your development machine, or a tunnel such as [ngrok](https://ngrok.com/). Call `.setSelfSigned(true)` only while developing against a server with a self-signed certificate.\n\n### Make your first request\n\nService methods are `suspend` functions, so call them from a coroutine, for example `lifecycleScope` in an activity:\n\n```kotlin\nimport androidx.lifecycle.lifecycleScope\nimport io.appwrite.ID\nimport io.appwrite.services.Account\nimport kotlinx.coroutines.launch\n\nval account = Account(client)\n\nlifecycleScope.launch {\n    val user = account.create(\n        userId = ID.unique(),\n        email = \"email@example.com\",\n        password = \"password\",\n        name = \"Walter O'Brien\",\n    )\n}\n```\n\n### Error handling\n\nFailed requests throw an `AppwriteException` with `message`, `code`, `type` and `response` properties:\n\n```kotlin\nimport android.util.Log\nimport io.appwrite.exceptions.AppwriteException\n\nlifecycleScope.launch {\n    try {\n        val user = account.get()\n        Log.d(\"Appwrite\", user.name)\n    } catch (e: AppwriteException) {\n        Log.e(\"Appwrite\", \"${e.code} ${e.type}: ${e.message}\")\n    }\n}\n```\n\n### OAuth login\n\nTo create OAuth sessions with `createOAuth2Session` or `createOAuth2Token`, add the SDK's callback activity inside the `<application>` tag of your `AndroidManifest.xml`. Replace `<PROJECT_ID>` with your Appwrite project ID, which you can find in your project settings.\n\n```xml\n<activity android:name=\"io.appwrite.views.CallbackActivity\" android:exported=\"true\">\n    <intent-filter android:label=\"android_web_auth\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <category android:name=\"android.intent.category.BROWSABLE\" />\n        <data android:scheme=\"appwrite-callback-<PROJECT_ID>\" />\n    </intent-filter>\n</activity>\n```\n\nThen start the flow from your activity:\n\n```kotlin\nimport io.appwrite.enums.OAuthProvider\n\nlifecycleScope.launch {\n    account.createOAuth2Session(\n        activity = this@MainActivity,\n        provider = OAuthProvider.GITHUB,\n    )\n}\n```\n\n### Using the SDK from Java\n\nFrom Java, pass a `CoroutineCallback` as the last argument instead of calling the method from a coroutine. Request failures arrive as the callback's `error`; most methods also declare `AppwriteException`, which Java treats as checked, for invalid arguments. The callback runs on a background thread, so switch to the main thread before touching views.\n\n```java\nimport android.util.Log;\n\nimport io.appwrite.coroutines.CoroutineCallback;\nimport io.appwrite.exceptions.AppwriteException;\nimport io.appwrite.services.Account;\n\nAccount account = new Account(client);\n\ntry {\n    account.get(new CoroutineCallback<>((user, error) -> {\n        if (error != null) {\n            Log.e(\"Appwrite\", error.getMessage());\n            return;\n        }\n\n        Log.d(\"Appwrite\", user.getName());\n    }));\n} catch (AppwriteException e) {\n    Log.e(\"Appwrite\", e.getMessage());\n}\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a `nestedType` so that each row's `data` is your own class:\n\n```kotlin\nimport io.appwrite.services.TablesDB\n\ndata class Book(\n    val name: String,\n    val author: String,\n    val releaseYear: String? = null,\n    val genre: List<String>? = null,\n    val isCheckedOut: Boolean,\n)\n\nval tablesDB = TablesDB(client)\n\nval result = tablesDB.listRows(\n    databaseId = \"<DATABASE_ID>\",\n    tableId = \"<TABLE_ID>\",\n    nestedType = Book::class.java,\n)\n\nfor (row in result.rows) {\n    val book = row.data\n    Log.d(\"Appwrite\", \"${book.name} by ${book.author}\")\n}\n```\n\nFrom Java, pass the class before the callback:\n\n```java\ntablesDB.listRows(\n    \"<DATABASE_ID>\",\n    \"<TABLE_ID>\",\n    Book.class,\n    new CoroutineCallback<>((result, error) -> {\n        if (error != null) {\n            Log.e(\"Appwrite\", error.getMessage());\n            return;\n        }\n\n        for (Row<Book> row : result.getRows()) {\n            Log.d(\"Appwrite\", row.getData().getName());\n        }\n    })\n);\n```\n\nUse `appwrite types` from the [Appwrite CLI](https://appwrite.io/docs/tooling/command-line/installation) to generate these model classes from your database schema. Learn more about [type generation](https://appwrite.io/docs/products/databases/tablesdb/type-generation).\n\nEvery model also has `toMap()`, which is handy for logging or manual data handling:\n\n```kotlin\nval user = account.get()\nLog.d(\"Appwrite\", user.toMap().toString())\n```\n\n### Realtime client ownership\n\nIn SDK 31.0.1 and later, each `Client` owns its realtime connection, subscriptions, presence, and reconnect state. Separate clients can use different endpoints, projects, or JWTs independently. Configure `setJWT()` before creating a JWT-authenticated subscription.\n\n`Realtime` objects created with the same client share that connection. Disconnecting it affects that client's realtime subscriptions. Close an individual subscription to stop only that subscription; use separate clients for independently managed connections.\n",
+                "changelog": "# Change Log\n\n## 32.0.1\n\n* Fixed: OAuth2 sign-in no longer breaks when two apps on one device use the same project. When the browser supports Auth Tab, the redirect returns only to the app that started the sign-in; otherwise the existing Custom Tab flow is used\n* Fixed: `createOAuth2Session` accepts a custom `success` URL and signs in through an OAuth2 token\n* Fixed: `createOAuth2Token` returns to its `success` URL and creates the session instead of throwing\n\n## 32.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            }
+        },
+        {
+            "id": "client-react-native",
+            "language": "ReactNative",
+            "languageParams": {
+                "npmPackage": "react-native-appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "React Native",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the React Native SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "4.0.0",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-react-native",
+                "gitRepo": "git@github.com:appwrite/sdk-for-react-native.git",
+                "gitRepoName": "sdk-for-react-native",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-react-native/releases) when APIs differ.",
+                "gettingStarted": "## Getting started\n\n### Add your platform\n\nIn the Appwrite Console, open your project and under **Add a platform** add an **Android app**, an **Apple app**, or both.\n\n- **Apple:** enter your app's name and bundle identifier. In Expo projects it is `expo.ios.bundleIdentifier` in `app.json`; otherwise find it in the **General** tab of your app target in Xcode.\n- **Android:** enter your app's name and package name. In Expo projects it is `expo.android.package` in `app.json`; otherwise it is the `applicationId` in your app-level `build.gradle`.\n\n### Load the URL polyfill\n\nImport `react-native-url-polyfill` once in your app's entry file (for example `index.js` or your root `_layout.tsx`), before any SDK code runs:\n\n```js\nimport 'react-native-url-polyfill/auto';\n```\n\n### Initialize the client\n\nCopy your endpoint and project ID from your project's **Settings** page, and pass the bundle identifier or package name you registered to `setPlatform`.\n\n```js\nimport { Client } from 'react-native-appwrite';\n\nconst client = new Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<PROJECT_ID>')\n    .setPlatform('com.example.myapp');\n```\n\nFor a self-hosted Appwrite, use `https://<HOSTNAME>/v1` as the endpoint.\n\n### Make your first request\n\nCreate a service from the client and call any of its methods. Every method takes a single object of named parameters and returns a promise. See the [API reference](https://appwrite.io/docs/references) for every service and method.\n\n```js\nimport { Account, ID } from 'react-native-appwrite';\n\nconst account = new Account(client);\n\nconst user = await account.create({\n    userId: ID.unique(),\n    email: 'email@example.com',\n    password: 'password',\n    name: \"Walter O'Brien\",\n});\n\nconsole.log(user);\n```\n\n### Sign in with OAuth\n\nEnable the provider in the Console under **Auth > Settings**. In Expo, set the app's URL scheme to `appwrite-callback-<PROJECT_ID>` in `app.json`:\n\n```json\n{\n    \"expo\": {\n        \"scheme\": \"appwrite-callback-<PROJECT_ID>\"\n    }\n}\n```\n\nInstall the Expo packages the sign-in flow uses:\n\n```bash\nnpx expo install expo-auth-session expo-web-browser\n```\n\nThen create a login URL with `createOAuth2Token`, open it with `expo-web-browser`, and exchange the returned secret for a session:\n\n```js\nimport { makeRedirectUri } from 'expo-auth-session';\nimport * as WebBrowser from 'expo-web-browser';\nimport { OAuthProvider } from 'react-native-appwrite';\n\nconst deepLink = new URL(makeRedirectUri({ preferLocalhost: true }));\nconst scheme = `${deepLink.protocol}//`;\n\nconst loginUrl = account.createOAuth2Token({\n    provider: OAuthProvider.Github,\n    success: `${deepLink}`,\n    failure: `${deepLink}`,\n});\n\nconst result = await WebBrowser.openAuthSessionAsync(`${loginUrl}`, scheme);\n\nif (result.type === 'success') {\n    const url = new URL(result.url);\n    const tokenId = url.searchParams.get('tokenId');\n    const secret = url.searchParams.get('secret');\n\n    if (tokenId && secret) {\n        await account.createSession({ tokenId, secret });\n    }\n}\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a type parameter for your own row shape:\n\n```ts\nimport { TablesDB, type Models } from 'react-native-appwrite';\n\ninterface Book extends Models.Row {\n    name: string;\n    author: string;\n    releaseYear?: string;\n    genre?: string[];\n    isCheckedOut: boolean;\n}\n\nconst tablesDB = new TablesDB(client);\n\nconst result = await tablesDB.listRows<Book>({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n\nfor (const book of result.rows) {\n    console.log(`${book.name} by ${book.author}`);\n}\n```\n\nThe [Appwrite CLI](https://github.com/appwrite/sdk-for-cli) can generate these interfaces from your database schema with `appwrite types`. See [type generation](https://appwrite.io/docs/products/databases/tablesdb/type-generation).\n\n### Error handling\n\nFailed requests throw an `AppwriteException` with `message`, `code`, `type` and `response` properties.\n\n```js\nimport { AppwriteException } from 'react-native-appwrite';\n\ntry {\n    const user = await account.get();\n    console.log(user);\n} catch (error) {\n    if (error instanceof AppwriteException) {\n        console.error(error.code, error.type, error.message);\n    }\n}\n```\n\nThe [response codes](https://appwrite.io/docs/apis/response-codes) page lists every error type.\n",
+                "changelog": "# Change log\n\n## 4.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n\n## 3.5.2\n\n* Fixed: `Tracking.start()` no longer sends `first_open` when an app update brings the SDK to an existing install\n"
+            }
+        },
+        {
+            "id": "client-unity",
+            "language": "Unity",
+            "languageParams": {
+                "packageName": "io.appwrite.unity",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Unity",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Unity SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.15.0",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-unity",
+                "gitRepo": "git@github.com:appwrite/sdk-for-unity.git",
+                "gitRepoName": "sdk-for-unity",
+                "gitUserName": "appwrite",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-unity/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\n### Install dependencies\n\nThe SDK depends on two packages that are installed separately:\n\n- [**UniTask**](https://github.com/Cysharp/UniTask) for async/await support.\n- [**NativeWebSocket**](https://github.com/endel/NativeWebSocket) for realtime subscriptions.\n\nWhen you first import the SDK, the **Appwrite Setup Assistant** opens and offers to install them. You can reopen it at any time from **Appwrite > Setup Assistant**. The SDK's runtime code stays disabled until UniTask is installed. `System.Text.Json` and its dependencies ship with the SDK as DLLs.\n\n### Configure your project\n\nCreate a project in the [Appwrite Console](https://cloud.appwrite.io/). Find your endpoint and project ID in the project's **Settings** page.\n\nIf you build for WebGL, add a **Web** platform to your project with the hostname that serves your build, so Appwrite accepts requests from it.\n\nThen create an `AppwriteConfig` asset with **Appwrite > Create Configuration**, or click **Setup Current Scene** in the Setup Assistant to create the asset and add an `AppwriteManager` to the open scene. Set the endpoint (for example `https://<REGION>.cloud.appwrite.io/v1`), your project ID, and the services you want `AppwriteManager` to create.\n\n### Session cookies and HTTPS\n\nUse SDK 0.11.1 or later. Cookies marked `Secure` are sent only to HTTPS endpoints. Allowing a self-signed certificate does not allow these cookies over HTTP, regardless of the port. Use an HTTPS endpoint when authenticating with Secure session cookies.\n\nCookies skipped for an HTTP request remain available for later HTTPS requests and after persistence. If you integrate with the cookie container directly, use its URI overloads so cookie selection can check the request scheme. The legacy host/path overloads omit Secure cookies because they do not know the transport.\n\n### Make your first request with AppwriteManager\n\n`AppwriteManager` creates the client and the services selected in your configuration, and can open the realtime connection.\n\n```csharp\nusing Appwrite;\nusing Appwrite.Services;\nusing Cysharp.Threading.Tasks;\nusing UnityEngine;\n\npublic class AppwriteExample : MonoBehaviour\n{\n    [SerializeField] private AppwriteConfig config;\n\n    private RealtimeSubscription subscription;\n\n    private async void Start()\n    {\n        var manager = AppwriteManager.Instance;\n        if (manager == null)\n        {\n            manager = new GameObject(\"AppwriteManager\").AddComponent<AppwriteManager>();\n        }\n\n        manager.SetConfig(config);\n\n        if (!await manager.Initialize(needRealtime: true))\n        {\n            Debug.LogError(\"Failed to initialize AppwriteManager\");\n            return;\n        }\n\n        var tablesDB = manager.GetService<TablesDB>();\n        var rows = await tablesDB.ListRows(\n            databaseId: \"<DATABASE_ID>\",\n            tableId: \"<TABLE_ID>\");\n        Debug.Log($\"Found {rows.Total} rows\");\n\n        subscription = manager.Realtime.Subscribe(\n            Channel.TablesDB(\"<DATABASE_ID>\").Table(\"<TABLE_ID>\").Row(),\n            response => Debug.Log($\"Realtime event: {response.Events[0]}\"));\n    }\n\n    private void OnDestroy()\n    {\n        subscription?.Close();\n    }\n}\n```\n\n`GetService<T>()` throws if the service is not selected in your `AppwriteConfig`.\n\n### Using the client directly\n\nYou can also create a client and services yourself, without `AppwriteManager`:\n\n```csharp\nvar client = Client.From(\n    projectId: \"<PROJECT_ID>\",\n    endpoint: \"https://<REGION>.cloud.appwrite.io/v1\");\n\nvar account = new Account(client);\nvar session = await account.CreateAnonymousSession();\nDebug.Log($\"Signed in as {session.UserId}\");\n```\n\n`Client.FromSession`, `Client.FromJWT` and `Client.FromImpersonation` create clients that are already authenticated.\n\n### OAuth sign-in\n\n`account.CreateOAuth2Session()` opens the provider's sign-in page and waits for Appwrite to redirect back to your app on the `appwrite-callback-<PROJECT_ID>` URL scheme. Appwrite accepts this scheme for your project without extra Console setup, but your build must handle it:\n\n- **Android**: see [OAuth on Android](#oauth-on-android).\n- **iOS**: add `appwrite-callback-<PROJECT_ID>` to **Supported URL schemes** under **Project Settings > Player > iOS > Other Settings**.\n- **WebGL**: not supported. The sign-in page replaces your build in the same tab, and a browser cannot return to it on the callback scheme, so the call never completes. Use another sign-in method, such as email and password, in WebGL builds.\n\n### Error handling\n\nThe SDK throws an `AppwriteException` when a request fails. It exposes `Message`, `Code`, `Type`, and `Response` properties that you can use to inspect the error.\n\n```csharp\ntry\n{\n    var user = await account.Get();\n}\ncatch (AppwriteException ex)\n{\n    Debug.LogError($\"Appwrite error: {ex.Message}\");\n    Debug.LogError($\"Status code: {ex.Code}\");\n    Debug.LogError($\"Response: {ex.Response}\");\n}\n```\n\n### Preparing models for TablesDB\n\nThe SDK serializes request data with `System.Text.Json` and converts property names from `PascalCase` to `camelCase`. If your table's column names are not in `camelCase`, the serialized names will not match your columns.\n\nAdd the `JsonPropertyName` attribute to each property of your model so it serializes to the column name:\n\n```csharp\nusing System.Text.Json.Serialization;\n\npublic class Movie\n{\n    [JsonPropertyName(\"name\")]\n    public string Name { get; set; }\n\n    [JsonPropertyName(\"release_date\")]\n    public System.DateTime ReleaseDate { get; set; }\n}\n```\n\n### Learn more\nYou can use the following resources to learn more and get help:\n\n- 🚀 [Appwrite Quick Starts](https://appwrite.io/docs/quick-starts)\n- 📜 [Appwrite Docs](https://appwrite.io/docs)\n- 💬 [Discord Community](https://appwrite.io/discord)\n",
+                "changelog": "# Change Log\n\n## 0.15.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n\n## 0.14.1\n\n* Fixed: examples import `System.Collections.Generic` for `List`\n"
+            }
+        },
+        {
+            "id": "client-graphql",
+            "language": "GraphQL",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "GraphQL",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the GraphQL SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "October 2021",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](/releases) when APIs differ.",
+                "changelog": "# Change Log\n"
+            }
+        },
+        {
+            "id": "client-rest",
+            "language": "REST",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "REST",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the REST SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "platform": "client",
+                "license": "BSD-3-Clause",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](/releases) when APIs differ.",
+                "changelog": "# Change Log\n"
+            }
+        },
+        {
+            "id": "console-web",
+            "language": "Web",
+            "languageParams": {
+                "npmPackage": "@appwrite.io/console",
+                "cdnPath": "console",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Console",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Console SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "27.1.0",
+                "platform": "console",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-console",
+                "gitRepo": "git@github.com:appwrite/sdk-for-console.git",
+                "gitRepoName": "sdk-for-console",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-console/releases) when APIs differ.",
+                "gettingStarted": "## Getting started\n\n### Add a Web platform\n\nIn the Appwrite Console, open your project and under **Add a platform** choose **Web app**. Enter the hostname your app runs on: `localhost` for local development, and your production domain once you deploy. Appwrite only accepts browser requests from hostnames registered as platforms, so a missing hostname shows up as a CORS error.\n\n### Initialize the client\n\nCopy your endpoint and project ID from your project's **Settings** page.\n\n```js\nimport { Client } from '@appwrite.io/console';\n\nconst client = new Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<PROJECT_ID>');\n```\n\nFor a self-hosted Appwrite, use `https://<HOSTNAME>/v1` as the endpoint.\n\n### Make your first request\n\nCreate a service from the client and call any of its methods. Every method takes a single object of named parameters and returns a promise. See the [API reference](https://appwrite.io/docs/references) for every service and method.\n\n```js\nimport { Account, ID } from '@appwrite.io/console';\n\nconst account = new Account(client);\n\nconst user = await account.create({\n    userId: ID.unique(),\n    email: 'email@example.com',\n    password: 'password',\n    name: \"Walter O'Brien\",\n});\n\nconsole.log(user);\n```\n\n### Sign in with OAuth\n\nEnable the provider in the Console under **Auth > Settings**, then redirect the user to it. The `success` and `failure` URLs must be on a hostname you registered as a platform.\n\n```js\nimport { Account, OAuthProvider } from '@appwrite.io/console';\n\nconst account = new Account(client);\n\naccount.createOAuth2Session({\n    provider: OAuthProvider.Github,\n    success: 'https://example.com/success',\n    failure: 'https://example.com/failure',\n});\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a type parameter for your own row shape:\n\n```ts\nimport { TablesDB, type Models } from '@appwrite.io/console';\n\ninterface Book extends Models.Row {\n    name: string;\n    author: string;\n    releaseYear?: string;\n    genre?: string[];\n    isCheckedOut: boolean;\n}\n\nconst tablesDB = new TablesDB(client);\n\nconst result = await tablesDB.listRows<Book>({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n\nfor (const book of result.rows) {\n    console.log(`${book.name} by ${book.author}`);\n}\n```\n\nIn JavaScript, the same types are available through JSDoc:\n\n```js\nimport { TablesDB } from '@appwrite.io/console';\n\nconst tablesDB = new TablesDB(client);\n\n/**\n * @typedef {import('@appwrite.io/console').Models.Row & {\n *     name: string,\n *     author: string,\n *     isCheckedOut: boolean,\n * }} Book\n */\n\n/** @type {import('@appwrite.io/console').Models.RowList<Book>} */\nconst result = await tablesDB.listRows({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n```\n\nThe [Appwrite CLI](https://github.com/appwrite/sdk-for-cli) can generate these interfaces from your database schema with `appwrite types`. See [type generation](https://appwrite.io/docs/products/databases/tablesdb/type-generation).\n\n### Error handling\n\nFailed requests throw an `AppwriteException` with `message`, `code`, `type` and `response` properties.\n\n```js\nimport { AppwriteException } from '@appwrite.io/console';\n\ntry {\n    const user = await account.get();\n    console.log(user);\n} catch (error) {\n    if (error instanceof AppwriteException) {\n        console.error(error.code, error.type, error.message);\n    }\n}\n```\n\nThe [response codes](https://appwrite.io/docs/apis/response-codes) page lists every error type.\n\n### Learn more\n\n- [Web quick start](https://appwrite.io/docs/quick-starts/web)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n",
+                "changelog": "# Change Log\n\n## 27.1.0\n\n* Added: `cost` on AI generations, what the generation cost in US dollars, or `null` when it ran through your own provider\n* Added: `ai.cost` usage metric, in billionths of a US dollar\n* Added: `domains.updateDelegation` and `domains.updateDnssec`, with `delegation` and `dnssec` on `Domain` and `review` on `DnsRecord`\n* Added: `domains.listAddons`, `getProtectionAddonPrice`, `createProtectionAddon`, `confirmAddonPayment` and `deleteAddon`\n* Added: `mongo.createExecution` to run a MongoDB command on a dedicated database\n* Added: `notifications.updateMany` and `sites.listRuntimes`\n* Added: `migrations.createPlausibleMigration` and `createPlausibleReport`, with the analytics counts on `MigrationReport`\n* Added: `emailEnabled` on `functions.create` and `functionsAllowEmail` on `BillingPlan`\n* Added: `duration` on `teams.updateSSORequired`, with `ssoDuration` on `Team` and `Organization`\n* Added: optional `currency` on the organization create, plan update and estimation methods, and `currency` on the billing models\n* Added: `recurringCharge`, `recurringInterval`, `termStartDate` and `termEndDate` on the plan estimations, and the billing term dates and `domainClaim` on `Organization`\n* Added: `stage`, `replacement` and the lifecycle dates on `Runtime`\n* Added: `soc2` and `domainProtection` add-ons\n* Added: `code` and `checkedAt` on `Alert`, and the `imported` and `summarized` flags on `AnalyticsMetricList`\n* Updated: Requests send the `2.8.2` response format\n\n## 27.0.0\n\n* Breaking: `functions.listTemplates` takes `queries` instead of `runtimes`, `useCases`, `limit` and `offset`; filter with `Query.containsAny('runtimes', [...])` or `Query.containsAny('useCases', [...])`\n* Breaking: `sites.listTemplates` takes `queries` instead of `frameworks`, `useCases`, `limit` and `offset`\n* Breaking: Removed the `FunctionTemplateUseCase` and `SiteTemplateUseCase` enums\n* Added: `types` on `AiModel`, the generation types a model can be used for, and the `AIGenerationType` enum\n* Added: `types` as a filterable attribute of `ai.listModels`\n* Added: `admin.deleteUserPassword`, `deleteUserSessions`, `deleteUserMFA` and `updateUserEmailVerification`\n* Updated: `ttl` is optional on the domain record create and update methods (default 3600), and so are `priority` on MX and SRV records, and `weight` and `port` on SRV records\n* Updated: Requests send the `2.8.1` response format\n"
+            }
+        },
+        {
+            "id": "console-cli",
+            "language": "CLI",
+            "languageParams": {
+                "logo": "\n    _                            _ _           ___   __   _____\n   /_\\  _ __  _ ____      ___ __(_) |_ ___    / __\\ / /   \\_   \\\n  //_\\\\| '_ \\| '_ \\ \\ /\\ / / '__| | __/ _ \\  / /   / /     / /\\/\n /  _  \\ |_) | |_) \\ V  V /| |  | | ||  __/ / /___/ /___/\\/ /_\n \\_/ \\_/ .__/| .__/ \\_/\\_/ |_|  |_|\\__\\___| \\____/\\____/\\____/\n       |_|   |_|\n\n",
+                "logoUnescaped": "\n     _                            _ _           ___   __   _____\n    /_\\  _ __  _ ____      ___ __(_) |_ ___    / __\\ / /   \\_   \\\n   //_\\\\| '_ \\| '_ \\ \\ /\\ / / '__| | __/ _ \\  / /   / /     / /\\/\n  /  _  \\ |_) | |_) \\ V  V /| |  | | ||  __/ / /___/ /___/\\/ /_\n  \\_/ \\_/ .__/| .__/ \\_/\\_/ |_|  |_|\\__\\___| \\____/\\____/\\____/\n        |_|   |_|                                                ",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Command Line",
+                "description": "The Appwrite CLI manages your Appwrite projects from the terminal. Create and link projects, deploy functions and sites, sync tables, buckets, teams and other resources through `appwrite.config.json`, and call any Appwrite API. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "29.0.2",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-cli",
+                "gitRepo": "git@github.com:appwrite/sdk-for-cli.git",
+                "gitRepoName": "sdk-for-cli",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-cli/releases) when APIs differ.",
+                "gettingStarted": "## Getting started\n\nSign in to Appwrite Cloud:\n\n```sh\nappwrite login\n```\n\nThe CLI opens your browser and prints a one-time code to confirm there:\n\n```\nTo sign in, confirm the code below in your browser:\n\n  Code: <CODE>\n  URL:  <VERIFICATION_URL>\n\nSigned in as you@example.com on https://cloud.appwrite.io/v1\n```\n\nIf the browser does not open, visit the URL yourself. Then create a project, or link the current directory to an existing one:\n\n```sh\nappwrite init project\n```\n\nThis writes `appwrite.config.json`, which records the project and every resource the CLI manages for it. Commit it to version control. To skip the prompts, pass `--organization-id`, `--project-id` and `--project-name`. Use `appwrite list-organizations` and `appwrite list-projects` to look up IDs.\n\nAdd resources, then push them:\n\n```sh\nappwrite init function\nappwrite push function\n```\n\n## Self-hosted instances\n\nPoint `login` at your instance's API endpoint. Self-hosted instances sign in with email and password:\n\n```sh\nappwrite login --endpoint https://appwrite.example.com/v1\n```\n\nThe CLI prompts for `Enter your email` and `Enter your password`, or takes them from `--email` and `--password`. If the account has multi-factor authentication, it then asks for a factor and a code. Pass them up front with `--mfa` (`email`, `phone`, `totp` or `recoveryCode`) and `--code`:\n\n```sh\nappwrite login --endpoint https://appwrite.example.com/v1 --email you@example.com --password \"$PASSWORD\" --mfa totp --code 123456\n```\n\nRequests to an instance with a self-signed certificate are rejected by default. If you trust the instance, allow its certificate for the active account:\n\n```sh\nappwrite client --self-signed true\n```\n\n## Managing accounts\n\nThe CLI can keep several signed-in accounts, on Cloud and on self-hosted instances, and uses one at a time.\n\n```sh\n# Show the active account\nappwrite whoami\n\n# List every stored session and which one is active\nappwrite sessions\n\n# Sign in to another account without signing out of the current one\nappwrite login --new\n\n# Switch the active account, picking from a list\nappwrite login --switch\n\n# Switch without a prompt\nappwrite login --switch --endpoint https://appwrite.example.com/v1 --email you@example.com\n\n# Sign out of the active account\nappwrite logout\n```\n\n`logout` revokes the session on the server before removing it locally.\n\n## Working with your project\n\n`init` creates a resource in `appwrite.config.json`, `pull` copies resources from your project into it, and `push` applies it to your project.\n\n| Resource | `init` | `pull` | `push` |\n| --- | --- | --- | --- |\n| `function` | ✓ | ✓ | ✓ |\n| `site` | ✓ | ✓ | ✓ |\n| `table` | ✓ | ✓ | ✓ |\n| `bucket` | ✓ | ✓ | ✓ |\n| `team` | ✓ | ✓ | ✓ |\n| `topic` | ✓ | ✓ | ✓ |\n| `webhook` | | ✓ | ✓ |\n| `settings` | | ✓ | ✓ |\n| `collection` (legacy) | ✓ | ✓ | ✓ |\n\nResource names also accept the plural, so `appwrite push functions` and `appwrite push function` are the same command.\n\n### Functions\n\n```sh\nappwrite init function\n```\n\nThe CLI asks for a name, ID and runtime, copies the starter code for that runtime from [appwrite/templates](https://github.com/appwrite/templates) into `functions/<name>`, and adds the function to `appwrite.config.json`. Fetching the template needs `git`. Pass `--name`, `--function-id` and `--runtime` to skip the prompts, `--source github` to connect a GitHub repository instead of deploying local code, and `--deploy` to create and deploy the function straight away.\n\n```sh\nappwrite push function\n```\n\n`push function` asks which functions to deploy, creates or updates them, uploads the code and streams the build logs. Pass `--function-id <ID>` for one function or `--all` for every function, `--with-variables` to replace the function's variables with those in its `.env` file, `--no-logs` to skip the build logs, and `--async` to return without waiting for the deployment.\n\n### Sites\n\n```sh\nappwrite init site\nappwrite push site\n```\n\n`init site` asks for a framework and can download its starter template. `push site` builds and deploys like `push function`; in a terminal it also prints a preview of the deployed page.\n\n### Everything at once\n\n```sh\nappwrite pull all\nappwrite push all\n```\n\n`push all` pushes settings, buckets, teams, webhooks, topics, analytics, functions, sites and tables, in that order. It skips legacy collections.\n\n## Local development\n\nRun a function locally in the same runtime container Appwrite uses. This needs [Docker](https://docs.docker.com/engine/install/).\n\n```sh\nappwrite run function\n```\n\nThe function is served at `http://localhost:<port>/` and restarts when you edit its code. Useful flags:\n\n| Flag | Description |\n| --- | --- |\n| `--function-id` | Function to run, instead of choosing from a list |\n| `--port` | Local port |\n| `--user-id` | ID of a user to impersonate |\n| `--with-variables` | Load the function's variables from your project |\n| `--no-reload` | Don't restart when files change |\n\n## Generating code\n\nGenerate a type-safe TypeScript SDK for the databases and tables in `appwrite.config.json`:\n\n```sh\nappwrite generate\n```\n\nFiles are written to `generated/` by default. Change it with `--output`.\n\nGenerate model types for your tables and collections:\n\n```sh\nappwrite types ./types\n```\n\nThe language is detected from your project. Set it with `--language`: `ts`, `js`, `php`, `kotlin`, `swift`, `java`, `dart`, `cs` or `python`. Pass `--strict` to convert field names to the language's naming conventions.\n\n## AI agent skills\n\nInstall Appwrite [skills](https://github.com/appwrite/skills) for AI coding agents into `.agents` or `.claude`:\n\n```sh\nappwrite init skill\n```\n\nWithout a terminal, pass the selection as flags:\n\n```sh\nappwrite init skill --all --agent .claude --method copy\n```\n\n`--skill` installs a single skill and can be repeated. `init project` also installs skills that match your project.\n\n## Calling the API\n\nEvery Appwrite API is available as `appwrite <service> <command> [flags]`:\n\n```sh\nappwrite users list\nappwrite users create --user-id \"unique()\" --email hello@appwrite.io --password very_strong_password\nappwrite functions create-execution --function-id <FUNCTION_ID> --body '{\"hello\":\"world\"}'\n```\n\nPass JSON arguments as a single-quoted string with double-quoted keys and values. Repeat a flag to pass an array:\n\n```sh\nappwrite tablesdb create-row \\\n    --database-id <DATABASE_ID> \\\n    --table-id <TABLE_ID> \\\n    --row-id \"unique()\" \\\n    --data '{\"name\": \"Walter White\"}' \\\n    --permissions 'read(\"any\")' \\\n    --permissions 'read(\"team:abc\")'\n```\n\nList commands accept `--filter` (for example `--filter 'email=hello@appwrite.io'`), `--sort-asc`, `--sort-desc`, `--limit` and `--offset`.\n\nResults are printed as a table. Use `--json` for filtered JSON or `--raw` for the full response. Secrets in the output are redacted unless you pass `--show-secrets`.\n\n```sh\nappwrite users list --json\n```\n\nTo discover services, commands and their flags:\n\n```sh\nappwrite --help\nappwrite users --help\nappwrite users list --help\n```\n\nTo inspect or reset the CLI's configuration:\n\n```sh\n# Show the endpoint, project and masked credentials in use\nappwrite client --debug\n\n# Sign out of every session and clear the configuration\nappwrite client --reset\n```\n\n## CI/CD\n\nIn CI, authenticate with an [API key](https://appwrite.io/docs/advanced/security/api-keys) instead of signing in. Give the key the scopes for the resources you push.\n\n```yaml\nname: Deploy\n\non:\n  push:\n    branches: [main]\n\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    env:\n      APPWRITE_NO_UPDATE_CHECK: 1\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Install the Appwrite CLI\n        run: npm install -g appwrite-cli\n\n      - name: Configure the Appwrite CLI\n        run: appwrite client --endpoint https://cloud.appwrite.io/v1 --key ${{ secrets.APPWRITE_API_KEY }}\n\n      - name: Deploy\n        run: |\n          appwrite push tables --all --force\n          appwrite push functions --all --force\n          appwrite push sites --all --force\n```\n\nWithout an interactive terminal, the CLI never waits for input: a prompt fails with the flag that answers it. `--all` selects every resource of that type and `--force` accepts confirmations, including activating new deployments.\n\nAn API key works for project resources, not for console-only commands. `push all` and `push settings` need a signed-in account, so push resources one type at a time.\n\nThese environment variables override `appwrite.config.json`, so one job can deploy to several projects:\n\n| Variable | Overrides |\n| --- | --- |\n| `APPWRITE_ENDPOINT` | Project endpoint. Must match the endpoint configured with `appwrite client` |\n| `APPWRITE_PROJECT_ID` | Project ID |\n| `APPWRITE_ORGANIZATION_ID` | Organization ID |\n| `APPWRITE_CONFIG_FILE` | Config file, like `--config-file` |\n| `APPWRITE_NO_UPDATE_CHECK` | Set to any value to skip the daily update check |\n\n## Updating\n\n```sh\nappwrite update\n```\n\nThe CLI updates itself the way it was installed: through npm, Homebrew or by replacing the standalone binary. `appwrite update --manual` prints the commands instead of running them.\n",
+                "changelog": "# Change Log\n\n## 29.0.2\n\n* Updated: `zero` creates Cloud projects through `cloud.appwrite.io` and sends the region in the request\n\n## 29.0.1\n\n* Fixed: commands targeting the `console` project are sent as the console, never in admin mode\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "avatars"
+                    }
+                ],
+                "methods": [
+                    {
+                        "service": "oauth2",
+                        "name": "approve"
+                    },
+                    {
+                        "security": "Fingerprint"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "console-python",
+            "language": "Python",
+            "languageParams": {
+                "pipPackage": "appwrite-console",
+                "namespace": "appwrite_console"
+            },
+            "sdkParams": {
+                "namespace": "appwrite_console",
+                "name": "Console Python",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Console Python SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.22.0",
+                "platform": "console",
+                "license": "BSD License",
+                "gitURL": "https://github.com/appwrite/sdk-for-console-python",
+                "gitRepo": "git@github.com:appwrite/sdk-for-console-python.git",
+                "gitRepoName": "sdk-for-console-python",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-console-python/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\nThe Appwrite Console SDK for Python drives the Console API — organizations, projects,\nbilling, and everything else the Console itself calls. It is separate from\n[sdk-for-python](https://github.com/appwrite/sdk-for-python), which targets the public\nserver API.\n\n### Installation\n\n```bash\npip install appwrite-console\n```\n\nThe package installs as `appwrite-console` and imports as `appwrite_console`, so it can\nsit alongside `appwrite` in the same environment.\n\n**Requirements:** Python 3.10+\n\n### Init your SDK\n\n```python\nfrom appwrite_console.client import Client\n\nclient = Client()\nclient.set_endpoint('https://cloud.appwrite.io/v1')\nclient.set_project('console')\nclient.set_session('your-console-session')\n```\n\nConsole endpoints authenticate as a Console user, not with a project API key. Use\n`set_session()` with a Console session, or `set_jwt()` where you hold a token.\n\nFor a self-hosted instance with a self-signed certificate:\n\n```python\nclient.set_self_signed(True)  # Dev only\n```\n\n### Organizations\n\n```python\nfrom appwrite_console.services.organizations import Organizations\n\norganizations = Organizations(client)\n\nresult = organizations.list()\nfor organization in result.teams:\n    print(organization.id, organization.name)\n```\n\n### Projects\n\nProjects are scoped to an organization:\n\n```python\nfrom appwrite_console.services.organization import Organization\n\norganization = Organization(client)\norganization.client.set_organization('your-organization-id')\n\nprojects = organization.list_projects()\nfor project in projects.projects:\n    print(project.id, project.name)\n\nproject = organization.get_project('your-project-id')\n```\n\n### Queries\n\n```python\nfrom appwrite_console.query import Query\n\nresult = organization.list_projects(queries=[\n    Query.limit(25),\n    Query.order_desc('$createdAt'),\n])\n```\n\n### Error handling\n\n```python\nfrom appwrite_console.exception import AppwriteException\n\ntry:\n    project = organization.get_project('missing-project')\nexcept AppwriteException as error:\n    print(error.message, error.code, error.type)\n```\n\n### Full example\n\n```python\nfrom appwrite_console.client import Client\nfrom appwrite_console.services.organizations import Organizations\nfrom appwrite_console.services.organization import Organization\nfrom appwrite_console.exception import AppwriteException\n\nclient = Client()\nclient.set_endpoint('https://cloud.appwrite.io/v1')\nclient.set_project('console')\nclient.set_session('your-console-session')\n\norganizations = Organizations(client)\norganization = Organization(client)\n\ntry:\n    for team in organizations.list().teams:\n        client.set_organization(team.id)\n\n        for project in organization.list_projects().projects:\n            print(f'{team.name} / {project.name} ({project.id})')\nexcept AppwriteException as error:\n    print(f'Error: {error.message}')\n```\n",
+                "changelog": "# Change Log\n\n## 0.22.0\n\n* Breaking: Removed `projects.update_status` and `projects.update_console_access`. Appwrite accepts them only from a browser running the Console, so they could never succeed from this SDK\n* Breaking: Removed the `pooler_cpu_request`, `pooler_cpu_limit`, `pooler_memory_request` and `pooler_memory_limit` parameters from `mysql.update_pooler` and `postgresql.update_pooler`\n* Added: `sandboxes` service to create and manage sandboxes, their files, processes, ports and executions\n* Added: `logs` service with `list` and `get`\n* Added: SSO: `teams` methods for SSO providers and domains, `account.list_sso_providers`, `create_sso_token` and `create_sso_session`, and `create_sso_addon` on `organizations` and `projects`\n* Added: `analytics` goals and annotations, and `goal_id` on `analytics.list_metrics`\n* Added: `project.update_o_auth2_*` for Atlassian, Bird, Clerk, Instagram, Line, Linear, Netlify, Patreon, Railway, Reddit, Roblox, Strava, Supabase, Vercel, VK and WorkOS\n* Added: Bird email and SMS providers in `messaging`, and `mutable_content` on `create_push` and `update_push`\n* Added: `functions.list_frameworks`, and `framework`, `provider_comments`, `provider_deployments` and `provider_statuses` on `functions.create` and `update`; the three `provider_*` parameters on `sites.create` and `update`\n* Added: `avatars.get_team_photo`, `update_team_photo` and `delete_team_photo`, and `user_id` on `update_photo` and `delete_photo`\n* Added: `password`, `attempts` and `attempts_interval` on `waf.create_challenge_rule` and `update_challenge_rule`\n* Added: `apps.get_usage`, `vcs.create_installation`, `shared` on `vcs.list_installations`, `projects.create_ldap_addon`, `organizations.update_review_credits`, `account.create_reward`, and `name` on `organization.update_project_transfer_status`\n\n## 0.21.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "methods": [
+                    {
+                        "security": "Fingerprint"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "static-agent-skills",
+            "language": "Skills",
+            "static": true,
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "AgentSkills",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the AgentSkills SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.8.0",
+                "platform": "static",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/skills",
+                "gitRepo": "git@github.com:appwrite/skills.git",
+                "gitRepoName": "skills",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/skills/releases) when APIs differ.",
+                "gettingStarted": "## Installation\n\nInstall the skills with the [Skills CLI](https://github.com/vercel-labs/skills):\n\n```bash\nnpx skills add appwrite/skills\n```\n\nThe CLI asks which skills to install, which agents should use them, and whether to install them in the current project or globally. To skip the prompts, pass the choices as flags:\n\n```bash\nnpx skills add appwrite/skills --skill appwrite-typescript --skill appwrite-cli --agent claude-code --global --yes\n```\n\nRun `npx skills add appwrite/skills --list` to see every skill in the repository without installing anything.\n\nIf you use Claude Code, Cursor, or Codex, the Appwrite plugin for that tool bundles these skills together with the hosted Appwrite MCP server:\n\n- [Claude Code plugin](https://github.com/appwrite/claude-plugin)\n- [Cursor plugin](https://github.com/appwrite/cursor-plugin)\n- [Codex plugin](https://github.com/appwrite/codex-plugin)\n\n## Available skills\n\n| Skill | Use it for |\n| --- | --- |\n| `appwrite-typescript` | Web, React Native, Node.js, and Deno apps |\n| `appwrite-dart` | Flutter apps and Dart servers |\n| `appwrite-kotlin` | Android apps and Kotlin/JVM servers |\n| `appwrite-swift` | Apple platform apps and Swift servers |\n| `appwrite-php` | PHP servers, including Laravel and Symfony |\n| `appwrite-python` | Python servers, including Django, Flask, and FastAPI |\n| `appwrite-ruby` | Ruby servers, including Rails and Sinatra |\n| `appwrite-go` | Go servers |\n| `appwrite-rust` | Rust servers |\n| `appwrite-dotnet` | C# and .NET servers |\n| `appwrite-cli` | The Appwrite CLI: project config, deployments, and code generation |\n| `appwrite-review-status` | Reading Appwrite Review's current tier and open findings on a pull request |\n| `appwrite-review-loop` | Fixing a pull request until Appwrite Review grades it Tier S |\n| `appwrite-review-learn` | Saving a lasting review rule by replying on a finding |\n| `appwrite-review-setup` | Configuring a repository's reviews with `appwrite.review.json` |\n| `appwrite-review-threads` | Keeping agents from resolving review threads Appwrite Review clears itself |\n\n## Usage\n\nAgents load a skill automatically when a task matches its description. To make sure a specific skill is used, name it in your prompt.\n\n### Prompt examples\n\n#### TypeScript (server-side)\n\n```text\nUse the appwrite-typescript skill.\nCreate a Node.js script that uses Users service to create a user, then adds an initial profile row in TablesDB.\nUse env vars for endpoint, project ID, and API key.\nInclude error handling and a small retry for transient failures.\n```\n\n#### TypeScript (web client)\n\n```text\nUse the appwrite-typescript skill.\nBuild a browser login flow with Account service:\n- email/password signup\n- email/password session login\n- fetch current user\n- logout current session\nReturn production-ready TypeScript code.\n```\n\n#### Python\n\n```text\nUse the appwrite-python skill.\nWrite a script that uploads a local file to Storage, then prints the file ID and a preview URL.\nUse InputFile.from_path and catch Appwrite exceptions.\n```\n\n#### PHP\n\n```text\nUse the appwrite-php skill.\nCreate a service class that lists rows from TablesDB with Query.equal and Query.limit, and maps them to DTOs.\nPrefer dependency injection for the Appwrite client.\n```\n\n#### Go\n\n```text\nUse the appwrite-go skill.\nImplement a CLI command that creates a row in TablesDB, then reads it back and prints JSON output.\nUse context timeouts and structured error messages.\n```\n\n#### Kotlin\n\n```text\nUse the appwrite-kotlin skill.\nGenerate Android repository code to paginate rows using cursor queries and expose a suspend function API.\nKeep UI concerns out of the data layer.\n```\n\n#### Appwrite CLI\n\n```text\nUse the appwrite-cli skill.\nPull the functions in my project, add a new Node.js function that runs on a schedule, and deploy it.\n```\n\n#### Migration prompt (Databases -> TablesDB)\n\n```text\nUse the appwrite-typescript skill.\nMigrate this existing Databases-based code to TablesDB APIs.\nKeep behavior identical and list each API mapping you changed.\n```\n",
+                "changelog": "# Changelog\n\n## 0.8.0\n\n* Added: Appwrite Zero project setup flow (`npx appwrite-cli@latest zero`) in all ten SDK skills so agents create a project when none is configured instead of asking the user to sign up\n* Updated: `appwrite-cli` skill with the same project-selection flow, `--json --show-secrets` guidance for server-side API keys, `npx appwrite-cli@latest zero extend`, and the five-projects-per-network daily limit\n\n## 0.7.0\n\n* Added: `appwrite zero` in the `appwrite-cli` skill, so agents start a project with no account and hand the user the claim link\n* Fixed: server SDK skills forward the user agent through a per-request admin client, not the session client, where it had no effect\n"
+            }
+        },
+        {
+            "id": "static-cursor-plugin",
+            "language": "CursorPlugin",
+            "static": true,
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "CursorPlugin",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the CursorPlugin SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.4.0",
+                "platform": "static",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/cursor-plugin",
+                "gitRepo": "git@github.com:appwrite/cursor-plugin.git",
+                "gitRepoName": "cursor-plugin",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/cursor-plugin/releases) when APIs differ.",
+                "changelog": "# Change Log\n\n## 0.4.0\n\n* Added: Appwrite Zero project setup flow (`npx appwrite-cli@latest zero`) across all ten SDK skills, the `appwrite-cli` skill, and the `deploy-site` and `deploy-function` commands\n* Added: Appwrite Review code review skills (`appwrite-review-status`, `appwrite-review-loop`, `appwrite-review-learn`, `appwrite-review-setup`, `appwrite-review-threads`) and `rules/review-threads.mdc`\n* Added: `push table --prune` safety guidance and `init project` closest-region selection in the `appwrite-cli` skill\n* Fixed: server SDK skills forward the user agent through a per-request admin client instead of the session client\n\n## 0.3.0\n\n* Updated: Rewrote the CLI skill as guidance rather than a command catalog, deferring flags to `appwrite <command> --help`\n* Added: `Query` relationship, aggregation, grouping, join and builder examples in every SDK skill\n"
+            }
+        },
+        {
+            "id": "static-claude-plugin",
+            "language": "ClaudePlugin",
+            "static": true,
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "ClaudePlugin",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the ClaudePlugin SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.4.0",
+                "platform": "static",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/claude-plugin",
+                "gitRepo": "git@github.com:appwrite/claude-plugin.git",
+                "gitRepoName": "claude-plugin",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/claude-plugin/releases) when APIs differ.",
+                "changelog": "# Change Log\n\n## 0.4.0\n\n* Added: Appwrite Zero project setup flow (`npx appwrite-cli@latest zero`) across all ten SDK skills, the `cli` skill, and the `deploy-site` and `deploy-function` commands\n* Added: Appwrite Review code review skills (`review-status`, `review-loop`, `review-learn`, `review-setup`, `review-threads`)\n* Added: `push table --prune` safety guidance and `init project` closest-region selection in the `cli` skill\n* Fixed: server SDK skills forward the user agent through a per-request admin client instead of the session client\n\n## 0.3.1\n\n* Fixed: the Rust skill shows aggregation, grouping, join and query builder examples like the other SDK skills\n* Fixed: the Rust skill no longer pins `appwrite = \"0.3.0\"`, which predates those query APIs\n"
+            }
+        },
+        {
+            "id": "static-codex-plugin",
+            "language": "CodexPlugin",
+            "static": true,
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "CodexPlugin",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the CodexPlugin SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.4.0",
+                "platform": "static",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/codex-plugin",
+                "gitRepo": "git@github.com:appwrite/codex-plugin.git",
+                "gitRepoName": "codex-plugin",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/codex-plugin/releases) when APIs differ.",
+                "changelog": "# Change Log\n\n## 0.4.0\n\n* Added: Appwrite Zero project setup flow (`npx appwrite-cli@latest zero`) across all ten SDK skills, the `appwrite-cli` skill, and the `appwrite-deploy-site` and `appwrite-deploy-function` skills\n* Added: Appwrite Review code review skills (`appwrite-review-status`, `appwrite-review-loop`, `appwrite-review-learn`, `appwrite-review-setup`, `appwrite-review-threads`)\n* Added: `push table --prune` safety guidance and `init project` closest-region selection in the `appwrite-cli` skill\n* Fixed: server SDK skills forward the user agent through a per-request admin client instead of the session client\n\n## 0.3.0\n\n* Updated: Rewrote the CLI skill as guidance rather than a command catalog, deferring flags to `appwrite <command> --help`\n* Added: `Query` relationship, aggregation, grouping, join and builder examples in every SDK skill\n* Fixed: deploy skills are named `appwrite-deploy-function` and `appwrite-deploy-site`, matching their directories\n* Fixed: plugin homepage points at the current Codex docs page\n"
+            }
+        },
+        {
+            "id": "server-nodejs",
+            "language": "Node",
+            "languageParams": {
+                "npmPackage": "node-appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Node.js",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Node.js SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "33.1.1",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-node",
+                "gitRepo": "git@github.com:appwrite/sdk-for-node.git",
+                "gitRepoName": "sdk-for-node",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-node/releases) when APIs differ.\n\n> This is the Node.js SDK for integrating with Appwrite from your Node.js server-side code. If you're looking to integrate from the browser, you should check [appwrite/sdk-for-web](https://github.com/appwrite/sdk-for-web)",
+                "gettingStarted": "## Getting started\n\n### Initialize the client\n\nCopy your endpoint and project ID from your project's **Settings** page. Create an API key under **API Keys** in the project sidebar and grant it only the scopes your code needs.\n\n```js\nimport { Client } from 'node-appwrite';\n\nconst client = new Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<PROJECT_ID>')\n    .setKey('<API_KEY>');\n```\n\nAPI keys bypass user permissions, so keep them on the server and out of source control. To act as a signed-in user instead, pass their session with `setSession()` or a JWT with `setJWT()`.\n\nFor a self-hosted Appwrite, use `https://<HOSTNAME>/v1` as the endpoint. If it serves a self-signed certificate during development, also call `.setSelfSigned(true)`.\n\n### Make your first request\n\nCreate a service from the client and call any of its methods. Every method takes a single object of named parameters and returns a promise. See the [API reference](https://appwrite.io/docs/references) for every service and method.\n\n```js\nimport { ID, Users } from 'node-appwrite';\n\nconst users = new Users(client);\n\nconst user = await users.create({\n    userId: ID.unique(),\n    email: 'email@example.com',\n    phone: '+123456789',\n    password: 'password',\n    name: \"Walter O'Brien\",\n});\n\nconsole.log(user);\n```\n\n### Upload a file\n\nFile inputs are built with `InputFile`, imported from `node-appwrite/file`:\n\n```js\nimport { ID, Storage } from 'node-appwrite';\nimport { InputFile } from 'node-appwrite/file';\n\nconst storage = new Storage(client);\n\nconst file = await storage.createFile({\n    bucketId: '<BUCKET_ID>',\n    fileId: ID.unique(),\n    file: InputFile.fromPath('/path/to/file.png', 'file.png'),\n});\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a type parameter for your own row shape:\n\n```ts\nimport { TablesDB, type Models } from 'node-appwrite';\n\ninterface Book extends Models.Row {\n    name: string;\n    author: string;\n    releaseYear?: string;\n    genre?: string[];\n    isCheckedOut: boolean;\n}\n\nconst tablesDB = new TablesDB(client);\n\nconst result = await tablesDB.listRows<Book>({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n\nfor (const book of result.rows) {\n    console.log(`${book.name} by ${book.author}`);\n}\n```\n\nIn JavaScript, the same types are available through JSDoc:\n\n```js\n/**\n * @typedef {import('node-appwrite').Models.Row & {\n *     name: string,\n *     author: string,\n *     isCheckedOut: boolean,\n * }} Book\n */\n\n/** @type {import('node-appwrite').Models.RowList<Book>} */\nconst result = await tablesDB.listRows({\n    databaseId: '<DATABASE_ID>',\n    tableId: '<TABLE_ID>',\n});\n```\n\nThe [Appwrite CLI](https://github.com/appwrite/sdk-for-cli) can generate these interfaces from your database schema with `appwrite types`. See [type generation](https://appwrite.io/docs/products/databases/tablesdb/type-generation).\n\n### Error handling\n\nFailed requests throw an `AppwriteException` with `message`, `code`, `type` and `response` properties.\n\n```js\nimport { AppwriteException } from 'node-appwrite';\n\ntry {\n    const user = await users.get({ userId: '<USER_ID>' });\n    console.log(user);\n} catch (error) {\n    if (error instanceof AppwriteException) {\n        console.error(error.code, error.type, error.message);\n    }\n}\n```\n\nThe [response codes](https://appwrite.io/docs/apis/response-codes) page lists every error type.\n\n### Learn more\n\n- [Node.js quick start](https://appwrite.io/docs/quick-starts/node)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n- [Node.js playground](https://github.com/appwrite/playground-for-node)\n",
+                "changelog": "# Change Log\n\n## 33.1.1\n\n* Fixed: updated development dependencies to clear `cross-spawn`, `glob` and `minimatch` security advisories\n\n## 33.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-php",
+            "language": "PHP",
+            "languageParams": {
+                "composerVendor": "appwrite",
+                "composerPackage": "appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "PHP",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the PHP SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "34.0.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-php",
+                "gitRepo": "git@github.com:appwrite/sdk-for-php.git",
+                "gitRepoName": "sdk-for-php",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-php/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\n### Init your SDK\nInitialize the SDK with your Appwrite endpoint, project ID, and an API key. Find the endpoint and project ID in your project's **Settings** page, and create an API key with the scopes your code needs under **Overview > Integrations > API keys**. API keys grant server-level access, so keep them out of client-side code.\n\n```php\nuse Appwrite\\Client;\n\n$client = new Client()\n    ->setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    ->setProject('<PROJECT_ID>')\n    ->setKey('<API_KEY>');\n```\n\nIf you self-host Appwrite, use your own endpoint, such as `https://appwrite.example.com/v1`. During local development with a self-signed certificate, call `->setSelfSigned()` to skip certificate verification. Never use it in production.\n\n### Make your first request\nOnce the client is configured, create a service object and call any of its methods. Each method is documented in the [API references](https://appwrite.io/docs/references).\n\n```php\nuse Appwrite\\ID;\nuse Appwrite\\Services\\Users;\n\n$users = new Users($client);\n\n$user = $users->create(\n    userId: ID::unique(),\n    email: 'email@example.com',\n    password: 'password',\n    name: \"Walter O'Brien\",\n);\n\necho $user->name;\n```\n\n### Full example\n```php\n<?php\n\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse Appwrite\\Client;\nuse Appwrite\\ID;\nuse Appwrite\\Services\\Users;\n\n$client = new Client()\n    ->setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    ->setProject('<PROJECT_ID>')\n    ->setKey('<API_KEY>');\n\n$users = new Users($client);\n\n$user = $users->create(\n    userId: ID::unique(),\n    email: 'email@example.com',\n    password: 'password',\n    name: \"Walter O'Brien\",\n);\n\necho $user->name;\n```\n\n### Error handling\nThe SDK throws `Appwrite\\AppwriteException` when a request fails. Use `getMessage()`, `getCode()`, `getType()`, and `getResponse()` to inspect the error.\n\n```php\nuse Appwrite\\AppwriteException;\n\ntry {\n    $user = $users->create(\n        userId: ID::unique(),\n        email: 'email@example.com',\n        password: 'password',\n        name: \"Walter O'Brien\",\n    );\n} catch (AppwriteException $error) {\n    echo $error->getMessage();\n}\n```\n\n### Learn more\nYou can use the following resources to learn more and get help:\n- 🚀 [PHP Quick Start](https://appwrite.io/docs/quick-starts/php)\n- 📜 [Appwrite Docs](https://appwrite.io/docs)\n- 💬 [Discord Community](https://appwrite.io/discord)\n- 🚂 [Appwrite PHP Playground](https://github.com/appwrite/playground-for-php)\n",
+                "changelog": "# Change Log\n\n## 34.0.0\n\n* Breaking: Updated the `X-Appwrite-Response-Format` header to `2.8.0`, matching Appwrite 2.8\n* Breaking: `analytics.createEvent` now returns a string instead of an array\n* Breaking: Removed the pooler resource parameters from `mysql.updatePooler` and `postgresql.updatePooler`\n* Breaking: Added `userId` before `onProgress` in `avatars.updatePhoto`; pass `onProgress` by name\n* Breaking: Added `providerComments`, `providerDeployments` and `providerStatuses` before `emailEnabled` in `functions.update`\n* Breaking: Added `password`, `attempts` and `attemptsInterval` before `schedule` in the WAF challenge rule methods\n* Breaking: Added `goalId` before `dateRange` in `analytics.listMetrics`; pass the later parameters by name\n* Added: `sandboxes` and `logs` services\n* Added: team single sign-on methods and team photos through `avatars`\n* Added: analytics goals and `apps.getUsage`\n* Added: `mutableContent` on push messages and Bird, Clerk and Supabase OAuth2 providers\n* Added: `setForwardedIP` on `Client`\n\n## 33.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-python",
+            "language": "Python",
+            "languageParams": {
+                "pipPackage": "appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Python",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Python SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "29.1.0",
+                "platform": "server",
+                "license": "BSD License",
+                "gitURL": "https://github.com/appwrite/sdk-for-python",
+                "gitRepo": "git@github.com:appwrite/sdk-for-python.git",
+                "gitRepoName": "sdk-for-python",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-python/releases) when APIs differ.",
+                "gettingStarted": "## Getting started\n\n### Requirements and installation\n\nUse Python 3.10 or later. Create and activate a virtual environment with that interpreter, then install the SDK:\n\n```sh\npython -m pip install --upgrade appwrite\n```\n\nThe SDK requires `requests>=2.34.2,<3` and `urllib3>=2.8.0,<3`. Update application pins or constraints that exclude these versions.\n\n### Initialize the client\n\nCreate a client with your Appwrite endpoint, project ID and an [API key](https://appwrite.io/docs/partners/project/api-keys). Find the endpoint and project ID in your project's **Settings** page, and create an API key with only the scopes you need under **API keys** in the project sidebar.\n\n```python\nfrom appwrite.client import Client\n\nclient = Client()\nclient.set_endpoint('https://<REGION>.cloud.appwrite.io/v1')\nclient.set_project('<PROJECT_ID>')\nclient.set_key('<API_KEY>')\n```\n\nAPI keys grant server-level access to your project. Keep them out of client-side code and version control.\n\n### Make a request\n\nCreate a service object with the client and call any of its methods. Every method returns a typed Pydantic model, so response fields are available as attributes.\n\n```python\nfrom appwrite.id import ID\nfrom appwrite.services.users import Users\n\nusers = Users(client)\n\nuser = users.create(\n    user_id=ID.unique(),\n    email='email@example.com',\n    password='password',\n    name=\"Walter O'Brien\",\n)\n\nprint(user.id)\nprint(user.name)\nprint(user.to_dict())\n```\n\nSee the [API reference](https://appwrite.io/docs/references/cloud/server-python/users) for every service and method.\n\n### Work with rows\n\nUse `TablesDB` to read and write rows. Pass a Pydantic model as `model_type` to get typed row data back; without it, `row.data` is a `dict`.\n\n```python\nfrom typing import Optional\n\nfrom pydantic import BaseModel\n\nfrom appwrite.id import ID\nfrom appwrite.query import Query\nfrom appwrite.services.tables_db import TablesDB\n\n\nclass Post(BaseModel):\n    title: str\n    published: bool\n    excerpt: Optional[str] = None\n\n\ntables_db = TablesDB(client)\n\nrow = tables_db.create_row(\n    database_id='<DATABASE_ID>',\n    table_id='<TABLE_ID>',\n    row_id=ID.unique(),\n    data={'title': 'Hello, world', 'published': True},\n    model_type=Post,\n)\n\nprint(row.id)\nprint(row.data.title)\n\nresult = tables_db.list_rows(\n    database_id='<DATABASE_ID>',\n    table_id='<TABLE_ID>',\n    queries=[Query.equal('published', True), Query.limit(25)],\n    model_type=Post,\n)\n\nfor row in result.rows:\n    print(row.data.title)\n```\n\n### Handle errors\n\nFailed requests raise `AppwriteException`, which carries `message`, `code`, `type` and `response`.\n\n```python\nfrom appwrite.exception import AppwriteException\n\ntry:\n    user = users.get(user_id='<USER_ID>')\nexcept AppwriteException as error:\n    print(error.code, error.type, error.message)\n```\n\n### Self-hosted Appwrite\n\nPoint the client at your own instance instead of Appwrite Cloud. Call `set_self_signed()` only in development, when the server uses a self-signed TLS certificate.\n\n```python\nclient.set_endpoint('https://appwrite.example.com/v1')\nclient.set_self_signed()\n```\n\n### Learn more\n\n- [Python quick start](https://appwrite.io/docs/quick-starts/python)\n- [Python API reference](https://appwrite.io/docs/references/cloud/server-python/users)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n- [Appwrite Python playground](https://github.com/appwrite/playground-for-python)\n",
+                "changelog": "# Change Log\n\n## 29.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n\n## 29.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-ruby",
+            "language": "Ruby",
+            "languageParams": {
+                "gemPackage": "appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Ruby",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Ruby SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "31.1.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-ruby",
+                "gitRepo": "git@github.com:appwrite/sdk-for-ruby.git",
+                "gitRepoName": "sdk-for-ruby",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-ruby/releases) when APIs differ.",
+                "gettingStarted": "## Getting started\n\n### Initialize the client\n\nCreate a client with your Appwrite endpoint, project ID and an [API key](https://appwrite.io/docs/partners/project/api-keys). Find the endpoint and project ID in your project's **Settings** page, and create an API key with only the scopes you need under **API keys** in the project sidebar.\n\n```ruby\nrequire 'appwrite'\n\nclient = Appwrite::Client.new\n    .set_endpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .set_project('<PROJECT_ID>')\n    .set_key(ENV['APPWRITE_API_KEY'])\n```\n\nAPI keys grant server-level access to your project. Keep them out of client-side code and version control.\n\n### Make a request\n\nCreate a service object with the client and call any of its methods. Methods take keyword arguments and return model objects such as `Appwrite::Models::User`.\n\n```ruby\nusers = Appwrite::Users.new(client)\n\nuser = users.create(\n    user_id: Appwrite::ID.unique,\n    email: 'email@example.com',\n    password: 'password',\n    name: \"Walter O'Brien\"\n)\n\nputs user.id\nputs user.name\n```\n\nSee the [API reference](https://appwrite.io/docs/references/cloud/server-ruby/users) for every service and method.\n\n### Work with rows\n\nUse `Appwrite::TablesDB` to read and write rows. Row fields are available as a hash through `row.data`.\n\n```ruby\ntables_db = Appwrite::TablesDB.new(client)\n\nrow = tables_db.create_row(\n    database_id: '<DATABASE_ID>',\n    table_id: '<TABLE_ID>',\n    row_id: Appwrite::ID.unique,\n    data: { title: 'Hello, world', published: true }\n)\n\nputs row.id\nputs row.data['title']\n\nresult = tables_db.list_rows(\n    database_id: '<DATABASE_ID>',\n    table_id: '<TABLE_ID>',\n    queries: [\n        Appwrite::Query.equal('published', true),\n        Appwrite::Query.limit(25)\n    ]\n)\n\nresult.rows.each do |row|\n    puts row.data['title']\nend\n```\n\n### Handle errors\n\nFailed requests raise `Appwrite::Exception`, which carries `message`, `code`, `type` and `response`.\n\n```ruby\nbegin\n    user = users.get(user_id: '<USER_ID>')\nrescue Appwrite::Exception => error\n    puts \"#{error.code} #{error.type}: #{error.message}\"\nend\n```\n\n### Self-hosted Appwrite\n\nPoint the client at your own instance instead of Appwrite Cloud. Call `set_self_signed` only in development, when the server uses a self-signed TLS certificate.\n\n```ruby\nclient\n    .set_endpoint('https://appwrite.example.com/v1')\n    .set_self_signed\n```\n\n### Learn more\n\n- [Ruby quick start](https://appwrite.io/docs/quick-starts/ruby)\n- [Ruby API reference](https://appwrite.io/docs/references/cloud/server-ruby/users)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n- [Appwrite Ruby playground](https://github.com/appwrite/playground-for-ruby)\n",
+                "changelog": "# Change Log\n\n## 31.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n\n## 31.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-go",
+            "language": "Go",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Go",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Go SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "v7.26.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-go",
+                "gitRepo": "git@github.com:appwrite/sdk-for-go.git",
+                "gitRepoName": "sdk-for-go",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-go/releases) when APIs differ.",
+                "changelog": "# Change Log\n\n## v7.26.0\n\n* Updated: `CreateSession` and `UpdateRecoveryOTP` take `TokenId` in place of `UserId`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `Id`\n* Migrate: pass the token's `Id` where you passed the user ID; existing calls still compile. Magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n\n## v7.25.1\n\n* Fixed: examples pass an empty `[]string{}` instead of the invalid `\"example\"` placeholder\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-dotnet",
+            "language": "DotNet",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": ".NET",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the .NET SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "12.1.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-dotnet",
+                "gitRepo": "git@github.com:appwrite/sdk-for-dotnet.git",
+                "gitRepoName": "sdk-for-dotnet",
+                "gitUserName": "appwrite",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-dotnet/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\n### Initialize and make an API request\nInitialize the SDK with your Appwrite endpoint, project ID, and an API key. Find the endpoint and project ID in your project's **Settings** page, and create an API key with the scopes your code needs under **Overview > Integrations > API keys**. API keys grant server-level access, so keep them out of client-side code.\n\n```csharp\nusing Appwrite;\nusing Appwrite.Services;\n\nvar client = new Client()\n    .SetEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n    .SetProject(\"<PROJECT_ID>\")\n    .SetKey(\"<API_KEY>\");\n\nvar users = new Users(client);\n\nvar user = await users.Create(\n    userId: ID.Unique(),\n    email: \"email@example.com\",\n    password: \"password\",\n    name: \"Walter O'Brien\");\n\nConsole.WriteLine(user.Name);\n```\n\nIf you self-host Appwrite, use your own endpoint, such as `https://appwrite.example.com/v1`. During local development with a self-signed certificate, call `.SetSelfSigned(true)` to skip certificate verification. Never use it in production.\n\n### Error handling\nThe SDK throws an `AppwriteException` when a request fails. It exposes `Message`, `Code`, `Type`, and `Response` properties that you can use to inspect the error.\n\n```csharp\ntry\n{\n    var user = await users.Create(\n        userId: ID.Unique(),\n        email: \"email@example.com\",\n        password: \"password\",\n        name: \"Walter O'Brien\");\n}\ncatch (AppwriteException e)\n{\n    Console.WriteLine(e.Message);\n}\n```\n\n### Preparing models for TablesDB\nThe SDK serializes request data with `System.Text.Json` and converts property names from `PascalCase` to `camelCase`. If your table's column names are not in `camelCase`, the serialized names will not match your columns.\n\nAdd the `JsonPropertyName` attribute to each property of your model so it serializes to the column name. For example, for a table with a `name` column (string) and a `release_date` column (datetime):\n\n```csharp\nusing System.Text.Json.Serialization;\n\npublic class Movie\n{\n    [JsonPropertyName(\"name\")]\n    public string Name { get; set; }\n\n    [JsonPropertyName(\"release_date\")]\n    public DateTime ReleaseDate { get; set; }\n}\n```\n\nPass the model as the row data:\n\n```csharp\nvar tablesDB = new TablesDB(client);\n\nvar row = await tablesDB.CreateRow(\n    databaseId: \"<DATABASE_ID>\",\n    tableId: \"<TABLE_ID>\",\n    rowId: ID.Unique(),\n    data: new Movie { Name = \"Spider-Man\", ReleaseDate = new DateTime(2002, 5, 3) });\n```\n\n### Learn more\nYou can use the following resources to learn more and get help:\n- 🚀 [.NET Quick Start](https://appwrite.io/docs/quick-starts/dotnet)\n- 📜 [Appwrite Docs](https://appwrite.io/docs)\n- 💬 [Discord Community](https://appwrite.io/discord)\n- 🚂 [Appwrite .NET Playground](https://github.com/appwrite/playground-for-dotnet)\n",
+                "changelog": "# Change Log\n\n## 12.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n\n## 12.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-dart",
+            "language": "Dart",
+            "languageParams": {
+                "packageName": "dart_appwrite",
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Dart",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Dart SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "32.1.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-dart",
+                "gitRepo": "git@github.com:appwrite/sdk-for-dart.git",
+                "gitRepoName": "sdk-for-dart",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-dart/releases) when APIs differ.\n\n > This is the Dart SDK for integrating with Appwrite from your Dart server-side code. If you're looking for the Flutter SDK you should check [appwrite/sdk-for-flutter](https://github.com/appwrite/sdk-for-flutter)",
+                "gettingStarted": "## Getting Started\n\n### Initialize the client\n\nImport the package and point the client at your project. Server code authenticates with an API key, which you create in the Appwrite Console with the scopes your code needs. Keep the key on the server and never ship it in a client app.\n\n```dart\nimport 'package:dart_appwrite/dart_appwrite.dart';\n\nClient client = Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<YOUR_PROJECT_ID>')\n    .setKey('<YOUR_API_KEY>');\n```\n\n> If you self-host Appwrite, use your instance's endpoint instead, for example `https://appwrite.example.com/v1`. Call `setSelfSigned()` only in development, when the instance uses a self-signed certificate.\n\nTo act on behalf of a user instead of with an API key, pass the user's JWT with `setJWT('<JWT>')`.\n\n### Make a request\n\nEvery service takes the client in its constructor, and every method takes named parameters and returns a typed model from `package:dart_appwrite/models.dart`.\n\n```dart\nimport 'package:dart_appwrite/dart_appwrite.dart';\nimport 'package:dart_appwrite/models.dart' as models;\n\nUsers users = Users(client);\n\nmodels.User user = await users.create(\n  userId: ID.unique(),\n  email: 'email@example.com',\n  password: 'password',\n  name: \"Walter O'Brien\",\n);\n```\n\n### Error handling\n\nThe SDK throws an `AppwriteException` with `message`, `code`, `type` and `response` properties. Catch it to present the `message` to the user or to handle the error based on its `type`.\n\n```dart\ntry {\n  models.User user = await users.get(userId: '<USER_ID>');\n} on AppwriteException catch (e) {\n  print('${e.code} ${e.type}: ${e.message}');\n}\n```\n\n### Learn more\n\n- [Dart quick start](https://appwrite.io/docs/quick-starts/dart)\n- [Server Dart API reference](https://appwrite.io/docs/references/cloud/server-dart/tablesDB)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n- [Appwrite Dart playground](https://github.com/appwrite/playground-for-dart)\n",
+                "changelog": "# Change Log\n\n## 32.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n\n## 32.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n",
+                "examples": "# Examples\n\nInitialize the client:\n\n```dart\nimport 'package:dart_appwrite/dart_appwrite.dart';\nimport 'package:dart_appwrite/models.dart' as models;\n\nClient client = Client()\n    .setEndpoint('https://<REGION>.cloud.appwrite.io/v1')\n    .setProject('<YOUR_PROJECT_ID>')\n    .setKey('<YOUR_API_KEY>');\n```\n\nCreate a user:\n\n```dart\nUsers users = Users(client);\n\nmodels.User user = await users.create(\n  userId: ID.unique(),\n  email: 'email@example.com',\n  password: 'password',\n  name: \"Walter O'Brien\",\n);\n```\n\nCreate a row:\n\n```dart\nTablesDB tablesDB = TablesDB(client);\n\nmodels.Row row = await tablesDB.createRow(\n  databaseId: '<DATABASE_ID>',\n  tableId: '<TABLE_ID>',\n  rowId: ID.unique(),\n  data: {\n    'title': 'Hello, world',\n    'published': true,\n  },\n  permissions: [\n    Permission.read(Role.any()),\n  ],\n);\n```\n\nList rows:\n\n```dart\nmodels.RowList rows = await tablesDB.listRows(\n  databaseId: '<DATABASE_ID>',\n  tableId: '<TABLE_ID>',\n  queries: [\n    Query.equal('published', true),\n    Query.orderDesc('\\$createdAt'),\n    Query.limit(10),\n  ],\n);\n```\n\nUpload a file:\n\n```dart\nStorage storage = Storage(client);\n\nmodels.File file = await storage.createFile(\n  bucketId: '<BUCKET_ID>',\n  fileId: ID.unique(),\n  file: InputFile.fromPath(path: './path-to-file/image.jpg'),\n  permissions: [\n    Permission.read(Role.any()),\n  ],\n);\n```\n\nHandle errors:\n\n```dart\ntry {\n  models.User user = await users.get(userId: '<USER_ID>');\n} on AppwriteException catch (e) {\n  print('${e.code} ${e.type}: ${e.message}');\n}\n```\n\nAll examples and API features are available in the [official Appwrite docs](https://appwrite.io/docs).\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-kotlin",
+            "language": "Kotlin",
+            "languageParams": {
+                "namespace": "io.appwrite"
+            },
+            "sdkParams": {
+                "namespace": "io.appwrite",
+                "name": "Kotlin",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Kotlin SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "25.1.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-kotlin",
+                "gitRepo": "git@github.com:appwrite/sdk-for-kotlin.git",
+                "gitRepoName": "sdk-for-kotlin",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-kotlin/releases) when APIs differ.\n\n > This is the Kotlin SDK for integrating with Appwrite from your Kotlin server-side code. If you're looking for the Android SDK you should check [appwrite/sdk-for-android](https://github.com/appwrite/sdk-for-android)",
+                "gettingStarted": "## Getting Started\n\n### Init your SDK\n\nInitialize the client with your Appwrite endpoint, project ID and an API key. The endpoint and project ID are on your project's settings page; create an [API key](https://appwrite.io/docs/advanced/security/api-keys) with only the scopes your code needs from **API Keys** in the project sidebar of the [Appwrite Console](https://cloud.appwrite.io/console).\n\n```kotlin\nimport io.appwrite.Client\n\nval client = Client()\n    .setEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n    .setProject(\"<PROJECT_ID>\")\n    .setKey(\"<API_KEY>\")\n```\n\nAPI keys are secrets that bypass user permissions, so use this SDK only in server-side code and never ship a key in a client app. If you self-host Appwrite, use your own endpoint instead, such as `https://appwrite.example.com/v1`, and call `.setSelfSigned(true)` only while developing against a server with a self-signed certificate.\n\n### Make your first request\n\nService methods are `suspend` functions, so call them from a coroutine:\n\n```kotlin\nimport io.appwrite.Client\nimport io.appwrite.ID\nimport io.appwrite.services.Users\n\nsuspend fun main() {\n    val client = Client()\n        .setEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n        .setProject(\"<PROJECT_ID>\")\n        .setKey(\"<API_KEY>\")\n\n    val users = Users(client)\n\n    val user = users.create(\n        userId = ID.unique(),\n        email = \"email@example.com\",\n        password = \"password\",\n        name = \"Walter O'Brien\",\n    )\n\n    println(user.id)\n}\n```\n\n### Error handling\n\nFailed requests throw an `AppwriteException` with `message`, `code`, `type` and `response` properties:\n\n```kotlin\nimport io.appwrite.exceptions.AppwriteException\n\ntry {\n    val user = users.get(userId = \"<USER_ID>\")\n    println(user.name)\n} catch (e: AppwriteException) {\n    println(\"${e.code} ${e.type}: ${e.message}\")\n}\n```\n\n### Using the SDK from Java\n\nFrom Java, pass a `CoroutineCallback` as the last argument instead of calling the method from a coroutine. Request failures arrive as the callback's `error`; methods also declare `AppwriteException`, which Java treats as checked, for invalid arguments.\n\n```java\nimport io.appwrite.Client;\nimport io.appwrite.coroutines.CoroutineCallback;\nimport io.appwrite.exceptions.AppwriteException;\nimport io.appwrite.services.Users;\n\nClient client = new Client()\n    .setEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n    .setProject(\"<PROJECT_ID>\")\n    .setKey(\"<API_KEY>\");\n\nUsers users = new Users(client);\n\ntry {\n    users.get(\"<USER_ID>\", new CoroutineCallback<>((user, error) -> {\n        if (error != null) {\n            error.printStackTrace();\n            return;\n        }\n\n        System.out.println(user.getName());\n    }));\n} catch (AppwriteException e) {\n    e.printStackTrace();\n}\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a `nestedType` so that each row's `data` is your own class:\n\n```kotlin\nimport io.appwrite.services.TablesDB\n\ndata class Book(\n    val name: String,\n    val author: String,\n    val releaseYear: String? = null,\n    val genre: List<String>? = null,\n    val isCheckedOut: Boolean,\n)\n\nval tablesDB = TablesDB(client)\n\nval result = tablesDB.listRows(\n    databaseId = \"<DATABASE_ID>\",\n    tableId = \"<TABLE_ID>\",\n    nestedType = Book::class.java,\n)\n\nfor (row in result.rows) {\n    val book = row.data\n    println(\"${book.name} by ${book.author}\")\n}\n```\n\nFrom Java, pass the class before the callback:\n\n```java\ntry {\n    tablesDB.listRows(\n        \"<DATABASE_ID>\",\n        \"<TABLE_ID>\",\n        Book.class,\n        new CoroutineCallback<>((result, error) -> {\n            if (error != null) {\n                error.printStackTrace();\n                return;\n            }\n\n            for (Row<Book> row : result.getRows()) {\n                System.out.println(row.getData().getName());\n            }\n        })\n    );\n} catch (AppwriteException e) {\n    e.printStackTrace();\n}\n```\n\nUse `appwrite types` from the [Appwrite CLI](https://appwrite.io/docs/tooling/command-line/installation) to generate these model classes from your database schema. Learn more about [type generation](https://appwrite.io/docs/products/databases/tablesdb/type-generation).\n\nEvery model also has `toMap()`, which is handy for logging or manual data handling:\n\n```kotlin\nval user = users.get(userId = \"<USER_ID>\")\nprintln(user.toMap())\n```\n",
+                "changelog": "# Change Log\n\n## 25.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n\n## 25.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-swift",
+            "language": "Swift",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Swift",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Swift SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "24.1.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-swift",
+                "gitRepo": "git@github.com:appwrite/sdk-for-swift.git",
+                "gitRepoName": "sdk-for-swift",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-swift/releases) when APIs differ.\n\n > This is the Swift SDK for integrating with Appwrite from your Swift server-side code. If you're looking for the Apple SDK you should check [appwrite/sdk-for-apple](https://github.com/appwrite/sdk-for-apple)",
+                "gettingStarted": "## Getting Started\n\n### Init your SDK\n\nInitialize the SDK with your Appwrite API endpoint, project ID and an API key. You can find your project ID on your project's **Settings** page in the Appwrite Console. Create an [API key](https://appwrite.io/docs/advanced/platform/api-keys) in the Console with the scopes your code needs. API keys grant access to your project's data, so only use this SDK in server-side code and never ship a key in a client app.\n\n```swift\nimport Appwrite\n\nlet client = Client()\n    .setEndpoint(\"https://<REGION>.cloud.appwrite.io/v1\") // Your API endpoint\n    .setProject(\"<PROJECT_ID>\") // Your project ID\n    .setKey(\"<API_KEY>\") // Your secret API key\n```\n\nIf you are self-hosting Appwrite, set the endpoint to `https://<HOSTNAME_OR_IP>/v1`. Call `.setSelfSigned()` only during development, when your server uses a self-signed SSL certificate.\n\n### Make your first request\n\nOnce your client is initialized, create a service object and call any of its methods. Every method is `async` and `throws`. Full documentation for each method is in the [API references](https://appwrite.io/docs/references).\n\n```swift\nlet users = Users(client)\n\nlet user = try await users.create(\n    userId: ID.unique(),\n    email: \"email@example.com\",\n    password: \"password\",\n    name: \"Walter O'Brien\"\n)\n\nprint(user.name)\n```\n\n### Type safety with models\n\nMethods that return rows, such as `listRows` and `getRow`, accept a `nestedType` parameter so you can decode each row's data into your own `Codable` type.\n\n```swift\nstruct Book: Codable {\n    let name: String\n    let author: String\n    let releaseYear: Int?\n    let genre: [String]?\n    let isCheckedOut: Bool\n}\n\nlet tablesDB = TablesDB(client)\n\nlet result = try await tablesDB.listRows(\n    databaseId: \"<DATABASE_ID>\",\n    tableId: \"<TABLE_ID>\",\n    nestedType: Book.self\n)\n\nfor row in result.rows {\n    let book = row.data\n    print(\"\\(book.name) by \\(book.author)\")\n}\n```\n\nYou can use the `appwrite types` command of the [Appwrite CLI](https://appwrite.io/docs/tooling/command-line/installation) to generate these models from your database schema. Learn more about [type generation](https://appwrite.io/docs/products/databases/type-generation).\n\n### Working with model methods\n\nAll models provide helpers for converting data:\n\n- `toMap()` converts a model to a dictionary, which is useful for debugging or manual data manipulation.\n- `from(map:)` creates a model from a dictionary.\n- Models conform to `Codable`, so you can encode them with `JSONEncoder`.\n\n```swift\nlet user = try await users.get(userId: \"<USER_ID>\")\n\nprint(user.toMap())\n\nlet copy = User<[String: AnyCodable]>.from(map: user.toMap())\n\nlet json = try JSONEncoder().encode(user)\nprint(String(decoding: json, as: UTF8.self))\n```\n\n### Error handling\n\nWhen Appwrite returns an error, the SDK throws an `AppwriteError` with `message`, `code`, `type` and `response` properties. Network failures, such as a timeout or a lost connection, are thrown as other errors, so add a general `catch` as well.\n\n```swift\ndo {\n    let list = try await users.list()\n    print(list.total)\n} catch let error as AppwriteError {\n    print(error.message)\n    print(error.code ?? 0)\n    print(error.type ?? \"\")\n} catch {\n    print(error.localizedDescription)\n}\n```\n\n### Learn more\n\n- [Swift quick start](https://appwrite.io/docs/quick-starts/swift)\n- [Swift API references](https://appwrite.io/docs/references/cloud/server-swift/users)\n- [Appwrite documentation](https://appwrite.io/docs)\n- [Swift playground](https://github.com/appwrite/playground-for-swift)\n- [Discord community](https://appwrite.io/discord)\n",
+                "changelog": "# Change Log\n\n## 24.1.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n\n## 24.0.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-rust",
+            "language": "Rust",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "Rust",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the Rust SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.31.0",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/sdk-for-rust",
+                "gitRepo": "git@github.com:appwrite/sdk-for-rust.git",
+                "gitRepoName": "sdk-for-rust",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/sdk-for-rust/releases) when APIs differ.",
+                "gettingStarted": "## Getting Started\n\n### Init your SDK\n\nCreate a client with your Appwrite API endpoint, project ID and an API key. You can find the project ID in your project settings, and create an API key with the scopes you need in your project's API keys section.\n\n```rust\nuse appwrite::Client;\n\nlet client = Client::new()\n    .set_endpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n    .set_project(\"<YOUR_PROJECT_ID>\")\n    .set_key(\"<YOUR_API_KEY>\");\n```\n\nIf you self-host Appwrite, use your own endpoint, such as `https://<HOSTNAME_OR_IP>/v1`. Add `.set_self_signed(true)` only in development, when your server uses a self-signed certificate.\n\n### Make your first request\n\nCreate a service from the client and call any of its methods. Every method is `async` and returns `appwrite::Result<T>`. Optional parameters take an `Option`; pass `None` to skip one.\n\n```rust\nuse appwrite::id::ID;\nuse appwrite::services::Users;\nuse appwrite::Client;\n\n#[tokio::main]\nasync fn main() -> appwrite::Result<()> {\n    let client = Client::new()\n        .set_endpoint(\"https://<REGION>.cloud.appwrite.io/v1\")\n        .set_project(\"<YOUR_PROJECT_ID>\")\n        .set_key(\"<YOUR_API_KEY>\");\n\n    let users = Users::new(&client);\n\n    let user = users\n        .create(\n            ID::unique(),\n            Some(\"email@example.com\"),\n            None,\n            Some(\"password\"),\n            Some(\"Walter O'Brien\"),\n        )\n        .await?;\n\n    println!(\"{} {} {}\", user.id, user.name, user.email);\n\n    Ok(())\n}\n```\n\n### Error handling\n\nFailed requests return an `AppwriteError` with the HTTP status `code`, the `message`, the error type and the raw `response` body.\n\n```rust\nmatch users\n    .create(ID::unique(), Some(\"email@example.com\"), None, None, None)\n    .await\n{\n    Ok(user) => println!(\"{}\", user.name),\n    Err(error) => eprintln!(\n        \"Appwrite error {} ({}): {}\",\n        error.code,\n        error.get_type().unwrap_or(\"unknown\"),\n        error.message\n    ),\n}\n```\n\n### Learn more\n\n- [Rust quick start](https://appwrite.io/docs/quick-starts/rust)\n- [Rust API reference](https://appwrite.io/docs/references/cloud/server-rust)\n- [Crate documentation](https://docs.rs/appwrite)\n- [Appwrite docs](https://appwrite.io/docs)\n- [Discord community](https://appwrite.io/discord)\n",
+                "changelog": "# Change Log\n\n## 0.31.0\n\n* Added: `logs` service with `list` and `get` to read the runtime logs that functions, sites and dedicated databases write to stdout and stderr\n* Added: `RuntimeLog` and `RuntimeLogList` models\n* Note: 0.x minor releases are breaking to Cargo; this release only adds the `logs` service and its models\n\n## 0.30.0\n\n* Breaking: Replaced `userId` with `tokenId` on `createSession` and `updateRecoveryOTP`. Token creation returned the existing account's ID, revealing whether an email or phone was registered; tokens are now redeemed by their own `$id`\n* Migrate: pass `token.$id` as `tokenId`; magic URL and OAuth2 redirects add a `tokenId` query parameter\n* Note: the server still accepts `userId`, so older SDK versions keep working\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-graphql",
+            "language": "GraphQL",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "GraphQL",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the GraphQL SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "October 2021",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](/releases) when APIs differ.",
+                "changelog": "# Change Log\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "server-rest",
+            "language": "REST",
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "REST",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the REST SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "platform": "server",
+                "license": "BSD-3-Clause",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](/releases) when APIs differ.",
+                "changelog": "# Change Log\n"
+            },
+            "exclude": {
+                "services": [
+                    {
+                        "name": "usage"
+                    }
+                ],
+                "methods": [
+                    {
+                        "name": "createOAuth2Session"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "static-zed-extension",
+            "language": "ZedExtension",
+            "static": true,
+            "languageParams": {
+                "namespace": "appwrite"
+            },
+            "sdkParams": {
+                "namespace": "appwrite",
+                "name": "ZedExtension",
+                "description": "Appwrite is an open-source backend as a service server that abstracts and simplifies complex and repetitive development tasks behind a very simple to use REST API. Appwrite aims to help you develop your apps faster and in a more secure way. Use the CodexPlugin SDK to integrate your app with the Appwrite server to easily start interacting with all of Appwrite backend APIs and tools. For full API documentation and tutorials go to [https://appwrite.io/docs](https://appwrite.io/docs)",
+                "version": "0.4.0",
+                "platform": "static",
+                "license": "BSD-3-Clause",
+                "gitURL": "https://github.com/appwrite/zed-extension",
+                "gitRepo": "git@github.com:appwrite/zed-extension.git",
+                "gitRepoName": "zed-extension",
+                "gitUserName": "appwrite",
+                "coverImage": "https://github.com/appwrite/appwrite/raw/main/public/images/github.png",
+                "warning": "**This SDK targets Appwrite server version 2.8.x as shipped on Appwrite Cloud.** Self-hosted releases can lag behind Cloud — if you run an older self-hosted build, use a matching older SDK from [previous releases](https://github.com/appwrite/codex-plugin/releases) when APIs differ.",
+                "changelog": "# Change Log\n\n## 0.4.0\n\n* Added: Appwrite Zero project setup flow (`npx appwrite-cli@latest zero`) across all ten SDK skills, the `appwrite-cli` skill, and the `appwrite-deploy-site` and `appwrite-deploy-function` skills\n* Added: Appwrite Review code review skills (`appwrite-review-status`, `appwrite-review-loop`, `appwrite-review-learn`, `appwrite-review-setup`, `appwrite-review-threads`)\n* Added: `push table --prune` safety guidance and `init project` closest-region selection in the `appwrite-cli` skill\n* Fixed: server SDK skills forward the user agent through a per-request admin client instead of the session client\n\n## 0.3.0\n\n* Updated: Rewrote the CLI skill as guidance rather than a command catalog, deferring flags to `appwrite <command> --help`\n* Added: `Query` relationship, aggregation, grouping, join and builder examples in every SDK skill\n* Fixed: deploy skills are named `appwrite-deploy-function` and `appwrite-deploy-site`, matching their directories\n* Fixed: plugin homepage points at the current Codex docs page\n"
+            }
+        }
+    ]
+}

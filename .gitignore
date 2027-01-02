@@ -3,6 +3,8 @@
 /vendor/
 /tests/e2e/sdks
 /tests/generation/sdks
+/tests/parity/build
+/tests/parity/specs
 /.vscode
 .vs
 .phpunit.*

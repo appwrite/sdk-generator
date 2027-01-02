@@ -11,6 +11,7 @@ return RectorConfig::configure()
     ->withImportNames()
     ->withPaths([
         'rector.php',
+        __DIR__ . '/bin/parity',
         __DIR__ . '/example.php',
         __DIR__ . '/src',
         __DIR__ . '/tests',
@@ -19,6 +20,7 @@ return RectorConfig::configure()
     ->withSkipPath(__DIR__ . '/tests/resources')
     ->withSkipPath(__DIR__ . '/tests/e2e/sdks/*')
     ->withSkipPath(__DIR__ . '/tests/generation/sdks/*')
+    ->withSkipPath(__DIR__ . '/tests/parity/build/*')
     ->withPhpSets(php85: true)
     ->withPreparedSets(
         deadCode: true,
