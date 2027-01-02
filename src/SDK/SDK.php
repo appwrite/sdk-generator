@@ -50,16 +50,17 @@ class SDK
      * these as identifiers (a model property is a field name in TypeScript,
      * Kotlin and Swift) or between quotes (paths, header names, enum values,
      * the endpoint) without escaping, so a quote, backslash, `$`, backtick or
-     * line break in one would be code in the generated SDK.
+     * line break in one would be code in the generated SDK. The `D` modifier
+     * keeps `$` from accepting a final line break.
      */
     private const array SAFE = [
-        'name' => '/^[A-Za-z0-9_-]+$/',
-        'field' => '/^\$?[A-Za-z0-9_-]+$/',
-        'path' => '/^\/[A-Za-z0-9_\/{}.~:@!()+,;=-]*$/',
-        'url' => '/^https?:\/\/[^\s"\'`\\\\$\p{Cc}\x{2028}\x{2029}]+$/u',
-        'title' => '/^[A-Za-z0-9 _-]+$/',
-        'version' => '/^[A-Za-z0-9.+_-]*$/',
-        'media' => '/^(?:[A-Za-z0-9!#&*+.^_|~-]+\/[A-Za-z0-9!#&*+.^_|~-]+(?: *; *[A-Za-z0-9!#&*+.^_|~-]+=[A-Za-z0-9!#&*+.^_|~-]+)*)?$/',
+        'name' => '/^[A-Za-z0-9_-]+$/D',
+        'field' => '/^\$?[A-Za-z0-9_-]+$/D',
+        'path' => '/^\/[A-Za-z0-9_\/{}.~:@!()+,;=-]*$/D',
+        'url' => '/^https?:\/\/[^\s"\'`\\\\$\p{Cc}\x{2028}\x{2029}]+$/Du',
+        'title' => '/^[A-Za-z0-9 _-]+$/D',
+        'version' => '/^[A-Za-z0-9.+_-]*$/D',
+        'media' => '/^(?:[A-Za-z0-9!#&*+.^_|~-]+\/[A-Za-z0-9!#&*+.^_|~-]+(?: *; *[A-Za-z0-9!#&*+.^_|~-]+=[A-Za-z0-9!#&*+.^_|~-]+)*)?$/D',
     ];
 
     /** Characters an enum value may not contain, for the same reason. */

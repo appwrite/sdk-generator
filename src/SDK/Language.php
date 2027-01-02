@@ -29,6 +29,12 @@ abstract class Language
     private const array REDIRECT_STATUSES = ['300', '301', '302', '303', '304', '305', '307', '308', '3XX'];
 
     /**
+     * A permission of an example whose parts can go between quotes in every
+     * language. Any other is written as a string, which each language escapes.
+     */
+    private const string PERMISSION = '/^(read|update|delete|write)\("([a-z]+(?::[^"\'\\\\$`\p{Cc}\x{2028}\x{2029}]+)?)"\)$/Du';
+
+    /**
      * The arguments each Query helper takes, in order, for the methods an example can render.
      */
     private const array QUERY_ARGUMENTS = [
@@ -411,7 +417,7 @@ abstract class Language
         return \array_all(
             $permissions,
             static fn(mixed $permission): bool => \is_string($permission)
-                && \preg_match('/^(read|update|delete|write)\("[^"]+"\)$/', $permission) === 1,
+                && \preg_match(self::PERMISSION, $permission) === 1,
         );
     }
 
@@ -424,7 +430,7 @@ abstract class Language
 
         $result = [];
         foreach ($permissions as $permission) {
-            if (!\is_string($permission) || \preg_match('/^(read|update|delete|write)\("([^"]+)"\)$/', $permission, $match) !== 1) {
+            if (!\is_string($permission) || \preg_match(self::PERMISSION, $permission, $match) !== 1) {
                 continue;
             }
 

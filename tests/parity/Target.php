@@ -32,12 +32,20 @@ final readonly class Target
     }
 
     /**
+     * Whether an argument names this SDK: by its id, the start or the end of it.
+     */
+    public function matches(string $name): bool
+    {
+        return \in_array($name, [$this->id, \explode('-', $this->id, 2)[0], \explode('-', $this->id, 2)[1] ?? ''], true);
+    }
+
+    /**
      * @param class-string<SDK> $class
      */
     public function build(Specification $specification, bool $test, string $class = SDK::class): SDK
     {
         /** @var class-string<Language> $name */
-        $name = 'Appwrite\\SDK\\Language\\' . $this->language;
+        $name = $this->language === 'Probe' ? Probe::class : 'Appwrite\\SDK\\Language\\' . $this->language;
         $language = new $name();
         foreach ($this->languageParams as $key => $value) {
             $language->setParam($key, $value);

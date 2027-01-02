@@ -303,6 +303,17 @@
       "groupName": "rust sdk template dependencies"
     },
     {
+      "matchManagers": ["cargo"],
+      "matchFileNames": ["Cargo.toml", "crates/**"],
+      "groupName": "generator dependencies"
+    },
+    {
+      "description": "Pinned to a commit of appwrite/appwrite until the crate is published; every merge there would open a PR.",
+      "matchManagers": ["cargo"],
+      "matchDepNames": ["utopia-openapi"],
+      "enabled": false
+    },
+    {
       "matchManagers": ["nuget"],
       "groupName": "dotnet sdk template dependencies"
     },

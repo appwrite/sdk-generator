@@ -1,0 +1,22 @@
+{% import 'parity/macros.twig' as probe %}
+{{ probe.show('endpoint', spec | endpoint) }}
+{{- probe.show('endpointDocs', endpointDocs) }}
+{{- probe.show('namespace', namespace) }}
+{{- probe.show('secretFields', secretFields) }}
+{{- probe.show('defaultHeaders', defaultHeaders) }}
+{{- probe.show('language', language) }}
+{{- probe.show('sdk', sdk) }}
+{{- probe.schemes('globalHeaders', globalHeaders) }}
+{%- for name, methods in clientMethods %}
+{{ name }}:{% for key, method in methods %} {{ key }}={{ method.id }}{% endfor %}
+
+{% endfor %}
+{%- for name, service in services %}
+service {{ name }}
+{{ probe.text(name) }}
+{{- probe.prose(service.description) }}
+{%- endfor %}
+{%- for list in [requestEnums, requestModelEnums, responseEnums, allEnums] %}
+enums:{% for item in list %} {{ item | enumName }}{% endfor %}
+
+{% endfor %}

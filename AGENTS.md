@@ -381,8 +381,23 @@ vendor/bin/phpunit tests/e2e/DriverTest.php tests/e2e/JsonTest.php  # harness ch
 ```bash
 bin/parity baseline                          # every SDK from the newest pinned spec
 bin/parity baseline --specs=all --twice      # what CI runs: fails if two runs differ
+bin/parity compare rest static --specs=all   # PHP against Rust: fails if any file differs
+bin/parity compare filters --specs=all       # the same for what every shared filter returns
 bin/parity record server-go --specs=fixture  # every filter call and render as JSON lines
 ```
+
+The port is in `crates/generator`, and both generators render the same `templates/`. While a language exists in both, change both: CI compares the ported ones on every pull request. `REST`, `GraphQL`, `Skills`, the three plugins and `ZedExtension` are ported, and releases still use PHP for all of them.
+
+| PHP | Rust |
+|-----|------|
+| `src/SDK/SDK.php`, what an SDK has of the spec | `crates/generator/src/api.rs` |
+| `src/SDK/SDK.php`, filters | `crates/generator/src/filters/shared.rs` |
+| `src/SDK/SDK.php`, `validate()` | `crates/generator/src/safety.rs` |
+| `src/SDK/SDK.php`, `generate()` | `crates/generator/src/generator.rs` |
+| `src/SDK/Language.php` | `crates/generator/src/language.rs`, `subject.rs` and `endpoint.rs` |
+| `src/SDK/Language/<Lang>.php` | `crates/generator/src/language/<lang>.rs` |
+
+A new shared filter also gets a line in `templates/parity/`, which `bin/parity compare filters` renders for every operation, schema and name. Format with `cargo fmt -p sdk-generator -p parity` and lint with `cargo clippy -p sdk-generator -p parity --all-targets -- -D warnings`.
 
 If local PHP is missing, is not the required version, or has extension issues, use the matching PHP Docker image as a fallback for that command.
 

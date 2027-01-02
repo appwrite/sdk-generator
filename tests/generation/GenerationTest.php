@@ -485,6 +485,7 @@ final class GenerationTest extends TestCase
             return $document;
         }];
         yield 'property name' => [static fn(array $document): array => $property($document, 'zz"; evil(); "')];
+        yield 'property name that ends in a line break' => [static fn(array $document): array => $property($document, "zzname\n")];
         yield 'properties that generate the same identifier' => [static fn(array $document): array => $property($property($document, 'zz-dup'), 'zzDup')];
         yield 'enum value with a quote' => [static fn(array $document): array => $property($document, 'zzenum', ['type' => 'string', 'enum' => ["a'b"]])];
         yield 'enum value with interpolation' => [static fn(array $document): array => $property($document, 'zzenum', ['type' => 'string', 'enum' => ['a${b}']])];
