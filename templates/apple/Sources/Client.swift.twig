@@ -455,7 +455,7 @@ open class Client {
         }
 
         // A call that passes its own Cookie header does not send the stored session
-        if headers["Cookie"] == nil {
+        if !headers.keys.contains(where: { $0.lowercased() == "cookie" }) {
             request.addDomainCookies()
         }
 

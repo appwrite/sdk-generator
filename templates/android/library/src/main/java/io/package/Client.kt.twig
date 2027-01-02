@@ -474,7 +474,7 @@ class Client @JvmOverloads constructor(
     }
 
     /**
-     * Send the HTTP request without the stored session, as the server refuses to create a session
+     * Send the HTTP request without the current session, as the server refuses to create a session
      * while one is active. Cookies in the response are kept, so a new session replaces the stored one.
      */
     internal suspend fun <T> callSignedOut(
@@ -490,7 +490,12 @@ class Client @JvmOverloads constructor(
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) =
                 cookieJar.saveFromResponse(url, cookies)
         }).build()
-        return awaitResponse(prepareRequest(method, path, headers, params), responseType, http = signedOut)
+        val request = prepareRequest(method, path, headers, params).newBuilder()
+            .removeHeader("x-appwrite-session")
+            .removeHeader("x-appwrite-jwt")
+            .removeHeader("cookie")
+            .build()
+        return awaitResponse(request, responseType, http = signedOut)
     }
 
     /**
