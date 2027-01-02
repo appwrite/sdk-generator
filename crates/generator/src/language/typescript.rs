@@ -12,16 +12,15 @@ use serde_json::Value as Json;
 use twig_rs::{Value, runtime::Params};
 use utopia_openapi::{
     Specification,
-    model::{
-        AdditionalProperties, HttpMethod, Kind, ObjectSchema, Operation, Parameter, ParameterLocation, Schema, Shared,
-    },
+    model::{HttpMethod, Kind, Operation, Parameter, ParameterLocation, Schema, Shared},
 };
 
 use self::layout::Call;
 use super::Language;
 use crate::{
-    Api, Arguments, Endpoint, File, Filters, MethodType, Node, Result, SchemaType, Subject, case, pattern,
-    permission::{self, Permission},
+    Api, Arguments, Endpoint, File, Filters, MethodType, Node, Result, SchemaType, Subject,
+    api::{object, takes_others},
+    case, pattern, permission,
     query::{self, Argument, Query},
     subject,
 };
@@ -188,8 +187,7 @@ impl TypeScript {
             SchemaType::File => self.file.to_owned(),
             SchemaType::Array => {
                 let items = items.unwrap_or_else(|| subject.schema());
-                // The published SDKs leave lists of lists in a parameter untyped.
-                if matches!(subject, Subject::Parameter(_)) && matches!(items.kind, Kind::Array(_)) {
+                if subject.is_nested_parameter() {
                     return "any[][]".to_owned();
                 }
                 format!("{}[]", self.type_of(items.into(), api))
@@ -296,7 +294,7 @@ impl TypeScript {
             .filter(|model| *model != "any")
             .map(|model| {
                 let name = case::pascal(model);
-                let generic = object(model, &api.specification).is_some_and(takes_others);
+                let generic = object(&api.specification, model).is_some_and(takes_others);
                 let qualifier = if generic { "" } else { "Models." };
                 format!("{qualifier}{name}{}", other_generics(model, &name, &api.specification))
             })
@@ -333,19 +331,6 @@ impl TypeScript {
         let keys: Vec<String> = keys.iter().map(|key| format!("'{key}' in paramsOrFirst")).collect();
         let required = parameters.iter().any(|parameter| parameter.required);
         layout::overload(required, &keys, !self.rest(operation, api).is_empty())
-    }
-
-    fn permissions(self, permissions: &[Permission]) -> String {
-        let prefix = self.prefix;
-        let permissions: Vec<String> = permissions
-            .iter()
-            .map(|permission| {
-                let arguments: Vec<String> = permission.arguments().map(|argument| format!("'{argument}'")).collect();
-                let Permission { action, role, .. } = permission;
-                format!("{prefix}Permission.{action}({prefix}Role.{role}({}))", arguments.join(", "))
-            })
-            .collect();
-        format!("[{}]", permissions.join(", "))
     }
 
     /// Queries on one line, which [`layout::entry`] breaks, unless one of them
@@ -387,39 +372,6 @@ impl TypeScript {
             .collect();
         format!("{}Query.{}({})", self.prefix, query.method, arguments.join(", "))
     }
-
-    /// The member of an enumeration that an example uses.
-    fn enum_example(self, subject: Subject<'_>) -> String {
-        let values = &subject.enum_schema().values;
-        let Some(first) = values.first() else { return String::new() };
-        let keys = self.enum_keys(subject);
-        let name = subject.enum_string().and_then(|string| string.enum_name.as_deref());
-        let title = || subject.enum_schema().title.as_deref().unwrap_or_default();
-        let name = case::pascal(name.or(subject.name()).unwrap_or_else(title));
-
-        let member = |value: &Json| {
-            let text = |value: &Json| value::to_string(value).unwrap_or_default();
-            let member = match values.iter().position(|candidate| candidate == value) {
-                Some(index) => keys.get(index).filter(|key| !key.is_empty()).cloned().unwrap_or_else(|| text(value)),
-                None => keys.first().cloned().unwrap_or_else(|| text(first)),
-            };
-            format!("{}{name}.{}", self.prefix, case::pascal(&member))
-        };
-
-        let example = subject.example();
-        if subject.items().is_none() {
-            return member(if subject::has_example(&example) { &example } else { first });
-        }
-        let decoded = example.as_str().and_then(decode).unwrap_or_default();
-        let mut members: Vec<String> = match &decoded {
-            Json::Array(_) | Json::Object(_) => value::array_values(&decoded).map(member).collect(),
-            _ => Vec::new(),
-        };
-        if members.is_empty() {
-            members.push(member(first));
-        }
-        format!("[{}]", members.join(", "))
-    }
 }
 
 impl Language for TypeScript {
@@ -456,7 +408,7 @@ impl Language for TypeScript {
         match schema_type {
             SchemaType::Array => {
                 if let Some(permissions) = permission::parse(&text) {
-                    self.permissions(&permissions)
+                    format!("[{}]", permission::calls(&permissions, self.prefix, ".", '\'', str::to_owned))
                 } else if let Some(queries) = query::parse(&text) {
                     self.queries(&queries)
                 } else {
@@ -579,7 +531,10 @@ fn add_types(filters: &mut Filters, language: TypeScript) {
     filters.add_safe("responseDefaults", &["operation", "spec", "indent"], |api, arguments| {
         Ok(defaults::render(api, arguments.operation(0)?, level(arguments, 2)).into())
     });
-    filters.add("enumExample", &["value"], move |_, arguments| Ok(language.enum_example(arguments.subject(0)?).into()));
+    filters.add("enumExample", &["value"], move |_, arguments| {
+        let member = |name: &str, key: &str| format!("{}{name}.{}", language.prefix, case::pascal(key));
+        Ok(language.enum_example(arguments.subject(0)?, &member).into())
+    });
     filters.insert(
         "getPropertyType",
         Params::new().req("value").req("context").opt("spec", Value::Null),
@@ -679,17 +634,6 @@ fn is_upload(operation: &Operation) -> bool {
     operation.request_body.as_ref().is_some_and(|body| body.content.contains_key("multipart/form-data"))
 }
 
-fn object<'a>(model: &str, specification: &'a Specification) -> Option<&'a ObjectSchema> {
-    match &specification.schemas.get(model)?.kind {
-        Kind::Object(object) => Some(object),
-        _ => None,
-    }
-}
-
-fn takes_others(object: &ObjectSchema) -> bool {
-    !matches!(object.additional_properties, None | Some(AdditionalProperties::Allowed(false)))
-}
-
 /// The models a model holds that take properties of the user's own, itself
 /// included unless skipped. `any` takes them too, but is not generated.
 fn generics(model: &str, specification: &Specification, skip: bool) -> IndexSet<String> {
@@ -705,7 +649,7 @@ fn add_generics(
     visited: &mut IndexSet<String>,
     found: &mut IndexSet<String>,
 ) {
-    let Some(object) = object(model, specification) else { return };
+    let Some(object) = object(specification, model) else { return };
     if model == "any" || !visited.insert(model.to_owned()) {
         return;
     }

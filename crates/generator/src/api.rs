@@ -6,8 +6,9 @@ use serde_json::{Map, Value};
 use utopia_openapi::{
     Specification,
     model::{
-        ArraySchema, Composition, Extensions, Kind, MediaType, Named, Operation, Parameter, ParameterLocation,
-        RequestBody, Response, Schema, SecurityScheme, SecuritySchemeType, Shared, StringSchema, Tag,
+        AdditionalProperties, ArraySchema, Composition, Extensions, Kind, MediaType, Named, ObjectSchema, Operation,
+        Parameter, ParameterLocation, RequestBody, Response, Schema, SecurityScheme, SecuritySchemeType, Shared,
+        StringSchema, Tag,
     },
 };
 
@@ -287,6 +288,13 @@ impl Api {
             .or(subject.name())
             .unwrap_or_default()
             .to_owned()
+    }
+
+    /// The name of the type of an enumeration, which is that of the parameter
+    /// when the enumeration has an empty one.
+    pub fn enum_type(&self, subject: Subject<'_>) -> String {
+        let name = self.enum_name(subject);
+        if name.is_empty() { subject.name().unwrap_or_default().to_owned() } else { name }
     }
 
     /// The values of an enumeration that the SDK declares as one.
@@ -711,6 +719,37 @@ pub fn config_key(parameter: &Parameter, operation: &Operation) -> String {
     }
     let config = operation.extensions.appwrite("config").and_then(Value::as_object);
     config.and_then(|config| present(config, &parameter.name)).map(text).unwrap_or_default()
+}
+
+/// The object a model is, when it is one.
+pub fn object<'a>(specification: &'a Specification, model: &str) -> Option<&'a ObjectSchema> {
+    match &specification.schemas.get(model)?.kind {
+        Kind::Object(object) => Some(object),
+        _ => None,
+    }
+}
+
+/// Whether an object takes properties that it does not list.
+pub fn takes_others(object: &ObjectSchema) -> bool {
+    !matches!(object.additional_properties, None | Some(AdditionalProperties::Allowed(false)))
+}
+
+/// Whether a model takes properties of the user's own, or holds one that does.
+/// `any` takes them too, but is not generated.
+pub fn is_generic(specification: &Specification, model: &str) -> bool {
+    fn visit(specification: &Specification, model: &str, visited: &mut HashSet<String>) -> bool {
+        let Some(object) = object(specification, model) else { return false };
+        if model == "any" || !visited.insert(model.to_owned()) {
+            return false;
+        }
+        takes_others(object)
+            || object
+                .properties
+                .values()
+                .filter_map(|property| Subject::from(property).model())
+                .any(|model| visit(specification, &model, visited))
+    }
+    visit(specification, model, &mut HashSet::new())
 }
 
 /// The properties of the body as parameters, in the order they are sent.

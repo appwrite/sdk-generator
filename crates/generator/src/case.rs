@@ -71,6 +71,20 @@ pub fn snake(value: &str) -> String {
         .join("_")
 }
 
+/// `snake_case` for source code, with every run of other characters as one
+/// word boundary. It does not split at capitals.
+pub fn underscored(value: &str) -> String {
+    let value = strip_accents(value).replace('\'', "");
+    let words: Vec<&str> =
+        value.split(|character: char| !character.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    lower(&words.join("_"))
+}
+
+/// `UPPER_SNAKE_CASE`, as [`underscored`].
+pub fn constant(value: &str) -> String {
+    upper(&underscored(value))
+}
+
 /// Puts a space before every capital that follows a lowercase letter.
 pub fn spaced(value: &str) -> String {
     pattern::replace("/([a-z])([A-Z])/", "$1 $2", value)

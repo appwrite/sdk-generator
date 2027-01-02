@@ -16,10 +16,13 @@ pub use skills::Skills;
 pub use typescript::TypeScript;
 pub use zed_extension::ZedExtension;
 
+use std::path::Path;
+
+use indexmap::IndexMap;
 use php_std::value;
 use serde_json::Value;
 
-use crate::{Api, File, Filters, Result, Subject, case};
+use crate::{Api, File, Filters, Result, Settings, Subject, case, subject};
 
 /// A language or format an SDK is generated in.
 pub trait Language: Send + Sync {
@@ -58,8 +61,18 @@ pub trait Language: Send + Sync {
         false
     }
 
-    /// Adds the filters only this language has.
+    /// The `language.params` of the templates.
+    fn parameters(&self, settings: &Settings) -> IndexMap<String, String> {
+        settings.language.clone()
+    }
+
+    /// Adds the filters and functions only this language has.
     fn add_filters(&self, _filters: &mut Filters) {}
+
+    /// Completes an SDK whose files are written.
+    fn finish(&self, _target: &Path, _settings: &Settings) -> Result<()> {
+        Ok(())
+    }
 
     /// The name a property gets in the source, when two properties of a model
     /// could end up with the same one.
@@ -104,9 +117,14 @@ pub trait Language: Send + Sync {
         }
     }
 
+    /// A name for every value of an enumeration.
+    fn enum_keys(&self, subject: Subject<'_>) -> Vec<String> {
+        self.default_enum_keys(subject)
+    }
+
     /// A name for every value of an enumeration. A value that has no name that
     /// is valid in source code gets one that no other value has.
-    fn enum_keys(&self, subject: Subject<'_>) -> Vec<String> {
+    fn default_enum_keys(&self, subject: Subject<'_>) -> Vec<String> {
         let Some(string) = subject.enum_string() else { return Vec::new() };
 
         let mut keys: Vec<String> = subject
@@ -141,4 +159,50 @@ pub trait Language: Send + Sync {
         }
         keys
     }
+
+    /// The keys of the values that an example of an enumeration shows: `value`,
+    /// or what the example of a list holds. One that is not listed shows as the
+    /// first.
+    fn example_keys(&self, subject: Subject<'_>, value: &Value) -> Vec<String> {
+        let values = &subject.enum_schema().values;
+        let keys = self.enum_keys(subject);
+        let key = |value: &Value| {
+            let index = values.iter().position(|candidate| candidate == value).unwrap_or_default();
+            let key = keys.get(index).filter(|key| !key.is_empty()).cloned();
+            key.or_else(|| value::to_string(values.get(index)?)).unwrap_or_default()
+        };
+        if subject.items().is_none() {
+            return vec![key(value)];
+        }
+
+        let decoded = subject.example().as_str().map(subject::decode).unwrap_or_default();
+        let members: Vec<String> = match &decoded {
+            Value::Array(_) | Value::Object(_) => value::array_values(&decoded).map(key).collect(),
+            _ => Vec::new(),
+        };
+        if members.is_empty() { values.first().map(key).into_iter().collect() } else { members }
+    }
+
+    /// The keys that the example of an enumeration shows, or that of the first
+    /// value without one.
+    fn enum_examples(&self, subject: Subject<'_>) -> Vec<String> {
+        let Some(first) = subject.enum_schema().values.first() else { return Vec::new() };
+        let example = subject.example();
+        self.example_keys(subject, if subject::has_example(&example) { &example } else { first })
+    }
+
+    /// The member of an enumeration that an example uses, or a list of them.
+    /// `member` writes one with the name of the enumeration and its key.
+    fn enum_example(&self, subject: Subject<'_>, member: &dyn Fn(&str, &str) -> String) -> String {
+        let name = case::pascal(subject.enum_title());
+        let members: Vec<String> = self.enum_examples(subject).iter().map(|key| member(&name, key)).collect();
+        let list = members.join(", ");
+        if subject.items().is_some() && !members.is_empty() { format!("[{list}]") } else { list }
+    }
+}
+
+/// A string in single quotes, for a language that only escapes those and the
+/// backslash in it.
+fn quoted(value: &str) -> String {
+    format!("'{}'", value.replace('\\', r"\\").replace('\'', r"\'"))
 }

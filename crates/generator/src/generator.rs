@@ -78,7 +78,7 @@ impl Generator {
             let exclude = file.exclude.merge(&self.api.settings.exclude);
 
             match file.scope {
-                Scope::Copy => self.copy(&file.template, &target.join(&file.destination))?,
+                Scope::Copy => self.copy(&file.template, &target.join(file.destination.trim_start_matches('/')))?,
                 Scope::Default => self.render(&file, target, &context)?,
                 Scope::Service => {
                     for (name, service) in &services {
@@ -134,7 +134,8 @@ impl Generator {
 
         // Every file of an SDK is reviewed where its template changes. Appwrite Review still
         // reviews a release, but one too large to show does not lose the approval.
-        self.copy("appwrite.review.json", &target.join("appwrite.review.json"))
+        self.copy("appwrite.review.json", &target.join("appwrite.review.json"))?;
+        self.api.language.finish(target, &self.api.settings)
     }
 
     fn context(&self, services: &IndexMap<String, Service>, definitions: &Named<Shared<Schema>>) -> Array {
@@ -151,7 +152,7 @@ impl Generator {
         };
         let mut about = Array::new();
         about.insert_str("name", language.name().into());
-        about.insert_str("params", texts(&settings.language));
+        about.insert_str("params", texts(&language.parameters(settings)));
 
         let mut context = Array::new();
         context.insert_str("spec", Node::Specification(specification.clone()).into());

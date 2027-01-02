@@ -36,6 +36,31 @@ impl Permission {
     }
 }
 
+/// Calls to the permission helpers of an SDK, separated by commas. `prefix` is
+/// written before the names of the classes and `access` after them.
+pub fn calls(
+    permissions: &[Permission],
+    prefix: &str,
+    access: &str,
+    quote: char,
+    name: impl Fn(&str) -> String,
+) -> String {
+    let calls: Vec<String> = permissions
+        .iter()
+        .map(|permission| {
+            let arguments: Vec<String> =
+                permission.arguments().map(|argument| format!("{quote}{argument}{quote}")).collect();
+            format!(
+                "{prefix}Permission{access}{}({prefix}Role{access}{}({}))",
+                name(&permission.action),
+                name(&permission.role),
+                arguments.join(", ")
+            )
+        })
+        .collect();
+    calls.join(", ")
+}
+
 /// The permissions of an example, such as `["read(\"any\")"]`, or nothing when
 /// it holds anything else.
 pub fn parse(example: &str) -> Option<Vec<Permission>> {
