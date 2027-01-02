@@ -13,9 +13,9 @@ use utopia_openapi::{
 };
 
 use crate::{
-    Error, Language, Result, Subject, case,
+    Error, Language, Result, Subject,
     extension::{Extended, items, text},
-    subject,
+    pattern, subject,
 };
 
 // The `D` modifier keeps `$` from accepting a final line break.
@@ -98,7 +98,7 @@ fn check_parameter(parameter: &Parameter, language: &dyn Language) -> Result<()>
 
 fn check_schema(schema: &Shared<Schema>, language: &dyn Language) -> Result<()> {
     for value in schema.values.iter().filter_map(Value::as_str) {
-        if case::matches(UNSAFE_VALUE, value) {
+        if pattern::matches(UNSAFE_VALUE, value) {
             return Err(unsafe_to_generate("enum value", value));
         }
     }
@@ -108,7 +108,7 @@ fn check_schema(schema: &Shared<Schema>, language: &dyn Language) -> Result<()> 
             _ => None,
         };
         for name in own.into_iter().chain(&schema.title) {
-            if case::matches(UNSAFE_ENUM_NAME, name) {
+            if pattern::matches(UNSAFE_ENUM_NAME, name) {
                 return Err(unsafe_to_generate("enum name", name));
             }
         }
@@ -147,7 +147,7 @@ fn check_schema(schema: &Shared<Schema>, language: &dyn Language) -> Result<()> 
 }
 
 fn check_value(pattern: &str, what: &str, value: &str) -> Result<()> {
-    if case::matches(pattern, value) { Ok(()) } else { Err(unsafe_to_generate(what, value)) }
+    if pattern::matches(pattern, value) { Ok(()) } else { Err(unsafe_to_generate(what, value)) }
 }
 
 fn unsafe_to_generate(what: &str, value: &str) -> Error {

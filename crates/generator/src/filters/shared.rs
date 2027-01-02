@@ -9,7 +9,7 @@ use crate::{
     api::{self, Case},
     case,
     node::{self, json, list},
-    permission, query,
+    pattern, permission, query,
 };
 
 /// Adds the filters that the templates of every language can use.
@@ -279,7 +279,7 @@ fn strip_markdown(value: &str) -> String {
     while let Some((before, label, address, after)) = split_link(rest) {
         plain.push_str(before);
         plain.push_str(label);
-        if case::matches(r"/^https?:\/\//i", address) {
+        if pattern::matches(r"/^https?:\/\//i", address) {
             plain.push_str(&format!(" ({address})"));
         }
         rest = after;

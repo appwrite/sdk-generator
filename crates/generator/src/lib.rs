@@ -20,6 +20,7 @@ mod generator;
 /// The languages and formats SDKs are generated in.
 pub mod language;
 mod node;
+mod pattern;
 mod permission;
 mod query;
 mod safety;

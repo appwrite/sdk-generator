@@ -91,11 +91,6 @@ pub fn replace(pattern: &str, replacement: &str, value: &str) -> String {
     }
 }
 
-/// `preg_match()`.
-pub fn matches(pattern: &str, value: &str) -> bool {
-    pcre::Regex::compiled(pattern.as_bytes()).is_ok_and(|regex| regex.is_match(value.as_bytes()))
-}
-
 fn words(value: &str) -> Vec<String> {
     let pattern = b"!([A-Za-z][A-Z0-9]*(?=$|[A-Z][a-z0-9])|[A-Za-z][a-z0-9]+)!";
     let found = pcre::preg_match_all(pattern, value.as_bytes(), 0, 0).ok().and_then(|found| found.value.matches);

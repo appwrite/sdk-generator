@@ -1,7 +1,10 @@
 use php_std::json::{self, Flags};
 use serde_json::Value;
 
-const ACTIONS: [&str; 4] = ["read", "update", "delete", "write"];
+use crate::pattern;
+
+/// A permission whose parts can go between quotes in every language.
+const PERMISSION: &str = r#"/^(read|update|delete|write)\("([a-z]+(?::[^"'\\$`\p{Cc}\x{2028}\x{2029}]+)?)"\)$/Du"#;
 
 /// Whether an example is a list of permissions, such as `["read(\"any\")"]`.
 pub fn is_list(example: &str) -> bool {
@@ -13,9 +16,5 @@ pub fn is_list(example: &str) -> bool {
 }
 
 fn is_permission(permission: &Value) -> bool {
-    let Some((action, role)) = permission.as_str().and_then(|permission| permission.split_once("(\"")) else {
-        return false;
-    };
-    let role = role.strip_suffix('\n').unwrap_or(role).strip_suffix("\")");
-    ACTIONS.contains(&action) && role.is_some_and(|role| !role.is_empty() && !role.contains('"'))
+    permission.as_str().is_some_and(|permission| pattern::matches(PERMISSION, permission))
 }
